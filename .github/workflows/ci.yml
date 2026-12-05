@@ -71,3 +71,25 @@ jobs:
             contracts/balcon_estate/concordium-out/module.wasm.v1.tar
             contracts/balcon_estate/concordium-out/schema/
           if-no-files-found: error
+
+  backend:
+    name: Backend type check and tests
+    runs-on: ubuntu-24.04
+    env:
+      NODE_VERSION: v24.23.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Node from nodejs.org, checksum verified
+        run: |
+          f="node-${NODE_VERSION}-linux-x64.tar.xz"
+          curl -fsSLO "https://nodejs.org/dist/${NODE_VERSION}/${f}"
+          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/SHASUMS256.txt" | grep " ${f}\$" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/node"
+          tar xJf "$f" -C "$RUNNER_TEMP/node" --strip-components=1
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+      - name: Install from lockfile, no install scripts
+        run: npm ci --ignore-scripts
+      - name: Type check
+        run: npm run typecheck -w services/backend
+      - name: Tests
+        run: npm test -w services/backend
