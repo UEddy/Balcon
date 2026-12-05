@@ -37,6 +37,11 @@ MUTATIONS = [
         "",
     ),
     (
+        "batch amount-sum check skipped",
+        "    ensure!(total == amount, Error::AmountMismatch);\n",
+        "",
+    ),
+    (
         "release does not pay the heir",
         "        host.invoke_transfer(&heir, amount)?;\n",
         "        let _ = (&heir, amount);\n",
