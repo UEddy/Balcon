@@ -1,6 +1,6 @@
 # Balcon: Build Plan
 
-As of Dec 5, 2026. Owner: Eddy (UEddy). Exported from the live build plan doc.
+As of Dec 5, 2026. Owner: Eddy (UEddy). Exported from the live build plan doc; updated Dec 5 with verified versions and decisions.
 
 ## Ground rules
 
@@ -10,12 +10,14 @@ As of Dec 5, 2026. Owner: Eddy (UEddy). Exported from the live build plan doc.
 - **Keys:** Balcon never stores seed phrases, private keys or passwords for anything. The sealed vault holds locations and instructions only. The sponsor key and executor key live in server env vars, never in the repo.
 - **Commits:** authored as Eddy, no Claude attribution anywhere (commits, PRs, README, video).
 - **Copy:** no em or en dashes in code, README or site copy; a CI grep fails the build if one appears.
-- **Scope:** one flow done end to end beats extra features. Anything not in the milestone list waits for the grant phase.
+- **Scope:** everything in this plan ships; nothing is cut. Anything not in this plan waits for the grant phase.
+- **Build order:** riskiest first. (1) Contract and tests. (2) Full end-to-end flow on testnet with plain screens. (3) AI agent tasks. (4) Design polish on every screen, /judges and the landing page. Polish waits until the end-to-end run works, but it is not optional.
+- **Testnet access:** the build session cannot reach the testnet gRPC node, so everything that touches testnet (deploy, setup, end-to-end run, agent, sponsor) runs on Eddy's droplet, one command per script. Artifacts are built in CI, never on the droplet.
 - **Credits:** the README, video and submission credit no other project or person.
 
 ## What Balcon is
 
-Balcon is an accountable executor agent that hands a family's valuables to the right verified heir when the owner goes quiet, and pays them out without the heir needing any crypto.
+Balcon is an accountable executor agent that hands a family's valuables to the right verified heir when the owner goes quiet, and pays them out with no CCD and no fees needed from the heir.
 
 **One-liner:** A verified AI executor that releases your family's valuables (on-chain CCD, plus the map to gold, silver, Bitcoin and documents) to the heir who proves who they are on Concordium.
 
@@ -27,7 +29,7 @@ Balcon is an accountable executor agent that hands a family's valuables to the r
 2. **On-chain item.** CCD is deposited into the Balcon estate contract, which pays it out itself.
 3. **Off-chain items.** Each gets sealed instructions: where it is, who holds it, what to bring. Never seed phrases or keys.
 4. **Owner goes quiet.** The owner checks in on a set interval. A missed check-in opens a challenge period; the owner can cancel at any time while alive.
-5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. Fees are sponsored, so the heir needs no CCD.
+5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. The heir needs no CCD and pays no fees: the heir signs release and the Balcon sponsor pays.
 6. **Release.** After the challenge period the contract pays the CCD to the heir's account and the agent decrypts that heir's sealed notes and turns them into a step-by-step handover plan for each item. Every step is anchored on-chain.
 
 **Who it is for:** families with mixed holdings in places where probate is slow or informal, starting with diaspora households that hold assets across countries.
@@ -39,15 +41,17 @@ Every building block Balcon needs exists today on Concordium. Items marked **Rec
 | Fact | What it means for Balcon | Source |
 | --- | --- | --- |
 | CIS-8004 agents are CIS-2 NFTs; Agent Card JSON is hosted at agent_uri with its SHA-256 anchored on-chain. Mainnet registry 10082, CIS-8 key registry 10081. | The Balcon executor is registered as an agent with a hashed card describing its duties. | [Agent Registry docs](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/index.html), [Agent Card](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/agent-card.html) |
-| A testnet registry UI runs at testnet-agent-registry.concordium.com. Testnet contract <12802,0> came from an earlier check. | Register the executor there. **Recheck the testnet index.** | [Testnet registry](https://testnet-agent-registry.concordium.com/) |
+| A testnet registry UI runs at testnet-agent-registry.concordium.com. Testnet CIS-8004 registry <12802,0> and CIS-8 key registry <12801,0>, confirmed Dec 5 from the registry UI's own config. | Register the executor there. | [Testnet registry](https://testnet-agent-registry.concordium.com/) |
 | Verifiers request ZK proofs from the Concordium ID app; statements include reveal, range and set membership. The Verify and Access tutorial shows revealing a national ID number. | Heir proof = reveal nationalIdNo (or idDocNo) to the executor backend only. | [Create proofs](https://docs.concordium.com/en/mainnet/how-to/web3-id/create-proofs.html), [Verify and Access extra steps](https://docs.concordium.com/en/mainnet/tutorials/verify-access/additional-steps.html) |
 | The V1 verification request is created and anchored on-chain (`VerificationRequestV1.createAndAnchor`). | Each heir claim leaves an on-chain anchor without personal data. | [web-sdk verifiable presentations](https://docs.concordium.com/concordium-node-sdk-js/12.0.0/pages/verifiable-presentations.html) |
-| Protocol-level sponsored transactions need @concordium/web-sdk 12.0.0 or later (`Transaction.sponsor`); the sponsor key stays on a backend. | Heir and owner sign; the Balcon sponsor pays the fee. | [Sponsored transactions tutorial](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/index.html), [Sponsor service](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/set-up-a-sponsor-service.html) |
-| @x402/concordium implements the exact scheme in native CCD. | The executor fee is charged in CCD over x402. **Recheck the package and version on npmjs.com.** | [Concordium x402 docs](https://docs.concordium.com/en/mainnet/docs/integration/x402%20integration/x402-integration.html) |
-| concordium-std latest is 10.1.0; cargo-concordium 4.0.0 is the latest release found (MSRV 1.73). | Pin `concordium-std = "10.1"`. **Recheck with `cargo concordium --version` after install.** | [concordium-std](https://docs.rs/crate/concordium-std/latest/features), [cargo-concordium](https://lib.rs/crates/cargo-concordium) |
+| Protocol-level sponsored transactions need @concordium/web-sdk 12.0.0 or later (`Transaction.sponsor`); pinned 12.1.0. The sponsor key stays on a backend. | Heir and owner sign; the Balcon sponsor pays the fee. | [Sponsored transactions tutorial](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/index.html), [Sponsor service](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/set-up-a-sponsor-service.html) |
+| @x402/concordium implements the exact scheme in native CCD. Version 2.33.0 confirmed on npmjs.com Dec 5 (needs @x402/core ~2.33.0 and @concordium/web-sdk ^12). | The executor fee is charged in CCD over x402. | [Concordium x402 docs](https://docs.concordium.com/en/mainnet/how-to/integrations/x402-integration.html) |
+| concordium-std 11.0.0, cargo-concordium 5.0.0 and concordium-smart-contract-testing 5.0.0 (all Oct 2026, MSRV 1.85), confirmed on crates.io Dec 5. Contracts are `#![no_std]` and build for `wasm32v1-none`. | Pin these exact versions, Rust 1.85 or later, target `wasm32v1-none`. | [crates.io](https://crates.io/crates/concordium-std), [concordium-std changelog](https://github.com/Concordium/concordium-rust-smart-contracts/blob/main/concordium-std/CHANGELOG.md), [cargo-concordium changelog](https://github.com/Concordium/concordium-smart-contract-tools/blob/main/cargo-concordium/CHANGELOG.md) |
 | Testnet CCD: Browser Wallet, Activity, Request CCD; 20,000 CCD, once per account with no prior incoming transfers. | Fund owner, sponsor, executor and heir accounts first, before any transfers between them. | [Request test CCD](https://docs.concordium.com/en/mainnet/tutorials/plt/request-ccd.html) |
 | Smart contracts hold CCD and CIS-2 tokens but not PLTs; Protocol-Level Locks reach mainnet 27 Jan 2027. | The estate holds CCD for now; stablecoin estates wait for Locks. | Earlier research |
 | Accounts created from one identity are unlinkable, and testnet identity providers do not check real documents. | Matching uses a revealed document number, not account identity; the demo states this limit. | Earlier research |
+| idDocNo and nationalIdNo are both optional attributes, listed as "one of the two". | A real identity is not guaranteed to hold idDocNo; see the heir attribute decision. | [ID attributes reference](https://docs.concordium.com/en/mainnet/technical-reference/id-attributes-reference.html) |
+| A credential's validity is stored as a year and month (`valid_to: YearMonth`, "the latest month and year where the credential is still valid"). | Validity is by month, not by day. | [concordium_base AttributeList](https://docs.rs/concordium_base/latest/concordium_base/id/types/struct.AttributeList.html) |
 
 ## Architecture
 
@@ -174,10 +178,10 @@ One Rust contract, `balcon_estate`, built with concordium-std 10.1 and tested wi
 | checkin_interval | Duration | Time allowed between check-ins (minutes on testnet for the demo) |
 | challenge_period | Duration | Wait between attestation and release |
 | last_checkin | Timestamp | Reset by every check-in |
-| status | Active, Challenge{since}, Settled | Lifecycle state |
+| status | Active, Challenge{since}, Settled | Lifecycle state. Settled once every item is released; final |
 | items | StateMap<ItemId, Item> | One entry per family item |
 
-**Item:** `kind` (Ccd or OffChain), `amount` (CCD held, zero for off-chain), `nominee_commitment` (SHA-256 of salt and the heir's document number, so no personal data on-chain), `sealed_hash` (SHA-256 of the encrypted instructions), `attestation` (heir account, proof anchor hash, time) or none, `released` flag.
+**Item:** `kind` (Ccd or OffChain), `amount` (CCD held, zero for off-chain), `nominee_commitment` (SHA-256 of a random 32-byte secret salt and the heir's document number, so no personal data on-chain; the salt is held only by the executor backend, because document numbers are guessable), `sealed_hash` (SHA-256 of the encrypted instructions), `attestation` (heir account, proof anchor hash, time) or none, `released` flag.
 
 **Entrypoints**
 
@@ -186,14 +190,16 @@ One Rust contract, `balcon_estate`, built with concordium-std 10.1 and tested wi
 | init | owner | Sets executor and both durations; executor must differ from owner |
 | addItem / updateItem | owner | Only while Active |
 | deposit (payable) | owner | Adds CCD to a Ccd item, only while Active |
-| checkIn | owner | Resets last_checkin; in Challenge it returns status to Active and clears every attestation |
+| checkIn | owner | Allowed until Settled. Resets last_checkin; in Challenge it returns status to Active and clears every unreleased attestation; released items stay released |
 | openChallenge | anyone | Only when now > last_checkin + checkin_interval |
-| attestClaim | executor | Only in Challenge; records heir account and proof anchor hash for one item; heir cannot be owner or executor |
-| release | anyone | Only when the item's attestation is older than challenge_period and status is still Challenge; pays amount to the attested heir, sets released |
+| attestClaim | executor | Only in Challenge; records heir account and proof anchor hash for one unreleased item; rejected if the item is already attested (only a check-in clears it); heir cannot be owner or executor |
+| release | anyone (in practice the heir, sponsored) | Only when the item's attestation is older than challenge_period and status is still Challenge; pays amount to the attested heir (works for amount 0, so off-chain items release too), sets released; its event triggers decryption of that item's sealed notes. Settles the estate when every item is released |
 | withdraw | owner | Only while Active; returns CCD from an item |
 | view | anyone | Returns status and items without personal data |
 
 Every state change logs an event, so CCDExplorer shows the whole history.
+
+There is no setExecutor entrypoint. If the executor key is lost, the owner withdraws while Active and deploys a new estate.
 
 **Invariants**
 
@@ -213,6 +219,10 @@ Every state change logs an event, so CCDExplorer shows the whole history.
 - [ ] attestClaim naming the executor or owner as heir is rejected
 - [ ] Double release of one item fails
 - [ ] Withdraw blocked once Challenge starts
+- [ ] attestClaim on an already attested item is rejected
+- [ ] release of an off-chain item (amount 0) succeeds and logs the release event
+- [ ] checkIn after a partial release voids the rest, keeps released items released
+- [ ] Releasing the last item settles the estate; checkIn and every other change then fail
 
 ## Security model and honest limits
 
@@ -237,16 +247,17 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 - The estate holds CCD, not stablecoins, because contracts cannot hold PLTs. Protocol-Level Locks (mainnet 27 Jan 2027) are the path to stablecoin estates.
 - Off-chain items are only as safe as the instructions the owner writes. Balcon releases the map, not the gold.
 - If the owner loses their document details, the heir commitment must be redone while the owner is alive.
+- The executor cannot be replaced on an existing estate; the owner withdraws and starts a new one.
 
 ## Milestones (UTC)
 
 | When | Work |
 | --- | --- |
 | First sessions | Toolchain verified; contract and all tests passing locally |
-| Next | Executor backend (proof request and match, attestClaim, anchors, sealed-note encryption), sponsor service, x402 setup fee |
+| Next | Full end-to-end flow on testnet with plain screens: executor backend (proof request and match, attestClaim, anchors, sealed-note encryption), sponsor service, x402 setup fee, deploy, setup and end-to-end scripts for the droplet |
 | Dec 8, 11:00 | Scope freeze: no new features after this |
-| Dec 8, 13:00 to 21:00 | Web app and landing page, AI agent tasks, Agent Card, testnet registry registration |
-| Dec 9, 07:00 | Anything not working is cut |
+| Dec 8, 13:00 to 21:00 | AI agent tasks, Agent Card, testnet registry registration, then design polish, /judges and landing page |
+| Dec 9, 07:00 | Every screen polished, /judges and landing page done |
 | Dec 9, 07:00 to 13:00 | Full testnet run recorded, CCDExplorer link, video assets |
 | Dec 9, 18:00 | Target submit |
 | Dec 9, 23:59 | Deadline |
@@ -279,9 +290,10 @@ The executor's AI tasks answer the brief's first line (an AI agent made accounta
 
 **Open decisions (Eddy decides)**
 
-- [ ] **Executor payments.** Recommended: the owner pays the executor's setup fee over x402 in CCD to its agentWallet, and the executor uses that balance to sponsor the heir's fees. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
-- [ ] **Heir attribute.** nationalIdNo or idDocNo for the reveal proof. Use whichever the testnet test identity actually holds; check in the Concordium ID app.
-- [ ] **Demo timings.** Recommended: 3 minute check-in interval and 2 minute challenge period, so the full run fits in one take.
-- [ ] **Hosting.** A free host that needs no card for the always-on services, or a droplet.
-- [ ] **AI model.** A free-tier hosted model that needs no card.
-- [ ] **Brand.** Mark, palette and typefaces from the options above.
+- [x] **Executor payments.** Decided: x402 setup fee. Recommended: the owner pays the executor's setup fee over x402 in CCD to its agentWallet, and the executor uses that balance to sponsor the heir's fees. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
+- [x] **Heir attribute.** Decided: idDocNo. The docs list idDocNo and nationalIdNo as "one of the two", so a real identity may hold only nationalIdNo; handling for that is still to be decided.
+- [x] **Demo timings.** Decided: 3 minute check-in interval and 2 minute challenge period, so the full run fits in one take.
+- [x] **Hosting.** Decided: a droplet with 512 MB RAM. No heavy build steps on it; artifacts are built in CI.
+- [ ] **AI model.** A free-tier hosted model that needs no card. Research and recommend; Eddy picks.
+- [x] **Brand.** Decided: one arch with a keyhole cut at its centre; ink, paper cream and heirloom brass (hex values with contrast checks in DESIGN.md); Instrument Serif headlines, Geist for UI, Geist Mono for on-chain data. Licences checked before bundling.
+- [x] **Contract gaps.** Decided: check-in allowed until Settled, voiding unreleased attestations; re-attesting an attested item is rejected; no setExecutor.
