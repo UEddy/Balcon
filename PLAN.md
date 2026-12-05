@@ -139,6 +139,49 @@ One motion rule: motion explains something (the arch opening, value moving, a ch
 
 Every screen has empty, loading and error states, works at 360px wide, and supports light and dark themes.
 
+**Mobile and desktop: two designed versions, one codebase**
+
+Balcon ships a desktop version and a mobile version of the landing page, the dapp and /judges. Both are designed on purpose, not one squeezed into the other. The heir is most likely on a phone, often in a hard moment, so the mobile heir flow is the most important screen set in the product.
+
+| Area | Desktop (1280px and up) | Mobile (360px to 430px) |
+| --- | --- | --- |
+| Navigation | Slim top bar, side rail inside the dapp | Bottom tab bar within thumb reach; back gestures work |
+| Family map | Grid of arch-framed item cards with a detail panel beside it | Single column of cards; detail opens as a bottom sheet with a drag handle |
+| Item editor | Side panel, form and live preview side by side | Full-screen sheet, one field group per step, sticky save button above the keyboard |
+| Heartbeat | Card with countdown and check-in button | Large one-tap check-in button as the screen's centre; countdown ring around the arch mark |
+| Heir claim | QR code to scan with the Concordium ID app on the phone | Same-device deep link that opens the Concordium ID app directly, with a QR fallback; no QR scanning on the same phone |
+| Handover plan | Item list on the left, steps and letters on the right | Stepper per item, swipe between items, letters open full screen with copy and share |
+| Agent ledger | Dense table with anchor links and hash checks | Timeline of cards, tap to expand an anchor |
+| /judges | Six steps side by side with live data | Six steps stacked, each collapsible, live data kept |
+
+Concordium's Verify and Access docs describe the deep-link flow (Reown, formerly WalletConnect, plus a site association file that tells the phone the site and the ID App may talk). Confirm the exact setup from the [integration guide](https://docs.concordium.com/en/mainnet/docs/concordium-id/verify-and-access/integrate-verification-flow.html) before building, including whether the Reown project ID can be created free with no card.
+
+**Buttery smooth: the performance and motion bar**
+
+- **60 frames per second on a mid-range Android phone** (test on a Samsung Galaxy S10 class device, not only a desktop). Animate only transform and opacity; never animate layout properties.
+- **Motion with meaning:** page and state transitions use shared-element motion (the arch card expands into the item view, the release check turns brass), spring physics instead of linear easing, and the View Transitions API where supported. Every animation is interruptible and finishes in about 200 to 350ms.
+- **Touch first on mobile:** targets at least 44px, bottom sheets with momentum and snap points, swipe gestures with a visible alternative button, haptic-feeling press states (scale 0.98 on press), no hover-only actions.
+- **No waiting without feedback:** skeletons shaped like the real content, optimistic UI for owner actions with rollback on failure, and a live step tracker for on-chain actions (signed, submitted, finalized) with the CCDExplorer link.
+- **Web vitals targets:** LCP under 2.5s on 4G, INP under 200ms, CLS under 0.1. Fonts preloaded and subset, images sized, routes code-split, no layout shift when data arrives.
+- **Accessibility holds at speed:** prefers-reduced-motion swaps motion for fades, focus states visible, colour contrast checked in DESIGN.md, screen reader labels on every control.
+- **Installable on phones:** a web app manifest and icons so the owner can add Balcon to the home screen for one-tap check-ins.
+
+**Where the motion and patterns come from (Eddy's inspiration list)**
+
+- **mobbin.com:** mobile and desktop patterns from fintech apps (Mercury, Ramp, Wise, Revolut, Cash App) for bottom sheets, verification steps, payout confirmations and activity timelines. Study patterns, never copy visuals.
+- **magicui.design and reactbits.dev:** number tickers for CCD amounts, animated beams for value moving from the estate to the heir, subtle text reveals for the landing hero.
+- **21st.dev:** polished building blocks such as sheets, steppers, timelines and command menus, adapted to the Balcon tokens.
+- **uiverse.io:** small interaction details: buttons, toggles, loaders and press states.
+- **inspora.design and designeer.xyz:** brand mood for the arch motif, the brass accent and the landing page art direction.
+
+Rules for using them: copy component code into the repo, read it, and restyle it with DESIGN.md tokens; no runtime UI dependency that can change underneath us; every borrowed effect must explain something (value moving, a check passing, a state changing) or it is removed.
+
+**Done means (added to the completion bar)**
+
+- Landing page, every dapp screen and /judges reviewed at 390px (phone) and 1440px (desktop), in light and dark, with screenshots of both in the PR.
+- The heir flow completed end to end on a real Android phone using the same-device deep link.
+- A performance trace on the phone shows no dropped frames during the main transitions, and Lighthouse mobile scores meet the vitals targets above.
+
 ## Judges' path and completion bar
 
 A judge must see the whole story work on testnet in under 3 minutes without installing anything, and be able to check every claim on-chain.
@@ -159,6 +202,7 @@ Every number and status on the page is read live from testnet, not typed.
 - [ ] Full flow passes as one scripted end-to-end run on testnet, recorded with transaction links
 - [ ] All contract tests and backend tests pass in CI, plus the dash check and gitleaks
 - [ ] Landing page, dapp and /judges open logged out on a clean browser, desktop and 360px phone
+- [ ] Mobile and desktop versions both meet the "Buttery smooth" bar: 60fps on a mid-range Android phone, vitals targets met, heir flow done on a real phone via the same-device deep link
 - [ ] Zero console errors, no dead links, no placeholder text, every state designed
 - [ ] Always-on services (agent, sponsor) running off Eddy's PC with a health check
 - [ ] README: what it is, judge in 3 minutes, architecture, Concordium components used, setup, honest limits, path to production
