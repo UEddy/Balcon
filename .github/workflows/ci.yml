@@ -92,6 +92,8 @@ jobs:
       - name: Audit runtime packages (fails on high or critical)
         run: npm audit --omit=dev --audit-level=high
       - name: Type check
-        run: npm run typecheck -w services/backend
+        run: npm run typecheck
       - name: Tests
-        run: npm test -w services/backend
+        run: npm test
+      - name: Build
+        run: npm run build

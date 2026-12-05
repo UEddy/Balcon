@@ -1,0 +1,154 @@
+/**
+ * Wallet state for the web app, independent of React.
+ *
+ * Wraps @concordium/wallet-connectors: one store owns at most one connection,
+ * follows the wallet's account and chain changes, and refuses to send anything
+ * unless the wallet is on Concordium testnet with an account selected.
+ */
+import { AccountAddress, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import type { WalletConnection, WalletConnectionDelegate, WalletConnector } from "@concordium/wallet-connectors";
+
+export type WalletKind = "browser" | "walletconnect";
+
+export type WalletState =
+  | { status: "idle" }
+  | { status: "connecting"; kind: WalletKind }
+  | { status: "connected"; kind: WalletKind; account: string | undefined; onTestnet: boolean }
+  | { status: "error"; kind: WalletKind; message: string };
+
+export interface ConnectorHandle {
+  connector: WalletConnector;
+  /** Genesis hash of the chain the wallet is on now, if the wallet can say. */
+  currentChain(): Promise<string | undefined>;
+}
+
+export type ConnectorFactory = (kind: WalletKind, delegate: WalletConnectionDelegate) => Promise<ConnectorHandle>;
+
+export class WalletError extends Error {
+  constructor(
+    readonly code: "not-connected" | "no-account" | "wrong-network" | "busy",
+    message: string,
+  ) {
+    super(message);
+    this.name = "WalletError";
+  }
+}
+
+export class WalletStore implements WalletConnectionDelegate {
+  private state: WalletState = { status: "idle" };
+  private readonly listeners = new Set<() => void>();
+  private readonly connectors = new Map<WalletKind, ConnectorHandle>();
+  private connection: WalletConnection | undefined;
+  private chain: string | undefined;
+
+  constructor(
+    private readonly factory: ConnectorFactory,
+    private readonly testnetGenesisHash: string,
+  ) {}
+
+  // React's useSyncExternalStore contract: stable snapshot until a change.
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  readonly getSnapshot = (): WalletState => this.state;
+
+  private set(next: WalletState): void {
+    this.state = next;
+    for (const l of this.listeners) l();
+  }
+
+  /** An unknown chain is not testnet: nothing is sent until the wallet says which chain it is on. */
+  private onTestnet(): boolean {
+    return this.chain === this.testnetGenesisHash;
+  }
+
+  private kindOf(connection: WalletConnection): WalletKind | undefined {
+    for (const [kind, h] of this.connectors) if (h.connector === connection.getConnector()) return kind;
+    return undefined;
+  }
+
+  async connect(kind: WalletKind): Promise<void> {
+    if (this.state.status === "connecting") throw new WalletError("busy", "A wallet connection is already in progress.");
+    if (this.connection) await this.disconnect();
+    this.set({ status: "connecting", kind });
+    try {
+      let handle = this.connectors.get(kind);
+      if (!handle) {
+        handle = await this.factory(kind, this);
+        this.connectors.set(kind, handle);
+      }
+      const connection = await handle.connector.connect();
+      if (!connection) {
+        this.set({ status: "idle" });
+        return;
+      }
+      this.connection = connection;
+      this.chain = await handle.currentChain();
+      // onConnected normally fires inside connect(); make sure state is set either way.
+      const account = this.state.status === "connected" ? this.state.account : undefined;
+      this.set({ status: "connected", kind, account, onTestnet: this.onTestnet() });
+    } catch (e) {
+      this.connection = undefined;
+      this.set({ status: "error", kind, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  async disconnect(): Promise<void> {
+    const connection = this.connection;
+    this.connection = undefined;
+    this.chain = undefined;
+    if (connection) await connection.disconnect();
+    this.set({ status: "idle" });
+  }
+
+  /** The connected account, only if the wallet is ready to sign on testnet. */
+  private ready(): { connection: WalletConnection; account: string } {
+    const s = this.state;
+    if (!this.connection || s.status !== "connected") throw new WalletError("not-connected", "Connect a wallet first.");
+    if (!s.onTestnet) throw new WalletError("wrong-network", "Switch the wallet to Concordium testnet.");
+    if (!s.account) throw new WalletError("no-account", "Select an account in the wallet.");
+    return { connection: this.connection, account: s.account };
+  }
+
+  /** Signs a transaction the sponsor already co-signed, and submits it. Returns the transaction hash. */
+  async sendSponsored(transaction: Transaction.Signable): Promise<string> {
+    const { connection, account } = this.ready();
+    return connection.signAndSendSponsoredTransaction(AccountAddress.fromBase58(account), transaction);
+  }
+
+  /** Asks the wallet for a zero-knowledge presentation for a challenge from the backend. */
+  async requestPresentation(challenge: string, statements: CredentialStatements): Promise<VerifiablePresentation> {
+    const s = this.state;
+    if (!this.connection || s.status !== "connected") throw new WalletError("not-connected", "Connect a wallet first.");
+    if (!s.onTestnet) throw new WalletError("wrong-network", "Switch the wallet to Concordium testnet.");
+    return this.connection.requestVerifiablePresentation(challenge, statements);
+  }
+
+  // WalletConnectionDelegate: the connectors call these.
+
+  onConnected(connection: WalletConnection, address: string | undefined): void {
+    this.connection = connection;
+    const kind = this.kindOf(connection) ?? (this.state.status === "connecting" ? this.state.kind : "browser");
+    this.set({ status: "connected", kind, account: address, onTestnet: this.onTestnet() });
+  }
+
+  onAccountChanged(connection: WalletConnection, address: string | undefined): void {
+    if (connection !== this.connection || this.state.status !== "connected") return;
+    this.set({ ...this.state, account: address });
+  }
+
+  onChainChanged(connection: WalletConnection, genesisHash: string): void {
+    if (connection !== this.connection) return;
+    this.chain = genesisHash;
+    if (this.state.status === "connected") this.set({ ...this.state, onTestnet: this.onTestnet() });
+  }
+
+  onDisconnected(connection: WalletConnection): void {
+    if (connection !== this.connection) return;
+    this.connection = undefined;
+    this.chain = undefined;
+    this.set({ status: "idle" });
+  }
+}
