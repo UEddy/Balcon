@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, type ClaimService } from "../src/claims.js";
 import { createApp, type AppDeps } from "../src/http.js";
+import { SpendCapReached } from "../src/spendCap.js";
 
 const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
 let server: ReturnType<ReturnType<typeof createApp>["listen"]> | undefined;
@@ -100,5 +101,10 @@ describe("http api", () => {
   it("does not trust forwarding headers", () => {
     const app = createApp({} as AppDeps);
     expect(app.get("trust proxy")).toBe(false);
+  });
+
+  it("answers 429 daily-cap when the sponsor's daily spend is used up", async () => {
+    const { post } = await start({ heartbeat: { check: async () => ({ ok: true }), submit: async () => { throw new SpendCapReached(); } } });
+    expect(await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) })).toEqual({ status: 429, body: { error: "daily-cap" } });
   });
 });

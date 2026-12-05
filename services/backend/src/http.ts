@@ -8,6 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { z } from "zod";
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js";
+import { SpendCapReached } from "./spendCap.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
@@ -113,6 +114,7 @@ export function createApp(deps: AppDeps) {
   // Express 5 passes rejected promises from handlers here.
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
+    if (err instanceof SpendCapReached) return void res.status(429).json({ error: "daily-cap" });
     if (err instanceof ClaimRefused) return void res.status(422).json({ error: err.reason });
     if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {
       return void res.status(400).json({ error: "bad-request" });

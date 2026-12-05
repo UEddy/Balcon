@@ -25,6 +25,8 @@ const schema = z.object({
   BALCON_SPONSOR_ACCOUNT: base58Account,
   BALCON_SPONSOR_KEY: hex64,
   BALCON_SETUP_FEE_MICROCCD: u64,
+  /** Most the sponsor account may pay in fees per UTC day, across all users. */
+  BALCON_SPONSOR_DAILY_CAP_MICROCCD: u64,
   BALCON_DB_PATH: z.string().min(1).default("/var/lib/balcon/balcon.db"),
   /** Turns on the ID app test page's endpoints. Each test anchors a request, which costs the executor a fee. */
   BALCON_IDTEST_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),

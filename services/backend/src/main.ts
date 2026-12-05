@@ -10,6 +10,7 @@ import { createApp } from "./http.js";
 import { IdTestService } from "./idtest.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
+import { SpendCap } from "./spendCap.js";
 import { Store } from "./store.js";
 
 const RELEASE_EVERY_MS = 30_000;
@@ -29,7 +30,7 @@ function main() {
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
   const chain = new NodeChain(grpc, executor);
-  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF);
+  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD));
   const claims = new ClaimService(chain, store, config.BALCON_APP_ORIGIN, Date.now, (estate) => store.watch(estate));
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
