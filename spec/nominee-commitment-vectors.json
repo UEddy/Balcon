@@ -1,0 +1,61 @@
+{
+  "description": "Nominee commitment test vectors. SHA-256 of ASCII balcon:nominee:v1, then salt, attribute tag and normalised value, each as a u32 big-endian length followed by its bytes. Expected hashes computed independently of the TypeScript code.",
+  "vectors": [
+    {
+      "attribute": "idDocNo",
+      "input": "AB123456",
+      "normalised": "AB123456",
+      "saltHex": "0505050505050505050505050505050505050505050505050505050505050505",
+      "commitmentHex": "97d1fe08ca239196b925d0e223378337a1e5e6498611073fa0c91cdb56abb55e"
+    },
+    {
+      "attribute": "idDocNo",
+      "input": " ab-123 456 ",
+      "normalised": "AB123456",
+      "saltHex": "0505050505050505050505050505050505050505050505050505050505050505",
+      "commitmentHex": "97d1fe08ca239196b925d0e223378337a1e5e6498611073fa0c91cdb56abb55e"
+    },
+    {
+      "attribute": "idDocNo",
+      "input": "ab\u2013123\u00a0456",
+      "normalised": "AB123456",
+      "saltHex": "0505050505050505050505050505050505050505050505050505050505050505",
+      "commitmentHex": "97d1fe08ca239196b925d0e223378337a1e5e6498611073fa0c91cdb56abb55e"
+    },
+    {
+      "attribute": "idDocNo",
+      "input": "\uff21\uff22\uff11\uff12\uff13",
+      "normalised": "AB123",
+      "saltHex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "commitmentHex": "62a56b5025ea9bbca8cecf28389ec7b8b21a2226cb0c1c7be0998bebca6d4dbc"
+    },
+    {
+      "attribute": "idDocNo",
+      "input": "x\u2212y\u00adz\t1\u3000",
+      "normalised": "XYZ1",
+      "saltHex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "commitmentHex": "f2f049aad4a122035792112e156a2cf4d4a8691d4406ae95b4cac9ccddb15933"
+    },
+    {
+      "attribute": "idDocNo",
+      "input": "ab.12/3",
+      "normalised": "AB.12/3",
+      "saltHex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "commitmentHex": "113908c7bec38ca7b858bdf2813561f0513afbb5b537e2e9cd15f01546fc2baa"
+    },
+    {
+      "attribute": "nationalIdNo",
+      "input": "1234-5678-90",
+      "normalised": "1234567890",
+      "saltHex": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+      "commitmentHex": "3aba0454b811feb399ca032bd0badd0d286ba1c05da3cacf8280016e5b064fba"
+    },
+    {
+      "attribute": "idDocNo",
+      "input": "stra\u00dfe\u2010\u2011\u2012\u2014\u2015\ufe63\uff0d9",
+      "normalised": "STRASSE9",
+      "saltHex": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e",
+      "commitmentHex": "2a4b0e068ccc9de4d037f64098e99554e5e7dbfd7e80e44081a89fee902521aa"
+    }
+  ]
+}
