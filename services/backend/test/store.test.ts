@@ -29,5 +29,8 @@ describe("store", () => {
     const s = new Store(":memory:");
     expect(s.claim("AB".repeat(32), "e1")).toBe(true);
     expect(s.claim("ab".repeat(32), "e2")).toBe(false);
+    expect(s.claim("cd".repeat(32), "e1")).toBe(false);
+    expect(s.paidTx("e1")).toBe("ab".repeat(32));
+    expect(s.paidTx("e2")).toBeUndefined();
   });
 });

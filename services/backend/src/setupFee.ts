@@ -160,8 +160,13 @@ export class MemoryFeeLedger implements FeeLedger {
 
   claim(txHash: string, estateRef: string): boolean {
     const key = txHash.toLowerCase();
-    if (this.used.has(key)) return false;
+    if (this.used.has(key) || this.paidTx(estateRef)) return false;
     this.used.set(key, estateRef);
     return true;
+  }
+
+  paidTx(estateRef: string): string | undefined {
+    for (const [tx, ref] of this.used) if (ref === estateRef) return tx;
+    return undefined;
   }
 }

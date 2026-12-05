@@ -8,6 +8,7 @@ import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
 import { IdTestService } from "./idtest.js";
+import { handleSetupFee } from "./x402.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { SpendCap } from "./spendCap.js";
@@ -37,8 +38,20 @@ function main() {
 
   const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
+  const setupFeeDeps = {
+    chain: grpc,
+    ledger: store,
+    terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD },
+    estateParties: async (estate: { index: bigint; subindex: bigint }) => {
+      if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+      const view = await sponsor.readEstate(estate);
+      return { owner: view.owner, executor: view.executor };
+    },
+  };
+
   const app = createApp({
     claims,
+    setupFee: (estate, header) => handleSetupFee(setupFeeDeps, estate, header),
     ...(idtest ? { idtest } : {}),
     sponsor: {
       plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter }),
