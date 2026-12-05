@@ -47,10 +47,21 @@ jobs:
         run: cargo clippy --target wasm32v1-none --release -- -D warnings
       - name: Tests (builds the module, then runs every integration test)
         run: cargo concordium test --out concordium-out/module.wasm.v1
-      - name: Build deployable module (schema embedded by default)
-        run: cargo concordium build --schema-json-out concordium-out --out concordium-out/module.wasm.v1
+      - name: JSON schema for the frontend and scripts
+        run: cargo concordium build --schema-json-out concordium-out/schema --out concordium-out/schema/unverifiable.wasm.v1
+      - name: Verifiable build of the deployable module
+        run: cargo concordium build --verifiable --out concordium-out/module.wasm.v1
+      - name: Verify the build against its source archive
+        run: |
+          cargo concordium verify-build --module concordium-out/module.wasm.v1 --source concordium-out/module.wasm.v1.tar
+          cargo concordium print-build-info --module concordium-out/module.wasm.v1
+          sha256sum concordium-out/module.wasm.v1 concordium-out/module.wasm.v1.tar
+          rm concordium-out/schema/unverifiable.wasm.v1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: balcon_estate-module
-          path: contracts/balcon_estate/concordium-out/
+          path: |
+            contracts/balcon_estate/concordium-out/module.wasm.v1
+            contracts/balcon_estate/concordium-out/module.wasm.v1.tar
+            contracts/balcon_estate/concordium-out/schema/
           if-no-files-found: error
