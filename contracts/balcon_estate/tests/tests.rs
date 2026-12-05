@@ -3,7 +3,8 @@
 
 use balcon_estate::*;
 use concordium_smart_contract_testing::*;
-use concordium_std::{HashSha2256, Serial};
+use concordium_std::{HashSha2256, PublicKeyEd25519, Serial, SignatureEd25519};
+use ed25519_dalek::{Signer as _, SigningKey};
 
 const OWNER: AccountAddress = AccountAddress([1u8; 32]);
 const EXECUTOR: AccountAddress = AccountAddress([2u8; 32]);
@@ -23,6 +24,9 @@ const MS: Duration = Duration::from_millis(1);
 const COMMITMENT: HashSha2256 = HashSha2256([7u8; 32]);
 const SEALED: HashSha2256 = HashSha2256([8u8; 32]);
 const ANCHOR: HashSha2256 = HashSha2256([9u8; 32]);
+
+/// Demo heartbeat cap.
+const STREAK: u32 = 2;
 
 struct Env {
     chain:    Chain,
@@ -57,9 +61,10 @@ fn init_with(
 
 fn default_params() -> InitParams {
     InitParams {
-        executor:         EXECUTOR,
-        checkin_interval: INTERVAL,
-        challenge_period: PERIOD,
+        executor:             EXECUTOR,
+        checkin_interval:     INTERVAL,
+        challenge_period:     PERIOD,
+        max_heartbeat_streak: STREAK,
     }
 }
 
@@ -147,6 +152,45 @@ impl Env {
         });
     }
 
+    fn set_key(&mut self, key: Option<&SigningKey>) {
+        let pk = key.map(public_key);
+        self.ok(OWNER, "setHeartbeatKey", &pk);
+    }
+
+    /// Signs and submits the next heartbeat, as the sponsor service would.
+    fn heartbeat(&mut self, key: &SigningKey) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        let nonce = self.view().heartbeat_nonce;
+        let expiry = self.expiry();
+        let signature = sign(key, self.contract, nonce, expiry);
+        self.send_heartbeat(nonce, expiry, signature)
+    }
+
+    fn send_heartbeat(
+        &mut self,
+        nonce: u64,
+        expiry: Timestamp,
+        signature: SignatureEd25519,
+    ) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        self.call(
+            STRANGER,
+            "heartbeatCheckIn",
+            &HeartbeatParams {
+                nonce,
+                expiry,
+                signature,
+            },
+            Amount::zero(),
+        )
+    }
+
+    fn heartbeat_err(&mut self, key: &SigningKey) -> Error {
+        err_of(&self.heartbeat(key).expect_err("heartbeat should fail"))
+    }
+
+    fn expiry(&self) -> Timestamp {
+        self.chain.block_time().checked_add(Duration::from_minutes(5)).unwrap()
+    }
+
     fn view(&self) -> ViewState {
         self.chain
             .contract_invoke(
@@ -187,6 +231,32 @@ impl Env {
             .fold(Amount::zero(), |acc, (_, item)| acc + item.amount);
         assert_eq!(self.balance(), sum, "contract balance equals unreleased item amounts");
     }
+}
+
+fn key(seed: u8) -> SigningKey { SigningKey::from_bytes(&[seed; 32]) }
+
+fn public_key(key: &SigningKey) -> PublicKeyEd25519 {
+    PublicKeyEd25519(key.verifying_key().to_bytes())
+}
+
+/// Builds the heartbeat message from the spec, independently of the contract's
+/// own helper: ASCII "balcon:heartbeat:v1", then contract index, subindex,
+/// nonce and expiry millis, each u64 little endian.
+fn spec_message(index: u64, subindex: u64, nonce: u64, expiry: Timestamp) -> Vec<u8> {
+    let mut msg = b"balcon:heartbeat:v1".to_vec();
+    msg.extend_from_slice(&index.to_le_bytes());
+    msg.extend_from_slice(&subindex.to_le_bytes());
+    msg.extend_from_slice(&nonce.to_le_bytes());
+    msg.extend_from_slice(&expiry.timestamp_millis().to_le_bytes());
+    msg
+}
+
+fn sign_raw(key: &SigningKey, msg: &[u8]) -> SignatureEd25519 {
+    SignatureEd25519(key.sign(msg).to_bytes())
+}
+
+fn sign(key: &SigningKey, contract: ContractAddress, nonce: u64, expiry: Timestamp) -> SignatureEd25519 {
+    sign_raw(key, &spec_message(contract.index, contract.subindex, nonce, expiry))
 }
 
 fn err_of(e: &ContractInvokeError) -> Error {
@@ -721,6 +791,8 @@ fn contract_balance_equals_unreleased_item_amounts() {
             .collect();
         let ccd_ids: Vec<ItemId> =
             ids.iter().copied().filter(|id| env.item(*id).kind == ItemKind::Ccd).collect();
+        let device = key(40 + seed as u8);
+        env.set_key(Some(&device));
 
         // Rounds of deposits and withdrawals while Active, then a challenge
         // with some releases, then the owner checks in and the cycle repeats.
@@ -730,6 +802,15 @@ fn contract_balance_equals_unreleased_item_amounts() {
                     ccd_ids.iter().copied().filter(|id| !env.item(*id).released).collect();
                 if open.is_empty() {
                     break;
+                }
+                if rng.below(4) == 0 {
+                    // A heartbeat in the middle of the sequence: succeeds until
+                    // the streak cap, and never moves CCD either way.
+                    match env.heartbeat(&device) {
+                        Ok(_) => {}
+                        Err(e) => assert_eq!(err_of(&e), Error::StreakCapReached),
+                    }
+                    env.assert_balance_invariant();
                 }
                 let id = open[rng.below(open.len() as u64) as usize];
                 if rng.below(3) < 2 {
@@ -748,6 +829,7 @@ fn contract_balance_equals_unreleased_item_amounts() {
 
             env.open_challenge();
             env.assert_balance_invariant();
+            assert_eq!(env.heartbeat_err(&device), Error::WrongStatus);
             let unreleased: Vec<ItemId> =
                 ids.iter().copied().filter(|id| !env.item(*id).released).collect();
             for id in &unreleased {
@@ -769,5 +851,307 @@ fn contract_balance_equals_unreleased_item_amounts() {
             env.assert_balance_invariant();
         }
         env.assert_balance_invariant();
+    }
+}
+
+// Heartbeat
+
+#[test]
+fn init_rejects_streak_cap_outside_1_to_12() {
+    let (mut chain, mod_ref) = new_chain();
+    for cap in [0u32, 13, 100] {
+        let params = InitParams {
+            max_heartbeat_streak: cap,
+            ..default_params()
+        };
+        let e = init_with(&mut chain, mod_ref, OWNER, &params).expect_err("must fail");
+        assert_eq!(init_reject_code(&e), reject_code(Error::InvalidStreakCap));
+    }
+    for cap in [1u32, 12] {
+        let params = InitParams {
+            max_heartbeat_streak: cap,
+            ..default_params()
+        };
+        init_with(&mut chain, mod_ref, OWNER, &params).expect("cap in range");
+    }
+}
+
+#[test]
+fn heartbeat_message_helper_matches_the_spec() {
+    let contract = ContractAddress::new(12345, 6);
+    let expiry = Timestamp::from_timestamp_millis(1_765_000_300_000);
+    assert_eq!(heartbeat_message(contract, 7, expiry), spec_message(12345, 6, 7, expiry));
+}
+
+#[test]
+fn valid_heartbeat_extends_last_checkin_and_increments_nonce_and_streak() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 3_000_000);
+    let device = key(21);
+    env.set_key(Some(&device));
+    let before = env.view();
+    assert_eq!(before.heartbeat_key, Some(public_key(&device)));
+    assert_eq!((before.heartbeat_nonce, before.heartbeat_streak), (0, 0));
+    assert_eq!(before.max_heartbeat_streak, STREAK);
+    env.tick(Duration::from_minutes(2));
+    let res = env.heartbeat(&device).expect("heartbeat");
+    let now = env.chain.block_time();
+    assert_eq!(events(&res), vec![Event::HeartbeatCheckedIn {
+        at:     now,
+        nonce:  0,
+        streak: 1,
+    }]);
+    let after = env.view();
+    assert_eq!(after.last_checkin, now);
+    assert_eq!((after.heartbeat_nonce, after.heartbeat_streak), (1, 1));
+    // Nothing else changed: items, key, settings, status and funds.
+    assert_eq!(after.items, before.items);
+    assert_eq!(after.heartbeat_key, before.heartbeat_key);
+    assert_eq!(after.checkin_interval, before.checkin_interval);
+    assert_eq!(after.challenge_period, before.challenge_period);
+    assert_eq!(after.status, Status::Active);
+    assert_eq!(env.balance(), Amount::from_ccd(3));
+    // The extension is real: the challenge cannot open at the old deadline.
+    env.tick(Duration::from_minutes(1));
+    env.tick(MS);
+    assert_eq!(env.fails(STRANGER, "openChallenge", &(), Amount::zero()), Error::IntervalNotElapsed);
+}
+
+#[test]
+fn heartbeat_rejected_in_challenge_and_settled_and_challenge_stays_open() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::OffChain);
+    let device = key(22);
+    env.set_key(Some(&device));
+    env.open_challenge();
+    assert_eq!(env.heartbeat_err(&device), Error::WrongStatus);
+    assert!(matches!(env.view().status, Status::Challenge { .. }));
+    env.attest(id, HEIR);
+    env.tick(PERIOD);
+    env.ok(STRANGER, "release", &id);
+    assert_eq!(env.view().status, Status::Settled);
+    assert_eq!(env.heartbeat_err(&device), Error::WrongStatus);
+    assert_eq!(env.view().heartbeat_nonce, 0);
+}
+
+#[test]
+fn heartbeat_streak_cap_and_owner_check_in_resets_it() {
+    let mut env = setup();
+    let device = key(23);
+    env.set_key(Some(&device));
+    for streak in 1..=STREAK {
+        env.tick(Duration::from_minutes(1));
+        env.heartbeat(&device).expect("within cap");
+        assert_eq!(env.view().heartbeat_streak, streak);
+    }
+    assert_eq!(env.heartbeat_err(&device), Error::StreakCapReached);
+    env.ok(OWNER, "checkIn", &());
+    assert_eq!(env.view().heartbeat_streak, 0);
+    env.heartbeat(&device).expect("works again after wallet check-in");
+    assert_eq!(env.view().heartbeat_streak, 1);
+}
+
+#[test]
+fn heartbeat_replayed_or_skipped_nonce_rejected() {
+    let mut env = setup();
+    let device = key(24);
+    env.set_key(Some(&device));
+    let expiry = env.expiry();
+    let first = sign(&device, env.contract, 0, expiry);
+    env.send_heartbeat(0, expiry, first).expect("first heartbeat");
+    let replay = env.send_heartbeat(0, expiry, first).expect_err("replay");
+    assert_eq!(err_of(&replay), Error::BadNonce);
+    let ahead = sign(&device, env.contract, 2, expiry);
+    let skipped = env.send_heartbeat(2, expiry, ahead).expect_err("skipped nonce");
+    assert_eq!(err_of(&skipped), Error::BadNonce);
+    assert_eq!(env.view().heartbeat_nonce, 1);
+}
+
+#[test]
+fn heartbeat_expired_signature_rejected() {
+    let mut env = setup();
+    let device = key(25);
+    env.set_key(Some(&device));
+    let expiry = env.chain.block_time().checked_add(Duration::from_minutes(1)).unwrap();
+    let sig = sign(&device, env.contract, 0, expiry);
+    env.tick(Duration::from_minutes(1)); // slot time == expiry: no longer before it
+    assert_eq!(err_of(&env.send_heartbeat(0, expiry, sig).expect_err("expired")), Error::Expired);
+    env.tick(MS);
+    assert_eq!(err_of(&env.send_heartbeat(0, expiry, sig).expect_err("expired")), Error::Expired);
+}
+
+#[test]
+fn heartbeat_signed_for_other_contract_index_or_subindex_rejected() {
+    let (mut chain, mod_ref) = new_chain();
+    let a = init_with(&mut chain, mod_ref, OWNER, &default_params()).expect("estate A");
+    let b = init_with(&mut chain, mod_ref, OWNER, &default_params()).expect("estate B");
+    let mut env = Env {
+        chain,
+        contract: a.contract_address,
+    };
+    let device = key(26);
+    env.set_key(Some(&device));
+    let expiry = env.expiry();
+    let c = env.contract;
+    for (index, subindex) in [(c.index + 1, c.subindex), (c.index, c.subindex + 1)] {
+        let sig = sign_raw(&device, &spec_message(index, subindex, 0, expiry));
+        let e = env.send_heartbeat(0, expiry, sig).expect_err("wrong contract");
+        assert_eq!(err_of(&e), Error::BadSignature);
+    }
+    // A real second estate exists at another index; its signature is refused here.
+    assert_ne!(b.contract_address, c);
+    let sig_b = sign(&device, b.contract_address, 0, expiry);
+    assert_eq!(err_of(&env.send_heartbeat(0, expiry, sig_b).expect_err("estate B")), Error::BadSignature);
+    env.send_heartbeat(0, expiry, sign(&device, c, 0, expiry)).expect("own signature works");
+}
+
+#[test]
+fn heartbeat_by_cleared_or_replaced_key_rejected() {
+    let mut env = setup();
+    let old = key(27);
+    let new = key(28);
+    env.set_key(Some(&old));
+    env.heartbeat(&old).expect("old key works while set");
+    env.set_key(None);
+    assert_eq!(env.view().heartbeat_key, None);
+    assert_eq!(env.heartbeat_err(&old), Error::HeartbeatNotSet);
+    env.set_key(Some(&old));
+    env.set_key(Some(&new));
+    assert_eq!(env.view().heartbeat_nonce, 1, "nonce is not reset by setHeartbeatKey");
+    assert_eq!(env.heartbeat_err(&old), Error::BadSignature);
+    env.heartbeat(&new).expect("new key works");
+}
+
+#[test]
+fn heartbeat_tampered_signature_rejected() {
+    let mut env = setup();
+    let device = key(29);
+    env.set_key(Some(&device));
+    let expiry = env.expiry();
+    let good = sign(&device, env.contract, 0, expiry);
+    for byte in [0usize, 31, 32, 63] {
+        let mut bad = good;
+        bad.0[byte] ^= 0x01;
+        let e = env.send_heartbeat(0, expiry, bad).expect_err("tampered");
+        assert_eq!(err_of(&e), Error::BadSignature);
+    }
+    // The same signature over a different expiry is also tampering.
+    let later = expiry.checked_add(MS).unwrap();
+    assert_eq!(err_of(&env.send_heartbeat(0, later, good).expect_err("wrong expiry")), Error::BadSignature);
+    env.send_heartbeat(0, expiry, good).expect("untampered signature works");
+}
+
+#[test]
+fn heartbeat_with_no_key_set_rejected() {
+    let mut env = setup();
+    assert_eq!(env.heartbeat_err(&key(30)), Error::HeartbeatNotSet);
+}
+
+#[test]
+fn set_heartbeat_key_owner_only_and_not_when_settled() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::OffChain);
+    let pk = Some(public_key(&key(31)));
+    for who in [EXECUTOR, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "setHeartbeatKey", &pk, Amount::zero()), Error::NotOwner);
+    }
+    let res = env.call(OWNER, "setHeartbeatKey", &pk, Amount::zero()).expect("owner sets key");
+    assert_eq!(events(&res), vec![Event::HeartbeatKeySet {
+        key: pk,
+    }]);
+    // Allowed in Challenge, refused once Settled.
+    env.open_challenge();
+    env.ok(OWNER, "setHeartbeatKey", &None::<PublicKeyEd25519>);
+    env.attest(id, HEIR);
+    env.tick(PERIOD);
+    env.ok(STRANGER, "release", &id);
+    assert_eq!(env.fails(OWNER, "setHeartbeatKey", &pk, Amount::zero()), Error::WrongStatus);
+}
+
+#[test]
+fn heartbeat_just_before_or_at_the_deadline_succeeds() {
+    let mut env = setup();
+    let device = key(32);
+    env.set_key(Some(&device));
+    env.tick(Duration::from_millis(INTERVAL.millis() - 1));
+    env.heartbeat(&device).expect("just before the deadline");
+    env.tick(INTERVAL); // exactly at the new deadline
+    env.heartbeat(&device).expect("at the deadline");
+}
+
+#[test]
+fn heartbeat_just_after_the_deadline_rejected_while_still_active() {
+    let mut env = setup();
+    let device = key(33);
+    env.set_key(Some(&device));
+    env.tick(INTERVAL);
+    env.tick(MS);
+    assert_eq!(env.view().status, Status::Active, "nobody has opened the challenge yet");
+    assert_eq!(env.heartbeat_err(&device), Error::CheckinOverdue);
+    assert_eq!(env.view().heartbeat_nonce, 0);
+    // The owner's wallet check-in still works after the deadline.
+    env.ok(OWNER, "checkIn", &());
+    env.heartbeat(&device).expect("on time again");
+}
+
+/// Bound: with a stolen key used at every opportunity, the challenge opens no
+/// later than one millisecond after the original deadline plus
+/// `max_heartbeat_streak` times `checkin_interval` (openChallenge needs slot
+/// time strictly after the deadline). The thief never moves funds.
+#[test]
+fn stolen_heartbeat_key_delay_is_bounded() {
+    for cap in [1u32, 2, 5, 12] {
+        let (mut chain, mod_ref) = new_chain();
+        let params = InitParams {
+            max_heartbeat_streak: cap,
+            ..default_params()
+        };
+        let init = init_with(&mut chain, mod_ref, OWNER, &params).expect("init");
+        let mut env = Env {
+            chain,
+            contract: init.contract_address,
+        };
+        let id = env.add_item(ItemKind::Ccd);
+        env.deposit(id, 9_000_000);
+        let stolen = key(34);
+        env.set_key(Some(&stolen));
+        let start = env.view().last_checkin;
+        let original_deadline = start.checked_add(INTERVAL).unwrap();
+        let bound = Duration::from_millis(INTERVAL.millis() * u64::from(cap));
+        let latest_open = original_deadline.checked_add(bound).unwrap().checked_add(MS).unwrap();
+
+        // The thief waits until the last allowed moment each time. The loop is
+        // bounded so a missing cap fails the test instead of hanging it.
+        let mut accepted = 0u32;
+        loop {
+            assert!(accepted <= cap, "cap {cap}: heartbeat accepted beyond the streak cap");
+            let deadline = env.view().last_checkin.checked_add(INTERVAL).unwrap();
+            let now = env.chain.block_time();
+            if now < deadline {
+                env.tick(Duration::from_millis(deadline.timestamp_millis() - now.timestamp_millis()));
+            }
+            match env.heartbeat(&stolen) {
+                Ok(_) => {
+                    accepted += 1;
+                    continue;
+                }
+                Err(e) => {
+                    assert_eq!(err_of(&e), Error::StreakCapReached);
+                    break;
+                }
+            }
+        }
+        assert_eq!(accepted, cap);
+        assert_eq!(env.view().heartbeat_streak, cap);
+        // One millisecond late is already refused.
+        env.tick(MS);
+        assert_eq!(env.heartbeat_err(&stolen), Error::CheckinOverdue);
+        env.ok(STRANGER, "openChallenge", &());
+        let opened_at = env.chain.block_time();
+        assert!(opened_at <= latest_open, "cap {cap}: opened {opened_at:?} after bound {latest_open:?}");
+        assert_eq!(opened_at, latest_open, "the thief used every opportunity");
+        assert_eq!(env.heartbeat_err(&stolen), Error::WrongStatus);
+        assert_eq!(env.balance(), Amount::from_ccd(9), "the thief moved nothing");
     }
 }
