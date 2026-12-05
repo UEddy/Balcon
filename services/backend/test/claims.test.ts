@@ -47,6 +47,10 @@ function view(over: Partial<EstateView> = {}): EstateView {
     lastCheckin: new Date(NOW - 600_000),
     status: { kind: "Challenge", since: new Date(NOW - 60_000) },
     items: [item()],
+    heartbeatKey: undefined,
+    heartbeatNonce: 0n,
+    heartbeatStreak: 0,
+    maxHeartbeatStreak: 2,
     ...over,
   };
 }
@@ -121,6 +125,17 @@ describe("heir claim", () => {
     expect(calls.attest).toEqual([{ itemId: 0, heir: AccountAddress.toBase58(HEIR), anchor: "77".repeat(32) }]);
     expect(calls.audit).toBe(1);
     expect(r.requestAnchorTx).toBe("11".repeat(32));
+  });
+
+  it("reports the estate after a successful attestation only", async () => {
+    const seen: EstateRef[] = [];
+    const ok = fakeChain();
+    const svc = new ClaimService(ok.chain, secrets(), "r", () => NOW, (e) => seen.push(e));
+    await svc.completeClaim((await svc.startClaim(ESTATE, 0, "t")).claimId, {});
+    const bad = fakeChain({ check: { ok: true, credentials: [account({ idDocNo: "NOPE1" })], auditRecord: {} } });
+    const svc2 = new ClaimService(bad.chain, secrets(), "r", () => NOW, (e) => seen.push(e));
+    await refusal(svc2.completeClaim((await svc2.startClaim(ESTATE, 0, "t")).claimId, {}));
+    expect(seen).toEqual([ESTATE]);
   });
 
   it("asks for a reveal of the attribute the owner committed to", async () => {

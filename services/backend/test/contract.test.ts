@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
-import { attestClaimParameter, decodeView, parseDurationMs, releaseParameter } from "../src/contract.js";
+import { attestClaimParameter, decodeView, heartbeatParameter, parseDurationMs, releaseParameter } from "../src/contract.js";
 
 const u64 = (n: bigint) => { const x = Buffer.alloc(8); x.writeBigUInt64LE(n); return x; };
 const u32 = (n: number) => { const x = Buffer.alloc(4); x.writeUInt32LE(n); return x; };
@@ -32,6 +32,11 @@ describe("contract encoding", () => {
     expect(hex(new Uint8Array(releaseParameter(7).buffer))).toBe("07000000");
   });
 
+  it("encodes heartbeatCheckIn as u64 nonce, u64 expiry millis, 64-byte signature", () => {
+    const p = heartbeatParameter(5n, 1_765_000_123_456n, new Uint8Array(64).fill(0x11));
+    expect(hex(new Uint8Array(p.buffer))).toBe(hex(u64(5n)) + hex(u64(1_765_000_123_456n)) + "11".repeat(64));
+  });
+
   it("refuses an anchor that is not 32 bytes", () => {
     const heir = AccountAddress.fromBuffer(new Uint8Array(32).fill(9).buffer);
     expect(() => attestClaimParameter(0, heir, new Uint8Array(31))).toThrow();
@@ -50,6 +55,7 @@ describe("contract encoding", () => {
     expect(a!.attestation?.at).toEqual(new Date(1_765_000_400_000));
     expect(hex(a!.attestation!.proofAnchor)).toBe("cc".repeat(32));
     expect(b).toMatchObject({ id: 1, kind: "OffChain", amountMicroCcd: 0n, released: true, attestation: undefined });
+    expect(v).toMatchObject({ heartbeatKey: undefined, heartbeatNonce: 4n, heartbeatStreak: 1, maxHeartbeatStreak: 2 });
   });
 
   it("parses schema durations", () => {

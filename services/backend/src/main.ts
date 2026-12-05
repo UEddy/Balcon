@@ -1,0 +1,71 @@
+/**
+ * Balcon backend entry point. Runs on the droplet under systemd, behind Caddy.
+ * All settings, including both signing keys, come from environment variables.
+ */
+import { AccountAddress } from "@concordium/web-sdk";
+import { ClaimService } from "./claims.js";
+import { ConfigError, describeConfig, loadConfig } from "./config.js";
+import { createApp } from "./http.js";
+import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
+import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
+import { Store } from "./store.js";
+
+const RELEASE_EVERY_MS = 30_000;
+
+function main() {
+  let config;
+  try {
+    config = loadConfig();
+  } catch (e) {
+    console.error(e instanceof ConfigError ? e.message : "Invalid configuration");
+    process.exit(1);
+  }
+  console.log("Balcon backend starting", describeConfig(config));
+
+  const grpc = connectNode(config);
+  const executor = signingAccount(config.BALCON_EXECUTOR_ACCOUNT, config.BALCON_EXECUTOR_KEY);
+  const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
+  const store = new Store(config.BALCON_DB_PATH);
+  const chain = new NodeChain(grpc, executor);
+  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF);
+  const claims = new ClaimService(chain, store, config.BALCON_APP_ORIGIN, Date.now, (estate) => store.watch(estate));
+  const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
+  const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
+
+  const app = createApp({
+    claims,
+    sponsor: {
+      plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter }),
+      sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),
+    },
+    heartbeat: {
+      check: (req) => checkHeartbeat(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, limiter: heartbeatLimiter, now: Date.now }),
+      submit: (req) => sponsor.submitHeartbeat(req.estate, req.nonce, req.expiryMs, new Uint8Array(Buffer.from(req.signatureHex, "hex"))),
+    },
+  });
+
+  const releaseLoop = setInterval(async () => {
+    for (const estate of store.watched()) {
+      try {
+        for (const done of await claims.releaseDue(estate)) console.log(`released item ${done.itemId} of <${estate.index},${estate.subindex}>: ${done.tx}`);
+        const view = await chain.readEstate(estate);
+        if (view.status.kind !== "Challenge") store.unwatch(estate);
+      } catch (e) {
+        console.error(`release check for <${estate.index},${estate.subindex}> failed: ${(e as Error).message}`);
+      }
+    }
+  }, RELEASE_EVERY_MS);
+
+  const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
+  const stop = () => {
+    clearInterval(releaseLoop);
+    server.close(() => {
+      store.close();
+      process.exit(0);
+    });
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}
+
+main();

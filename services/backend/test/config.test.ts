@@ -8,7 +8,8 @@ const KEY_B = "2e".repeat(32);
 const ACCOUNT = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
 
 const env = {
-  BALCON_CONTRACT_INDEX: "12345",
+  BALCON_MODULE_REF: "ab".repeat(32),
+  BALCON_APP_ORIGIN: "https://balcon.example",
   BALCON_EXECUTOR_ACCOUNT: ACCOUNT,
   BALCON_EXECUTOR_KEY: KEY_A,
   BALCON_SPONSOR_ACCOUNT: ACCOUNT,
@@ -21,7 +22,7 @@ describe("config", () => {
     const c = loadConfig(env);
     expect(c.BALCON_NETWORK).toBe("testnet");
     expect(c.BALCON_NODE_HOST).toBe("grpc.testnet.concordium.com");
-    expect(c.BALCON_CONTRACT_INDEX).toBe(12345n);
+    expect(c.BALCON_MODULE_REF).toBe("ab".repeat(32));
     expect(c.BALCON_SETUP_FEE_MICROCCD).toBe(5_000_000n);
   });
 

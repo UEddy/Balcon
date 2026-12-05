@@ -1,0 +1,109 @@
+/**
+ * HTTP API. Caddy serves the web app and proxies /api to this process on the
+ * same origin, so there is no CORS. Every body is parsed strictly.
+ */
+import express, { type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
+import { AccountAddress } from "@concordium/web-sdk";
+import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js";
+import {
+  HeartbeatRequest,
+  SponsorRequest,
+  type HeartbeatRefusal,
+  type SponsorPlan,
+  type SponsorRefusal,
+} from "./sponsor.js";
+
+const u64 = z.string().regex(/^\d{1,20}$/).transform(BigInt).refine((v) => v < 2n ** 64n);
+const StartClaimBody = z
+  .object({
+    estate: z.object({ index: u64, subindex: u64 }).strict(),
+    itemId: z.number().int().min(0).max(0xffffffff),
+    connectionId: z.string().min(1).max(256),
+  })
+  .strict();
+
+export interface AppDeps {
+  claims: ClaimService;
+  sponsor: {
+    plan(req: SponsorRequest): Promise<SponsorPlan>;
+    sign(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<unknown>;
+  };
+  heartbeat: {
+    check(req: HeartbeatRequest): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
+    submit(req: HeartbeatRequest): Promise<string>;
+  };
+  log?: (line: string) => void;
+}
+
+class HttpError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}
+
+const parse = <T>(schema: z.ZodType<T>, body: unknown): T => {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new HttpError(400, "bad-request");
+  return r.data;
+};
+
+/** JSON with bigints that fit sent as numbers, larger ones as strings. */
+const wire = (v: unknown) =>
+  JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? (x <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(x) : x.toString()) : x)));
+
+const refusalStatus = (reason: SponsorRefusal | HeartbeatRefusal) => (reason === "rate-limited" ? 429 : 403);
+
+export function createApp(deps: AppDeps) {
+  const app = express();
+  const log = deps.log ?? ((line: string) => console.log(line));
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "256kb" }));
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.post("/api/claims/start", async (req, res) => {
+    const body = parse(StartClaimBody, req.body);
+    const r = await deps.claims.startClaim(body.estate, body.itemId, body.connectionId);
+    res.json(wire({ claimId: r.claimId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/claims/complete", async (req, res) => {
+    const body = parse(CompleteClaimBody, req.body);
+    res.json(await deps.claims.completeClaim(body.claimId, body.presentation));
+  });
+
+  app.post("/api/sponsor", async (req, res) => {
+    const body = parse(SponsorRequest, req.body);
+    const plan = await deps.sponsor.plan(body);
+    if (!plan.ok) throw new HttpError(refusalStatus(plan.reason), plan.reason);
+    res.json({ transaction: await deps.sponsor.sign(plan, AccountAddress.fromBase58(body.sender)) });
+  });
+
+  app.post("/api/heartbeat", async (req, res) => {
+    const body = parse(HeartbeatRequest, req.body);
+    const check = await deps.heartbeat.check(body);
+    if (!check.ok) throw new HttpError(refusalStatus(check.reason), check.reason);
+    res.json({ tx: await deps.heartbeat.submit(body) });
+  });
+
+  app.use("/api", (_req, _res, next) => next(new HttpError(404, "not-found")));
+
+  // Express 5 passes rejected promises from handlers here.
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
+    if (err instanceof ClaimRefused) return void res.status(422).json({ error: err.reason });
+    if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {
+      return void res.status(400).json({ error: "bad-request" });
+    }
+    if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.too.large") {
+      return void res.status(413).json({ error: "too-large" });
+    }
+    log(`${req.method} ${req.path} failed: ${err instanceof Error ? err.message : String(err)}`);
+    res.status(500).json({ error: "internal" });
+  });
+
+  return app;
+}
