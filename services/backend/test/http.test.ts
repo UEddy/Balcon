@@ -1,0 +1,85 @@
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { AccountAddress } from "@concordium/web-sdk";
+import { ClaimRefused, type ClaimService } from "../src/claims.js";
+import { createApp, type AppDeps } from "../src/http.js";
+
+const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
+let server: ReturnType<ReturnType<typeof createApp>["listen"]> | undefined;
+afterEach(() => server?.close());
+
+async function start(over: Partial<AppDeps> = {}) {
+  const logs: string[] = [];
+  const deps: AppDeps = {
+    claims: {
+      startClaim: async () => ({ claimId: "c1", request: { n: 1n }, anchorTx: "aa" }),
+      completeClaim: async (id: string) => {
+        if (id === "00000000-0000-4000-8000-000000000000") throw new ClaimRefused("no-match");
+        return { heir: OWNER, requestAnchorTx: "a", auditAnchorTx: "b", attestTx: "c" };
+      },
+    } as unknown as ClaimService,
+    sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
+    heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
+    log: (l) => logs.push(l),
+    ...over,
+  };
+  server = createApp(deps).listen(0);
+  await new Promise((r) => server!.once("listening", r));
+  const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+  const post = async (path: string, body: unknown, raw = false) => {
+    const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: raw ? (body as string) : JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  return { post, base, logs };
+}
+
+const estate = { index: "7001", subindex: "0" };
+
+describe("http api", () => {
+  it("starts a claim and serialises bigints", async () => {
+    const { post } = await start();
+    expect(await post("/api/claims/start", { estate, itemId: 0, connectionId: "topic" })).toEqual({ status: 200, body: { claimId: "c1", request: { n: 1 }, anchorTx: "aa" } });
+  });
+
+  it("refuses a claim completion that carries a payout account", async () => {
+    const { post } = await start();
+    const r = await post("/api/claims/complete", { claimId: crypto.randomUUID(), presentation: {}, payoutAccount: OWNER });
+    expect(r).toEqual({ status: 400, body: { error: "bad-request" } });
+  });
+
+  it("maps a claim refusal to 422 with its reason", async () => {
+    const { post } = await start();
+    expect(await post("/api/claims/complete", { claimId: "00000000-0000-4000-8000-000000000000", presentation: {} })).toEqual({ status: 422, body: { error: "no-match" } });
+  });
+
+  it("returns 403 or 429 for sponsor refusals and never signs them", async () => {
+    let signed = 0;
+    for (const [reason, status] of [["not-owner", 403], ["rate-limited", 429]] as const) {
+      const { post } = await start({ sponsor: { plan: async () => ({ ok: false, reason }), sign: async () => { signed++; return {}; } } });
+      const r = await post("/api/sponsor", { kind: "update", sender: OWNER, estate, entrypoint: "checkIn", parameterHex: "" });
+      expect(r).toEqual({ status, body: { error: reason } });
+      server!.close();
+    }
+    expect(signed).toBe(0);
+  });
+
+  it("does not submit a heartbeat that fails the checks", async () => {
+    let submitted = 0;
+    const { post } = await start({ heartbeat: { check: async () => ({ ok: false, reason: "bad-signature" }), submit: async () => { submitted++; return "tx"; } } });
+    const r = await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) });
+    expect(r).toEqual({ status: 403, body: { error: "bad-signature" } });
+    expect(submitted).toBe(0);
+  });
+
+  it("answers malformed JSON with 400 and unknown routes with 404", async () => {
+    const { post } = await start();
+    expect(await post("/api/sponsor", "{not json", true)).toEqual({ status: 400, body: { error: "bad-request" } });
+    expect(await post("/api/nope", {})).toEqual({ status: 404, body: { error: "not-found" } });
+  });
+
+  it("hides internal errors from the client and logs them", async () => {
+    const { post, logs } = await start({ heartbeat: { check: async () => { throw new Error("node down"); }, submit: async () => "tx" } });
+    expect(await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) })).toEqual({ status: 500, body: { error: "internal" } });
+    expect(logs.join()).toContain("node down");
+  });
+});

@@ -120,6 +120,7 @@ export class ClaimService {
     private readonly secrets: SecretStore,
     private readonly resourceId: string,
     private readonly now: () => number = Date.now,
+    private readonly onAttested: (estate: EstateRef) => void = () => {},
   ) {}
 
   /** Step 1: anchor a proof request asking the heir to reveal the committed attribute. */
@@ -184,6 +185,7 @@ export class ClaimService {
 
     const { anchorTx: auditAnchorTx, anchorHash } = await this.chain.anchorAuditRecord(check.auditRecord);
     const attestTx = await this.chain.attestClaim(claim.estate, claim.itemId, heir, anchorHash);
+    this.onAttested(claim.estate);
     return { heir: AccountAddress.toBase58(heir), requestAnchorTx: claim.anchorTx, auditAnchorTx, attestTx };
   }
 

@@ -10,6 +10,10 @@ import {
   AccountCredentialDID,
   CcdAmount,
   ContractAddress,
+  ContractName,
+  InitName,
+  ModuleReference,
+  Parameter,
   CredentialRegistrationId,
   Energy,
   EntrypointName,
@@ -29,15 +33,15 @@ import {
   type AccountSigner,
   type BlockItemSummaryInBlock,
   type ConcordiumGRPCClient,
-  type Parameter,
 } from "@concordium/web-sdk";
 import { ConcordiumGRPCNodeClient } from "@concordium/web-sdk/nodejs";
-import { Transaction } from "@concordium/web-sdk/transactions";
+import { Payload, Transaction } from "@concordium/web-sdk/transactions";
 import { credentials } from "@grpc/grpc-js";
 import type { CheckedCredential, ClaimChain, EstateRef, PresentationCheck } from "./claims.js";
 import type { CommittedAttribute } from "./commitment.js";
 import type { Config } from "./config.js";
-import { CONTRACT_NAME, attestClaimParameter, decodeView, releaseParameter, type EstateView } from "./contract.js";
+import { CONTRACT_NAME, attestClaimParameter, decodeView, heartbeatParameter, releaseParameter, type EstateView } from "./contract.js";
+import { HEARTBEAT_ENERGY, type SponsorChain, type SponsorPlan } from "./sponsor.js";
 import type { ChainReader } from "./setupFee.js";
 
 const NETWORK = "Testnet" as const;
@@ -133,13 +137,8 @@ export class NodeChain implements ClaimChain, ChainReader {
     });
   }
 
-  async readEstate(estate: EstateRef): Promise<EstateView> {
-    const result = await this.grpc.invokeContract({
-      contract: ContractAddress.create(estate.index, estate.subindex),
-      method: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString("view")),
-    });
-    if (result.tag !== "success" || !result.returnValue) throw new Error("view failed");
-    return decodeView(new Uint8Array(ReturnValue.toBuffer(result.returnValue)));
+  readEstate(estate: EstateRef): Promise<EstateView> {
+    return readEstateView(this.grpc, estate);
   }
 
   async anchorRequest(args: { nonce: Uint8Array; connectionId: string; resourceId: string; contextString: string; attribute: CommittedAttribute }) {
@@ -201,4 +200,102 @@ export class NodeChain implements ClaimChain, ChainReader {
   release(estate: EstateRef, itemId: number) {
     return this.update(estate, "release", releaseParameter(itemId));
   }
+}
+
+/** JSON for a signable transaction, with bigints that fit sent as numbers (as in Concordium's sponsor tutorial). */
+export function signableToWire(json: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(json, (_k, v) => (typeof v === "bigint" ? (v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : v.toString()) : v)),
+  );
+}
+
+/** The sponsor account: co-signs owners' transactions and submits heartbeats. */
+export class SponsorNode implements SponsorChain {
+  private readonly queue = new SerialQueue();
+
+  constructor(
+    private readonly grpc: ConcordiumGRPCClient,
+    private readonly sponsor: SigningAccount,
+    private readonly moduleRef: string,
+  ) {}
+
+  async instanceModule(estate: EstateRef): Promise<string | undefined> {
+    try {
+      const info = await this.grpc.getInstanceInfo(ContractAddress.create(estate.index, estate.subindex));
+      if (InitName.toString(info.name) !== `init_${ContractName.toString(CONTRACT_NAME)}`) return undefined;
+      return ModuleReference.toHexString(info.sourceModule);
+    } catch {
+      return undefined;
+    }
+  }
+
+  readEstate(estate: EstateRef): Promise<EstateView> {
+    return readEstateView(this.grpc, estate);
+  }
+
+  /** Builds the owner's transaction with this account as sponsor and adds the sponsor signature. */
+  async sponsorPlan(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<unknown> {
+    const { nonce } = await this.grpc.getNextAccountNonce(sender);
+    const metadata = { sender, nonce, expiry: TransactionExpiry.futureMinutes(5) };
+    const parameter = Parameter.fromBuffer(toArrayBuffer(plan.parameter));
+    const sponsorable =
+      plan.kind === "update"
+        ? Transaction.updateContract(
+            {
+              amount: CcdAmount.fromMicroCcd(plan.amountMicroCcd),
+              address: ContractAddress.create(plan.estate.index, plan.estate.subindex),
+              receiveName: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString(plan.entrypoint)),
+              message: parameter,
+            },
+            Energy.create(plan.energy),
+          )
+            .addMetadata(metadata)
+            .addSponsor(this.sponsor.address)
+            .build()
+        : Transaction.initContract(
+            { amount: CcdAmount.zero(), moduleRef: ModuleReference.fromHexString(this.moduleRef), initName: CONTRACT_NAME, param: parameter },
+            Energy.create(plan.energy),
+          )
+            .addMetadata(metadata)
+            .addSponsor(this.sponsor.address)
+            .build();
+    const sponsored = await Transaction.sponsor<Payload.Type>(sponsorable, this.sponsor.signer);
+    return signableToWire(Transaction.toJSON(sponsored));
+  }
+
+  /** Sends heartbeatCheckIn as the sponsor's own transaction. Call only after checkHeartbeat passed. */
+  submitHeartbeat(estate: EstateRef, nonce: bigint, expiryMs: bigint, signature: Uint8Array): Promise<string> {
+    return this.queue.run(async () => {
+      const { nonce: seq } = await this.grpc.getNextAccountNonce(this.sponsor.address);
+      const signable = Transaction.updateContract(
+        {
+          amount: CcdAmount.zero(),
+          address: ContractAddress.create(estate.index, estate.subindex),
+          receiveName: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString("heartbeatCheckIn")),
+          message: heartbeatParameter(nonce, expiryMs, signature),
+        },
+        Energy.create(HEARTBEAT_ENERGY),
+      )
+        .addMetadata({ sender: this.sponsor.address, nonce: seq, expiry: TransactionExpiry.futureMinutes(5) })
+        .build();
+      const finalized = await Transaction.signAndFinalize(signable, this.sponsor.signer);
+      const hash = await this.grpc.sendTransaction(finalized);
+      const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+      assertSucceeded(outcome, "heartbeatCheckIn");
+      return TransactionHash.toHexString(hash);
+    });
+  }
+}
+
+function toArrayBuffer(u: Uint8Array): ArrayBuffer {
+  return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+}
+
+async function readEstateView(grpc: ConcordiumGRPCClient, estate: EstateRef): Promise<EstateView> {
+  const result = await grpc.invokeContract({
+    contract: ContractAddress.create(estate.index, estate.subindex),
+    method: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString("view")),
+  });
+  if (result.tag !== "success" || !result.returnValue) throw new Error("view failed");
+  return decodeView(new Uint8Array(ReturnValue.toBuffer(result.returnValue)));
 }

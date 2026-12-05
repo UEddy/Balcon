@@ -16,8 +16,10 @@ const schema = z.object({
   BALCON_NODE_PORT: z.coerce.number().int().min(1).max(65535).default(20000),
   BALCON_NETWORK: z.literal("testnet").default("testnet"),
   BALCON_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
-  BALCON_CONTRACT_INDEX: u64,
-  BALCON_CONTRACT_SUBINDEX: u64.default(0n),
+  /** Module reference of the deployed balcon_estate module: only its instances are served. */
+  BALCON_MODULE_REF: hex64,
+  /** Public origin of the web app, used as the proof request resource id. */
+  BALCON_APP_ORIGIN: z.url({ protocol: /^https?$/ }),
   BALCON_EXECUTOR_ACCOUNT: base58Account,
   BALCON_EXECUTOR_KEY: hex64,
   BALCON_SPONSOR_ACCOUNT: base58Account,

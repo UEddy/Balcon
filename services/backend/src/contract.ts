@@ -33,6 +33,16 @@ export function attestClaimParameter(id: number, heir: AccountAddress.Type, proo
   );
 }
 
+export function heartbeatParameter(nonce: bigint, expiryMs: bigint, signature: Uint8Array): Parameter.Type {
+  if (signature.length !== 64) throw new Error("signature must be 64 bytes");
+  return serializeUpdateContractParameters(
+    CONTRACT_NAME,
+    EntrypointName.fromString("heartbeatCheckIn"),
+    { nonce: Number(nonce), expiry: new Date(Number(expiryMs)).toISOString(), signature: toHex(signature) },
+    SCHEMA,
+  );
+}
+
 export function releaseParameter(id: number): Parameter.Type {
   return serializeUpdateContractParameters(CONTRACT_NAME, EntrypointName.fromString("release"), id, SCHEMA);
 }
@@ -57,6 +67,10 @@ export interface EstateView {
   lastCheckin: Date;
   status: EstateStatus;
   items: EstateItem[];
+  heartbeatKey: Uint8Array | undefined;
+  heartbeatNonce: bigint;
+  heartbeatStreak: number;
+  maxHeartbeatStreak: number;
 }
 
 const tag = (e: Record<string, unknown>): string => {
@@ -112,5 +126,9 @@ export function decodeView(returnValue: Uint8Array): EstateView {
     lastCheckin: new Date(v.last_checkin),
     status,
     items,
+    heartbeatKey: tag(v.heartbeat_key) === "Some" ? fromHex(v.heartbeat_key.Some[0]) : undefined,
+    heartbeatNonce: BigInt(v.heartbeat_nonce),
+    heartbeatStreak: Number(v.heartbeat_streak),
+    maxHeartbeatStreak: Number(v.max_heartbeat_streak),
   };
 }
