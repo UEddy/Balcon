@@ -205,7 +205,7 @@ Every number and status on the page is read live from testnet, not typed.
 - [ ] Mobile and desktop versions both meet the "Buttery smooth" bar: 60fps on a mid-range Android phone, vitals targets met, heir flow done on a real phone via the same-device deep link
 - [ ] Zero console errors, no dead links, no placeholder text, every state designed
 - [ ] Always-on services (agent, sponsor) running off Eddy's PC with a health check
-- [ ] README: what it is, judge in 3 minutes, architecture, Concordium components used, setup, honest limits, path to production
+- [ ] README: what it is, judge in 3 minutes, architecture, Concordium components used, setup, honest limits, funding on mainnet (who funds what, today's CCD friction, stablecoin estates after Locks), path to production
 - [ ] Video under 3:00, public; CCDExplorer link public; description names every Concordium component used
 - [ ] A fresh-eyes review against the rubric and this list, by a reviewer that did not build it
 
@@ -293,6 +293,16 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 - If the owner loses their document details, the heir commitment must be redone while the owner is alive.
 - The executor cannot be replaced on an existing estate; the owner withdraws and starts a new one.
 
+
+**Funding on mainnet (goes in the README and the path-to-production write-up)**
+
+Only the owner ever funds a wallet, and only for value they choose to put on-chain. The heir, the judges and anyone checking the estate never fund anything, and every transaction fee is sponsored.
+
+- **Who funds what:** the owner deposits the CCD they want to leave and pays the executor's setup fee. Off-chain items (gold, silver, Bitcoin held elsewhere, stocks, property, documents) are never moved through Balcon, so leaving them needs no funding at all.
+- **The friction today:** on mainnet the owner must buy CCD and move it into a Concordium wallet. Concordium's own DEX, Concordex, shut down in June 2026, so there is no on-chain venue to swap into CCD. This is real friction for a non-crypto family and the README says so plainly.
+- **The answer:** once Protocol-Level Locks reach mainnet (27 Jan 2027), estates can hold protocol-level stablecoins such as EURQ instead of CCD. An owner who already holds stablecoins, or buys them through an on-ramp, funds the estate in money they understand rather than a niche token. This is the first milestone in the path to production.
+- **Verify before writing it:** recheck the Locks mainnet date, the Concordex shutdown and EURQ's status against official Concordium sources, and cite them in the README. Do not name exchanges or on-ramps for CCD unless they are verified from official sources at the time of writing.
+
 ## Milestones (UTC)
 
 | When | Work |
@@ -316,7 +326,7 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 | Public repo | `UEddy/Balcon`: contract, tests, executor backend, sponsor service, web app, README with setup and honest limits | Opens logged out; no secrets (gitleaks clean); no Claude attribution; no dashes |
 | Demo video (max 3:00) | Before: a family can't find the gold. Shift: Balcon. After: owner goes quiet, heir proves identity with no CCD, gets paid, receives the map. Made in Remotion with an ElevenLabs voiceover | Under 3:00, public link, opens logged out |
 | CCDExplorer link | The testnet contract instance, showing deposit, challenge, attestation and release events | Opens logged out, shows the full run |
-| Path to production | Mainnet registry 10082, real Concordium ID, Locks for EURQ estates from Jan 2027, executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
+| Path to production | Mainnet registry 10082, real Concordium ID, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
 
 ## Rubric scorecard and decisions
 
