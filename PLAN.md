@@ -29,7 +29,7 @@ Balcon is an accountable executor agent that hands a family's valuables to the r
 2. **On-chain item.** CCD is deposited into the Balcon estate contract, which pays it out itself.
 3. **Off-chain items.** Each gets sealed instructions: where it is, who holds it, what to bring. Never seed phrases or keys.
 4. **Owner goes quiet.** The owner checks in on a set interval. A missed check-in opens a challenge period; the owner can cancel at any time while alive.
-5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. The heir needs no CCD and pays no fees: the heir signs release and the Balcon sponsor pays.
+5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. The heir needs no CCD, pays no fees and signs nothing: the heir only approves the proof request in the Concordium ID app; the executor submits attestClaim and, after the challenge period, release, paying those fees from the owner's setup fee. The payout goes to the account behind the verified proof.
 6. **Release.** After the challenge period the contract pays the CCD to the heir's account and the agent decrypts that heir's sealed notes and turns them into a step-by-step handover plan for each item. Every step is anchored on-chain.
 
 **Who it is for:** families with mixed holdings in places where probate is slow or informal, starting with diaspora households that hold assets across countries.
@@ -44,7 +44,7 @@ Every building block Balcon needs exists today on Concordium. Items marked **Rec
 | A testnet registry UI runs at testnet-agent-registry.concordium.com. Testnet CIS-8004 registry <12802,0> and CIS-8 key registry <12801,0>, confirmed Dec 5 from the registry UI's own config. | Register the executor there. | [Testnet registry](https://testnet-agent-registry.concordium.com/) |
 | Verifiers request ZK proofs from the Concordium ID app; statements include reveal, range and set membership. The Verify and Access tutorial shows revealing a national ID number. | Heir proof = reveal nationalIdNo (or idDocNo) to the executor backend only. | [Create proofs](https://docs.concordium.com/en/mainnet/how-to/web3-id/create-proofs.html), [Verify and Access extra steps](https://docs.concordium.com/en/mainnet/tutorials/verify-access/additional-steps.html) |
 | The V1 verification request is created and anchored on-chain (`VerificationRequestV1.createAndAnchor`). | Each heir claim leaves an on-chain anchor without personal data. | [web-sdk verifiable presentations](https://docs.concordium.com/concordium-node-sdk-js/12.0.0/pages/verifiable-presentations.html) |
-| Protocol-level sponsored transactions need @concordium/web-sdk 12.0.0 or later (`Transaction.sponsor`); pinned 12.1.0. The sponsor key stays on a backend. | Heir and owner sign; the Balcon sponsor pays the fee. | [Sponsored transactions tutorial](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/index.html), [Sponsor service](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/set-up-a-sponsor-service.html) |
+| Protocol-level sponsored transactions need @concordium/web-sdk 12.0.0 or later (`Transaction.sponsor`); pinned 12.1.0. The sponsor key stays on a backend. | The owner signs wallet transactions; the Balcon sponsor pays the fee. The heir signs nothing. | [Sponsored transactions tutorial](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/index.html), [Sponsor service](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/set-up-a-sponsor-service.html) |
 | @x402/concordium implements the exact scheme in native CCD. Version 2.33.0 confirmed on npmjs.com Dec 5 (needs @x402/core ~2.33.0 and @concordium/web-sdk ^12). | The executor fee is charged in CCD over x402. | [Concordium x402 docs](https://docs.concordium.com/en/mainnet/how-to/integrations/x402-integration.html) |
 | concordium-std 11.0.0, cargo-concordium 5.0.0 and concordium-smart-contract-testing 5.0.0 (all Oct 2026, MSRV 1.85), confirmed on crates.io Dec 5. Contracts are `#![no_std]` and build for `wasm32v1-none`. | Pin these exact versions, Rust 1.85 or later, target `wasm32v1-none`. | [crates.io](https://crates.io/crates/concordium-std), [concordium-std changelog](https://github.com/Concordium/concordium-rust-smart-contracts/blob/main/concordium-std/CHANGELOG.md), [cargo-concordium changelog](https://github.com/Concordium/concordium-smart-contract-tools/blob/main/cargo-concordium/CHANGELOG.md) |
 | Testnet CCD: Browser Wallet, Activity, Request CCD; 20,000 CCD, once per account with no prior incoming transfers. | Fund owner, sponsor, executor and heir accounts first, before any transfers between them. | [Request test CCD](https://docs.concordium.com/en/mainnet/tutorials/plt/request-ccd.html) |
@@ -60,21 +60,21 @@ flowchart TB
   owner["Owner<br/>family map, sealed notes<br/>deposits CCD, checks in"]
   heir["Heir<br/>proves ID in Concordium ID<br/>needs no CCD"]
   exec["Executor agent<br/>CIS-8004 agent, Verified badge<br/>AI guide, attests by proof"]
-  sponsor["Sponsor service<br/>pays the heir's tx fees<br/>Balcon contract only"]
+  sponsor["Sponsor service<br/>pays the owner's tx fees<br/>Balcon contract only"]
   subgraph testnet["Concordium testnet"]
     contract["balcon_estate contract<br/>holds CCD, pays attested heir"]
     anchors["register_data anchors every step:<br/>setup, check-in, claim, release"]
   end
   owner -- "x402 fee" --> exec
-  heir -- "ID proof" --> exec
-  heir -- "claim, no CCD" --> sponsor
-  exec --> sponsor
-  owner -- "deposit, check in, cancel" --> contract
-  exec -- "attest heir" --> contract
-  sponsor -- "release, sponsored" --> contract
+  owner -- "passkey login, device-key heartbeat" --> exec
+  heir -- "approves ID proof, signs nothing" --> exec
+  owner -- "wallet tx: setup, items, deposit, withdraw, key, checkIn" --> sponsor
+  sponsor -- "owner tx, sponsored" --> contract
+  sponsor -- "heartbeatCheckIn, sponsored" --> contract
+  exec -- "attestClaim, release, fees from setup fee" --> contract
 ```
 
-Money leaves the estate contract only for an attested heir. The owner pays the executor over x402, and the executor spends that CCD through the sponsor so the heir pays nothing. Only the contract moves estate funds, and only to the heir the executor attested.
+Money leaves the estate contract only for an attested heir. The owner pays the executor over x402, and the executor spends that CCD on the attestClaim and release fees so the heir pays nothing and signs nothing. Only the contract moves estate funds, and only to the heir the executor attested.
 
 ## Executor agent
 
@@ -88,7 +88,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 | Handover plan | After on-chain release | Turns the owner's loose notes ("gold is in the bank box in Uyo, my brother has the key") into a plan for each item: where to go, who to contact, what to bring |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
-| Pays its own way | Throughout | Earns the setup fee over x402 in CCD and spends it sponsoring the heir's transactions |
+| Pays its own way | Throughout | Earns the setup fee over x402 in CCD and spends it on the attestClaim, release and anchor fees, so the heir pays nothing |
 
 **Hard limits on the agent**
 
@@ -133,7 +133,7 @@ One motion rule: motion explains something (the arch opening, value moving, a ch
 | Family map | Owner | Every item as an arch-framed card: type, nominee (masked), sealed-note status, CCD held |
 | Item editor and sealed note | Owner | Plain-language notes with a live warning if text looks like a seed phrase or key, blocking save |
 | Heartbeat | Owner | Next check-in, one-tap check in, backup contact, cancel |
-| Claim | Heir | Concordium ID QR proof, fees covered, clear status at each step |
+| Claim | Heir | Concordium ID QR proof, nothing to sign, fees covered, clear status at each step |
 | Handover plan | Heir | Per-item steps, drafted letters, chat with the agent, item status from released to collected |
 | Agent ledger | Anyone | Every agent action with its on-chain anchor link, Agent Card hash check, badge status |
 
@@ -211,7 +211,7 @@ Every number and status on the page is read live from testnet, not typed.
 
 ## Contract spec
 
-One Rust contract, `balcon_estate`, built with concordium-std 10.1 and tested with concordium-smart-contract-testing. The owner controls everything while alive. Funds go only to a heir the executor attested, and only after a challenge window. The executor can never receive estate funds.
+One Rust contract, `balcon_estate`, built with concordium-std 11.0 and tested with concordium-smart-contract-testing. The owner controls everything while alive. Funds go only to a heir the executor attested, and only after a challenge window. The executor can never receive estate funds.
 
 **State**
 
@@ -224,6 +224,10 @@ One Rust contract, `balcon_estate`, built with concordium-std 10.1 and tested wi
 | last_checkin | Timestamp | Reset by every check-in |
 | status | Active, Challenge{since}, Settled | Lifecycle state. Settled once every item is released; final |
 | items | StateMap<ItemId, Item> | One entry per family item |
+| heartbeat_key | Option<PublicKeyEd25519> | Device key allowed to send heartbeats; set or cleared by the owner's wallet |
+| heartbeat_nonce | u64 | Next accepted heartbeat nonce; never reset, so signatures from an old key can never replay |
+| heartbeat_streak | u32 | Heartbeats since the last wallet checkIn |
+| max_heartbeat_streak | u32 | Heartbeats allowed in a row before a wallet checkIn is required; 1 to 12, demo uses 2 |
 
 **Item:** `kind` (Ccd or OffChain), `amount` (CCD held, zero for off-chain), `nominee_commitment` (SHA-256 of a random 32-byte secret salt and the heir's document number, so no personal data on-chain; the salt is held only by the executor backend, because document numbers are guessable), `sealed_hash` (SHA-256 of the encrypted instructions), `attestation` (heir account, proof anchor hash, time) or none, `released` flag.
 
@@ -231,16 +235,18 @@ One Rust contract, `balcon_estate`, built with concordium-std 10.1 and tested wi
 
 | Entrypoint | Caller | Rule |
 | --- | --- | --- |
-| init | owner | Sets executor and both durations; executor must differ from owner |
+| init | owner | Sets executor, both durations and max_heartbeat_streak (1 to 12); executor must differ from owner |
 | addItem / updateItem | owner | Only while Active |
 | deposit (payable) | owner | Adds CCD to a Ccd item, only while Active |
-| checkIn | owner | Allowed until Settled. Resets last_checkin; in Challenge it returns status to Active and clears every unreleased attestation; released items stay released |
+| setHeartbeatKey(Option<PublicKeyEd25519>) | owner (wallet) | Any status except Settled. Sets or clears the heartbeat key; does not reset heartbeat_nonce; logs an event |
+| heartbeatCheckIn({nonce, expiry, signature}) | anyone (the sponsor service submits it) | Rejects unless all hold: status Active; heartbeat_key set; nonce equals heartbeat_nonce; slot time before expiry; heartbeat_streak below max_heartbeat_streak; signature verifies with the chain's ed25519 primitive over ASCII "balcon:heartbeat:v1" then contract index, subindex, nonce and expiry millis (each u64 LE). On success sets last_checkin to now, increments heartbeat_nonce and heartbeat_streak, logs HeartbeatCheckedIn{at, nonce, streak}. Never touches items, attestations, funds, the key or any setting |
+| checkIn | owner | Allowed until Settled. Resets last_checkin and heartbeat_streak; in Challenge it returns status to Active and clears every unreleased attestation; released items stay released |
 | openChallenge | anyone | Only when now > last_checkin + checkin_interval |
 | attestClaim | executor | Only in Challenge; records heir account and proof anchor hash for one unreleased item; rejected if the item is already attested (only a check-in clears it); heir cannot be owner or executor |
 | revokeAttestation | executor | Only in Challenge, item not released and attested; clears that item's attestation and logs AttestationRevoked{id, at}. Lets the executor withdraw its own mistake before release, in public. Revoke then a fresh attestClaim restarts the challenge window |
-| release | anyone (in practice the heir, sponsored) | Only when the item's attestation is older than challenge_period and status is still Challenge; pays amount to the attested heir (works for amount 0, so off-chain items release too), sets released; its event triggers decryption of that item's sealed notes. Settles the estate when every item is released |
+| release | anyone (in practice the executor, paying the fee) | Only when the item's attestation is older than challenge_period and status is still Challenge; pays amount to the attested heir (works for amount 0, so off-chain items release too), sets released; its event triggers decryption of that item's sealed notes. Settles the estate when every item is released |
 | withdraw | owner | Only while Active; returns CCD from an item |
-| view | anyone | Returns status and items without personal data |
+| view | anyone | Returns status and items without personal data, plus heartbeat_key, heartbeat_nonce, heartbeat_streak and max_heartbeat_streak so the agent can warn the owner one heartbeat before the cap |
 
 Every state change logs an event, so CCDExplorer shows the whole history.
 
@@ -272,6 +278,27 @@ There is no setExecutor entrypoint. If the executor key is lost, the owner withd
 - [x] release after revoke fails; re-attest after revoke works and restarts the window
 - [x] Contract balance always equals the sum of unreleased item amounts across deposit, withdraw and release sequences
 
+**Heartbeat tests (to add)**
+
+- [ ] Valid heartbeat extends last_checkin; increments nonce and streak
+- [ ] Rejected in Challenge and in Settled; an open challenge stays open
+- [ ] Rejected after max_heartbeat_streak in a row; owner checkIn resets the streak and heartbeats work again
+- [ ] Replayed nonce rejected; nonce skipped ahead rejected
+- [ ] Expired signature rejected
+- [ ] Signature over a different contract index or subindex rejected
+- [ ] Signature by a cleared key rejected; signature by a replaced old key rejected
+- [ ] Tampered signature rejected
+- [ ] heartbeatCheckIn with no key set rejected
+- [ ] setHeartbeatKey from a non-owner rejected
+- [ ] Seeded balance invariant still holds with heartbeats mixed into the sequences
+- [ ] Deliberate-break check: removing the status check or the streak check makes a test fail
+
+**Heartbeat bound (stated in the tests and the README):** a stolen heartbeat key can delay heirs by at most max_heartbeat_streak times checkin_interval and can never move funds.
+
+**Heartbeat errors:** HeartbeatNotSet, BadNonce, Expired, BadSignature, StreakCapReached, and WrongStatus when not Active.
+
+**Heartbeat open items (Eddy decides before code):** (1) a test-only dev-dependency `ed25519-dalek = "=2.2.0"` (already in Cargo.lock through concordium_base) so tests can sign; (2) whether heartbeatCheckIn also rejects once the check-in deadline has passed (CheckinOverdue), which makes the bound exact.
+
 **Backend rules (tested in the executor backend)**
 
 - The heir address passed to attestClaim is the account that owns the credential behind the proof, derived from the verified presentation, never a field the claimant types. Test: a valid proof with a payout address belonging to someone else is refused.
@@ -290,6 +317,7 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 | Impostor heir | Must produce a Concordium ID proof revealing a document number that hashes to the owner's commitment; the request is anchored on-chain |
 | Owner is alive but busy | Long default interval, reminders before the deadline, one-tap check-in, owner cancel at any point before release |
 | Leak of sealed instructions | Encrypted at rest with a per-item key held by the executor backend; released only after on-chain release; never contains seeds or keys |
+| Stolen heartbeat key | It can only extend the check-in: at most max_heartbeat_streak times checkin_interval of delay, never in Challenge, never moving funds or changing settings; the owner's wallet clears or replaces the key, and nonces never reset |
 | Sponsor key abuse | Sponsor service signs only Balcon contract calls on the testnet contract address, with a per-account rate limit |
 | Personal data on-chain | Only salted hashes and anchors on-chain; the revealed document number is checked in memory and not stored |
 | Secrets in the repo | Keys only in server env vars; gitleaks runs in CI |
@@ -302,11 +330,13 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 - Off-chain items are only as safe as the instructions the owner writes. Balcon releases the map, not the gold.
 - If the owner loses their document details, the heir commitment must be redone while the owner is alive.
 - The executor cannot be replaced on an existing estate; the owner withdraws and starts a new one.
+- A stolen heartbeat key can delay heirs by at most max_heartbeat_streak times checkin_interval and can never move funds.
+- Passkeys authenticate the dashboard only; Concordium does not verify P-256 signatures, so every chain action is signed by a wallet key or the heartbeat device key.
 
 
 **Funding on mainnet (goes in the README and the path-to-production write-up)**
 
-Only the owner ever funds a wallet, and only for value they choose to put on-chain. The heir, the judges and anyone checking the estate never fund anything, and every transaction fee is sponsored.
+Only the owner ever funds a wallet, and only for value they choose to put on-chain. The heir, the judges and anyone checking the estate never fund anything. Every transaction fee is covered: the sponsor pays the owner's wallet transactions and heartbeats, and the executor pays attestClaim and release from the setup fee.
 
 - **Who funds what:** the owner deposits the CCD they want to leave and pays the executor's setup fee. Off-chain items (gold, silver, Bitcoin held elsewhere, stocks, property, documents) are never moved through Balcon, so leaving them needs no funding at all.
 - **The friction today:** on mainnet the owner must buy CCD and move it into a Concordium wallet. Concordium's own DEX, Concordex, shut down in June 2026, so there is no on-chain venue to swap into CCD. This is real friction for a non-crypto family and the README says so plainly.
@@ -338,6 +368,15 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 | CCDExplorer link | The testnet contract instance, showing deposit, challenge, attestation and release events | Opens logged out, shows the full run |
 | Path to production | Mainnet registry 10082, real Concordium ID, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
 
+## Login and signing (decided)
+
+1. **The heir signs nothing.** The heir approves the proof request in the Concordium ID app. The executor checks the proof off-chain, submits attestClaim, and after the challenge period submits release. The executor pays these fees from the owner's setup fee. The payout goes to the account behind the verified proof, never an address the claimant types.
+2. **The owner logs into the dashboard with a passkey (WebAuthn).** The passkey only authenticates the dashboard session. It never signs a chain transaction, because Concordium accounts and contracts do not verify passkey (P-256) signatures.
+3. **The owner's wallet is needed only for:** creating the estate, adding or editing items, deposit, withdraw, setting or clearing the heartbeat key, and the wallet checkIn (required to cancel an open challenge and to reset the heartbeat streak). Sponsored transactions pay the owner's fees for these.
+4. **Routine check-ins are one-tap heartbeats** signed by the device key after passkey login, as in the heartbeat spec.
+
+**Heartbeat key in the browser (frontend rule):** the heartbeat key is generated with WebCrypto Ed25519 using extractable: false, stored in IndexedDB, and used only after passkey login. If the browser lacks WebCrypto Ed25519 (for example Samsung Internet), fall back to wallet checkIn. Never use a JS polyfill that stores a raw private key. The server never holds a heartbeat private key.
+
 ## Rubric scorecard and decisions
 
 The current scope averages about 8.6. Payments is the weakest part, and closing it is the main open decision.
@@ -354,10 +393,11 @@ The executor's AI tasks answer the brief's first line (an AI agent made accounta
 
 **Open decisions (Eddy decides)**
 
-- [x] **Executor payments.** Decided: x402 setup fee. Recommended: the owner pays the executor's setup fee over x402 in CCD to its agentWallet, and the executor uses that balance to sponsor the heir's fees. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
+- [x] **Executor payments.** Decided: x402 setup fee. The owner pays the executor's setup fee over x402 in CCD to its agentWallet, and the executor uses that balance to pay the attestClaim and release fees, so the heir pays nothing and signs nothing. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
 - [x] **Heir attribute.** Decided: idDocNo by default, nationalIdNo when the owner only knows that one. The docs list them as "one of the two", so the commitment binds the attribute tag and its value.
 - [x] **Demo timings.** Decided: 3 minute check-in interval and 2 minute challenge period, so the full run fits in one take.
 - [x] **Hosting.** Decided: a droplet with 512 MB RAM. No heavy build steps on it; artifacts are built in CI.
 - [ ] **AI model.** A free-tier hosted model that needs no card. Research and recommend; Eddy picks.
 - [x] **Brand.** Decided: one arch with a keyhole cut at its centre; ink, paper cream and heirloom brass (hex values with contrast checks in DESIGN.md); Instrument Serif headlines, Geist for UI, Geist Mono for on-chain data. Licences checked before bundling.
+- [x] **Heartbeat.** Decided: a heartbeat public key, not a heartbeat account; device-signed heartbeats extend the check-in, capped at max_heartbeat_streak in a row before a wallet checkIn; see the contract spec.
 - [x] **Contract gaps.** Decided: check-in allowed until Settled, voiding unreleased attestations; re-attesting an attested item is rejected; the executor can revoke its own attestation before release; no setExecutor.
