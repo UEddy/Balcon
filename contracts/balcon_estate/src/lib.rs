@@ -37,6 +37,9 @@ pub type ItemId = u32;
 /// attestation within the energy limit.
 pub const MAX_ITEMS: u32 = 64;
 
+/// Maximum number of operations in one `editItems` call.
+pub const MAX_BATCH_OPS: u32 = 64;
+
 /// Allowed range for `max_heartbeat_streak`.
 pub const MIN_HEARTBEAT_STREAK: u32 = 1;
 pub const MAX_HEARTBEAT_STREAK: u32 = 12;
@@ -151,6 +154,29 @@ pub struct UpdateItemParams {
     pub id:                 ItemId,
     pub nominee_commitment: HashSha2256,
     pub sealed_hash:        HashSha2256,
+}
+
+/// One operation in an `editItems` batch.
+#[derive(Serialize, SchemaType, Clone, Debug, PartialEq, Eq)]
+pub enum ItemOp {
+    /// Same rules as `addItem`, plus an optional amount for a CCD item.
+    Add {
+        kind:               ItemKind,
+        nominee_commitment: HashSha2256,
+        sealed_hash:        HashSha2256,
+        amount:             Amount,
+    },
+    /// Same rules as `updateItem`.
+    Update {
+        id:                 ItemId,
+        nominee_commitment: HashSha2256,
+        sealed_hash:        HashSha2256,
+    },
+    /// Same rules as `deposit`.
+    Fund {
+        id:     ItemId,
+        amount: Amount,
+    },
 }
 
 /// Parameter for `withdraw`.
@@ -271,6 +297,9 @@ pub enum Error {
     BadSignature,
     StreakCapReached,
     CheckinOverdue,
+    EmptyBatch,
+    BatchTooLarge,
+    AmountMismatch,
 }
 
 impl From<LogError> for Error {
@@ -335,6 +364,76 @@ fn init(ctx: &InitContext, state_builder: &mut StateBuilder) -> Result<State, Er
     })
 }
 
+// Shared item rules. The single-item entrypoints and `editItems` all call
+// these, so the rules cannot drift. Callers check owner and Active first.
+
+/// Adds an item and logs `ItemAdded`.
+fn apply_add(
+    state: &mut State,
+    kind: ItemKind,
+    nominee_commitment: HashSha2256,
+    sealed_hash: HashSha2256,
+    logger: &mut Logger,
+) -> Result<ItemId, Error> {
+    ensure!(state.item_count < MAX_ITEMS, Error::TooManyItems);
+    let id = state.next_item_id;
+    state.next_item_id = id.checked_add(1).ok_or(Error::Overflow)?;
+    state.item_count += 1;
+    let _ = state.items.insert(id, Item {
+        kind,
+        amount: Amount::zero(),
+        nominee_commitment,
+        sealed_hash,
+        attestation: None,
+        released: false,
+    });
+    logger.log(&Event::ItemAdded {
+        id,
+        kind,
+    })?;
+    Ok(id)
+}
+
+/// Replaces an item's hashes and logs `ItemUpdated`. The kind is fixed.
+fn apply_update(
+    state: &mut State,
+    id: ItemId,
+    nominee_commitment: HashSha2256,
+    sealed_hash: HashSha2256,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    let mut item = state.items.get_mut(&id).ok_or(Error::ItemNotFound)?;
+    ensure!(!item.released, Error::AlreadyReleased);
+    item.nominee_commitment = nominee_commitment;
+    item.sealed_hash = sealed_hash;
+    drop(item);
+    logger.log(&Event::ItemUpdated {
+        id,
+    })?;
+    Ok(())
+}
+
+/// Adds CCD to an unreleased CCD item and logs `Deposited`. The caller is
+/// responsible for the CCD actually being attached to the call.
+fn apply_fund(
+    state: &mut State,
+    id: ItemId,
+    amount: Amount,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    ensure!(amount > Amount::zero(), Error::ZeroAmount);
+    let mut item = state.items.get_mut(&id).ok_or(Error::ItemNotFound)?;
+    ensure!(item.kind == ItemKind::Ccd, Error::NotCcdItem);
+    ensure!(!item.released, Error::AlreadyReleased);
+    item.amount = item.amount.checked_add(amount).ok_or(Error::Overflow)?;
+    drop(item);
+    logger.log(&Event::Deposited {
+        id,
+        amount,
+    })?;
+    Ok(())
+}
+
 /// Adds an item. Owner only, while Active.
 #[receive(
     contract = "balcon_estate",
@@ -354,23 +453,7 @@ fn add_item(
     let state = host.state_mut();
     ensure_owner(ctx, state)?;
     ensure_active(state)?;
-    ensure!(state.item_count < MAX_ITEMS, Error::TooManyItems);
-    let id = state.next_item_id;
-    state.next_item_id = id.checked_add(1).ok_or(Error::Overflow)?;
-    state.item_count += 1;
-    let _ = state.items.insert(id, Item {
-        kind:               params.kind,
-        amount:             Amount::zero(),
-        nominee_commitment: params.nominee_commitment,
-        sealed_hash:        params.sealed_hash,
-        attestation:        None,
-        released:           false,
-    });
-    logger.log(&Event::ItemAdded {
-        id,
-        kind: params.kind,
-    })?;
-    Ok(id)
+    apply_add(state, params.kind, params.nominee_commitment, params.sealed_hash, logger)
 }
 
 /// Replaces an item's nominee commitment and sealed hash. Owner only, while
@@ -392,15 +475,7 @@ fn update_item(
     let state = host.state_mut();
     ensure_owner(ctx, state)?;
     ensure_active(state)?;
-    let mut item = state.items.get_mut(&params.id).ok_or(Error::ItemNotFound)?;
-    ensure!(!item.released, Error::AlreadyReleased);
-    item.nominee_commitment = params.nominee_commitment;
-    item.sealed_hash = params.sealed_hash;
-    drop(item);
-    logger.log(&Event::ItemUpdated {
-        id: params.id,
-    })?;
-    Ok(())
+    apply_update(state, params.id, params.nominee_commitment, params.sealed_hash, logger)
 }
 
 /// Adds the attached CCD to a CCD item. Owner only, while Active.
@@ -423,17 +498,82 @@ fn deposit(
     let state = host.state_mut();
     ensure_owner(ctx, state)?;
     ensure_active(state)?;
-    ensure!(amount > Amount::zero(), Error::ZeroAmount);
-    let mut item = state.items.get_mut(&id).ok_or(Error::ItemNotFound)?;
-    ensure!(item.kind == ItemKind::Ccd, Error::NotCcdItem);
-    ensure!(!item.released, Error::AlreadyReleased);
-    item.amount = item.amount.checked_add(amount).ok_or(Error::Overflow)?;
-    drop(item);
-    logger.log(&Event::Deposited {
-        id,
-        amount,
-    })?;
-    Ok(())
+    apply_fund(state, id, amount, logger)
+}
+
+/// Applies a batch of item operations in order, in one wallet signature.
+/// Owner only, while Active. The attached CCD must equal the sum of every Add
+/// and Fund amount exactly. Any failing op rejects the whole call, so nothing
+/// changes. Returns the ids created by Add ops, in order.
+#[receive(
+    contract = "balcon_estate",
+    name = "editItems",
+    parameter = "Vec<ItemOp>",
+    return_value = "Vec<ItemId>",
+    error = "Error",
+    mutable,
+    payable,
+    enable_logger
+)]
+fn edit_items(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    amount: Amount,
+    logger: &mut Logger,
+) -> Result<Vec<ItemId>, Error> {
+    let ops: Vec<ItemOp> = ctx.parameter_cursor().get()?;
+    let state = host.state_mut();
+    ensure_owner(ctx, state)?;
+    ensure_active(state)?;
+    ensure!(!ops.is_empty(), Error::EmptyBatch);
+    ensure!(ops.len() <= MAX_BATCH_OPS as usize, Error::BatchTooLarge);
+    let mut total = Amount::zero();
+    for op in &ops {
+        let op_amount = match op {
+            ItemOp::Add {
+                amount,
+                ..
+            }
+            | ItemOp::Fund {
+                amount,
+                ..
+            } => *amount,
+            ItemOp::Update {
+                ..
+            } => Amount::zero(),
+        };
+        total = total.checked_add(op_amount).ok_or(Error::Overflow)?;
+    }
+    ensure!(total == amount, Error::AmountMismatch);
+    let mut created = Vec::new();
+    for op in ops {
+        match op {
+            ItemOp::Add {
+                kind,
+                nominee_commitment,
+                sealed_hash,
+                amount,
+            } => {
+                let id = apply_add(state, kind, nominee_commitment, sealed_hash, logger)?;
+                if amount > Amount::zero() {
+                    // Same rules as deposit: an OffChain item with an amount
+                    // fails here with NotCcdItem.
+                    apply_fund(state, id, amount, logger)?;
+                }
+                created.push(id);
+            }
+            ItemOp::Update {
+                id,
+                nominee_commitment,
+                sealed_hash,
+            } => apply_update(state, id, nominee_commitment, sealed_hash, logger)?,
+            ItemOp::Fund {
+                id,
+                amount,
+            } => apply_fund(state, id, amount, logger)?,
+        }
+    }
+    Ok(created)
 }
 
 /// Returns CCD from an item to the owner. Owner only, while Active.
