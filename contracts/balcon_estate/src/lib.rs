@@ -19,6 +19,12 @@
 //!
 //! The contract balance always equals the sum of the amounts of unreleased
 //! items.
+//!
+//! Heartbeats: the owner may register a device public key. A heartbeat signed
+//! by that key extends the check-in while the estate is Active and on time,
+//! at most `max_heartbeat_streak` times in a row before a wallet `checkIn` is
+//! required. A stolen heartbeat key can therefore delay heirs by at most
+//! `max_heartbeat_streak * checkin_interval` and can never move funds.
 
 #![no_std]
 
@@ -30,6 +36,13 @@ pub type ItemId = u32;
 /// Maximum number of items per estate, so a check-in can always clear every
 /// attestation within the energy limit.
 pub const MAX_ITEMS: u32 = 64;
+
+/// Allowed range for `max_heartbeat_streak`.
+pub const MIN_HEARTBEAT_STREAK: u32 = 1;
+pub const MAX_HEARTBEAT_STREAK: u32 = 12;
+
+/// Domain prefix of the signed heartbeat message.
+pub const HEARTBEAT_DOMAIN: &[u8] = b"balcon:heartbeat:v1";
 
 /// What an item is.
 #[derive(Serialize, SchemaType, Clone, Copy, PartialEq, Eq, Debug)]
@@ -96,14 +109,32 @@ pub struct State<S = StateApi> {
     pub next_item_id:     ItemId,
     pub item_count:       u32,
     pub items:            StateMap<ItemId, Item, S>,
+    /// Device key allowed to send heartbeats. Set or cleared by the owner.
+    pub heartbeat_key:    Option<PublicKeyEd25519>,
+    /// Next accepted heartbeat nonce. Never reset, so signatures made for an
+    /// old key can never be replayed.
+    pub heartbeat_nonce:  u64,
+    /// Heartbeats since the last wallet check-in.
+    pub heartbeat_streak: u32,
+    /// Heartbeats allowed in a row before a wallet check-in is required.
+    pub max_heartbeat_streak: u32,
 }
 
 /// Parameter for `init`.
 #[derive(Serialize, SchemaType, Clone, Debug)]
 pub struct InitParams {
-    pub executor:         AccountAddress,
-    pub checkin_interval: Duration,
-    pub challenge_period: Duration,
+    pub executor:             AccountAddress,
+    pub checkin_interval:     Duration,
+    pub challenge_period:     Duration,
+    pub max_heartbeat_streak: u32,
+}
+
+/// Parameter for `heartbeatCheckIn`.
+#[derive(Serialize, SchemaType, Clone, Debug)]
+pub struct HeartbeatParams {
+    pub nonce:     u64,
+    pub expiry:    Timestamp,
+    pub signature: SignatureEd25519,
 }
 
 /// Parameter for `addItem`.
@@ -147,6 +178,10 @@ pub struct ViewState {
     pub last_checkin:     Timestamp,
     pub status:           Status,
     pub items:            Vec<(ItemId, Item)>,
+    pub heartbeat_key:    Option<PublicKeyEd25519>,
+    pub heartbeat_nonce:  u64,
+    pub heartbeat_streak: u32,
+    pub max_heartbeat_streak: u32,
 }
 
 /// Every state change logs one of these, so the explorer shows the whole
@@ -194,6 +229,14 @@ pub enum Event {
     Settled {
         at: Timestamp,
     },
+    HeartbeatKeySet {
+        key: Option<PublicKeyEd25519>,
+    },
+    HeartbeatCheckedIn {
+        at:     Timestamp,
+        nonce:  u64,
+        streak: u32,
+    },
 }
 
 /// Errors the contract can return.
@@ -221,6 +264,13 @@ pub enum Error {
     TooManyItems,
     TransferFailed,
     Overflow,
+    InvalidStreakCap,
+    HeartbeatNotSet,
+    BadNonce,
+    Expired,
+    BadSignature,
+    StreakCapReached,
+    CheckinOverdue,
 }
 
 impl From<LogError> for Error {
@@ -264,6 +314,10 @@ fn init(ctx: &InitContext, state_builder: &mut StateBuilder) -> Result<State, Er
     ensure!(params.executor != owner, Error::ExecutorIsOwner);
     ensure!(params.checkin_interval.millis() > 0, Error::InvalidDuration);
     ensure!(params.challenge_period.millis() > 0, Error::InvalidDuration);
+    ensure!(
+        (MIN_HEARTBEAT_STREAK..=MAX_HEARTBEAT_STREAK).contains(&params.max_heartbeat_streak),
+        Error::InvalidStreakCap
+    );
     Ok(State {
         owner,
         executor: params.executor,
@@ -274,6 +328,10 @@ fn init(ctx: &InitContext, state_builder: &mut StateBuilder) -> Result<State, Er
         next_item_id: 0,
         item_count: 0,
         items: state_builder.new_map(),
+        heartbeat_key: None,
+        heartbeat_nonce: 0,
+        heartbeat_streak: 0,
+        max_heartbeat_streak: params.max_heartbeat_streak,
     })
 }
 
@@ -412,8 +470,96 @@ fn withdraw(
     Ok(())
 }
 
-/// Proves the owner is alive. Allowed until the estate settles. In Challenge
-/// it returns the estate to Active and voids every unreleased attestation.
+/// Sets or clears the heartbeat key. Owner only (wallet-signed), in any status
+/// except Settled. The nonce is not reset, so signatures made for an earlier
+/// key can never be replayed.
+#[receive(
+    contract = "balcon_estate",
+    name = "setHeartbeatKey",
+    parameter = "Option<PublicKeyEd25519>",
+    error = "Error",
+    mutable,
+    enable_logger
+)]
+fn set_heartbeat_key(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    let key: Option<PublicKeyEd25519> = ctx.parameter_cursor().get()?;
+    let state = host.state_mut();
+    ensure_owner(ctx, state)?;
+    ensure!(state.status != Status::Settled, Error::WrongStatus);
+    state.heartbeat_key = key;
+    logger.log(&Event::HeartbeatKeySet {
+        key,
+    })?;
+    Ok(())
+}
+
+/// The message a heartbeat key signs: the domain prefix, then the contract
+/// index, subindex, nonce and expiry in milliseconds, each as u64 little
+/// endian.
+pub fn heartbeat_message(contract: ContractAddress, nonce: u64, expiry: Timestamp) -> Vec<u8> {
+    let mut msg = Vec::with_capacity(HEARTBEAT_DOMAIN.len() + 32);
+    msg.extend_from_slice(HEARTBEAT_DOMAIN);
+    msg.extend_from_slice(&contract.index.to_le_bytes());
+    msg.extend_from_slice(&contract.subindex.to_le_bytes());
+    msg.extend_from_slice(&nonce.to_le_bytes());
+    msg.extend_from_slice(&expiry.timestamp_millis().to_le_bytes());
+    msg
+}
+
+/// Extends the check-in with a signature from the heartbeat key. Any sender
+/// may submit it (the sponsor service does). Only while Active and on time,
+/// and at most `max_heartbeat_streak` times in a row. Never touches items,
+/// attestations, funds, the key or any setting.
+#[receive(
+    contract = "balcon_estate",
+    name = "heartbeatCheckIn",
+    parameter = "HeartbeatParams",
+    error = "Error",
+    mutable,
+    enable_logger,
+    crypto_primitives
+)]
+fn heartbeat_check_in(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    logger: &mut Logger,
+    crypto_primitives: &CryptoPrimitives,
+) -> Result<(), Error> {
+    let params: HeartbeatParams = ctx.parameter_cursor().get()?;
+    let now = ctx.metadata().slot_time();
+    let state = host.state_mut();
+    ensure_active(state)?;
+    let key = state.heartbeat_key.ok_or(Error::HeartbeatNotSet)?;
+    let deadline =
+        state.last_checkin.checked_add(state.checkin_interval).ok_or(Error::Overflow)?;
+    ensure!(now <= deadline, Error::CheckinOverdue);
+    ensure!(params.nonce == state.heartbeat_nonce, Error::BadNonce);
+    ensure!(now < params.expiry, Error::Expired);
+    ensure!(state.heartbeat_streak < state.max_heartbeat_streak, Error::StreakCapReached);
+    let msg = heartbeat_message(ctx.self_address(), params.nonce, params.expiry);
+    ensure!(
+        crypto_primitives.verify_ed25519_signature(key, params.signature, &msg),
+        Error::BadSignature
+    );
+    state.last_checkin = now;
+    state.heartbeat_nonce = state.heartbeat_nonce.checked_add(1).ok_or(Error::Overflow)?;
+    state.heartbeat_streak += 1;
+    let (nonce, streak) = (params.nonce, state.heartbeat_streak);
+    logger.log(&Event::HeartbeatCheckedIn {
+        at: now,
+        nonce,
+        streak,
+    })?;
+    Ok(())
+}
+
+/// Proves the owner is alive. Allowed until the estate settles. Resets the
+/// heartbeat streak. In Challenge it returns the estate to Active and voids
+/// every unreleased attestation.
 #[receive(contract = "balcon_estate", name = "checkIn", error = "Error", mutable, enable_logger)]
 fn check_in(
     ctx: &ReceiveContext,
@@ -432,6 +578,7 @@ fn check_in(
         }
     }
     state.last_checkin = now;
+    state.heartbeat_streak = 0;
     state.status = Status::Active;
     logger.log(&Event::CheckedIn {
         at: now,
@@ -602,5 +749,9 @@ fn view(_ctx: &ReceiveContext, host: &Host<State>) -> Result<ViewState, Error> {
         last_checkin: state.last_checkin,
         status: state.status,
         items,
+        heartbeat_key: state.heartbeat_key,
+        heartbeat_nonce: state.heartbeat_nonce,
+        heartbeat_streak: state.heartbeat_streak,
+        max_heartbeat_streak: state.max_heartbeat_streak,
     })
 }
