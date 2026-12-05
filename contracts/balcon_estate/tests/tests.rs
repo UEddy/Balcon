@@ -25,6 +25,9 @@ const COMMITMENT: HashSha2256 = HashSha2256([7u8; 32]);
 const SEALED: HashSha2256 = HashSha2256([8u8; 32]);
 const ANCHOR: HashSha2256 = HashSha2256([9u8; 32]);
 
+/// Energy budget for batch calls, well above what a full batch uses.
+const BATCH_ENERGY: Energy = Energy { energy: 1_000_000 };
+
 /// Demo heartbeat cap.
 const STREAK: u32 = 2;
 
@@ -150,6 +153,37 @@ impl Env {
             heir,
             proof_anchor: ANCHOR,
         });
+    }
+
+    fn edit(
+        &mut self,
+        sender: AccountAddress,
+        ops: &Vec<ItemOp>,
+        amount: Amount,
+    ) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        self.chain.contract_update(
+            SIGNER,
+            sender,
+            Address::Account(sender),
+            BATCH_ENERGY,
+            UpdateContractPayload {
+                address: self.contract,
+                amount,
+                receive_name: OwnedReceiveName::new_unchecked("balcon_estate.editItems".to_string()),
+                message: OwnedParameter::from_serial(ops).expect("param size"),
+            },
+        )
+    }
+
+    fn edit_ok(&mut self, ops: &Vec<ItemOp>, amount: Amount) -> Vec<ItemId> {
+        self.edit(OWNER, ops, amount)
+            .unwrap_or_else(|e| panic!("editItems should succeed: {:?}", err_of(&e)))
+            .parse_return_value()
+            .expect("created ids")
+    }
+
+    fn edit_err(&mut self, sender: AccountAddress, ops: &Vec<ItemOp>, amount: Amount) -> Error {
+        err_of(&self.edit(sender, ops, amount).expect_err("editItems should fail"))
     }
 
     fn set_key(&mut self, key: Option<&SigningKey>) {
@@ -786,10 +820,10 @@ fn contract_balance_equals_unreleased_item_amounts() {
         let mut rng = Lcg(seed);
         let mut env = setup();
         let n = 2 + rng.below(4) as u32;
-        let ids: Vec<ItemId> = (0..n)
+        let mut ids: Vec<ItemId> = (0..n)
             .map(|i| env.add_item(if i % 3 == 2 { ItemKind::OffChain } else { ItemKind::Ccd }))
             .collect();
-        let ccd_ids: Vec<ItemId> =
+        let mut ccd_ids: Vec<ItemId> =
             ids.iter().copied().filter(|id| env.item(*id).kind == ItemKind::Ccd).collect();
         let device = key(40 + seed as u8);
         env.set_key(Some(&device));
@@ -802,6 +836,41 @@ fn contract_balance_equals_unreleased_item_amounts() {
                     ccd_ids.iter().copied().filter(|id| !env.item(*id).released).collect();
                 if open.is_empty() {
                     break;
+                }
+                if rng.below(4) == 0 {
+                    // A batch: funds some open CCD items, updates one, and
+                    // sometimes adds a funded CCD item.
+                    let mut ops = Vec::new();
+                    let mut total = 0u64;
+                    for _ in 0..(1 + rng.below(3)) {
+                        let id = open[rng.below(open.len() as u64) as usize];
+                        let micro = 1 + rng.below(2_000_000);
+                        total += micro;
+                        ops.push(ItemOp::Fund {
+                            id,
+                            amount: Amount::from_micro_ccd(micro),
+                        });
+                    }
+                    ops.push(ItemOp::Update {
+                        id:                 open[0],
+                        nominee_commitment: COMMITMENT,
+                        sealed_hash:        HashSha2256([rng.below(255) as u8; 32]),
+                    });
+                    let add = rng.below(2) == 0 && env.view().items.len() < 20;
+                    if add {
+                        let micro = rng.below(3_000_000);
+                        total += micro;
+                        ops.push(ItemOp::Add {
+                            kind:               ItemKind::Ccd,
+                            nominee_commitment: COMMITMENT,
+                            sealed_hash:        SEALED,
+                            amount:             Amount::from_micro_ccd(micro),
+                        });
+                    }
+                    let created = env.edit_ok(&ops, Amount::from_micro_ccd(total));
+                    ids.extend(&created);
+                    ccd_ids.extend(&created);
+                    env.assert_balance_invariant();
                 }
                 if rng.below(4) == 0 {
                     // A heartbeat in the middle of the sequence: succeeds until
@@ -1154,4 +1223,219 @@ fn stolen_heartbeat_key_delay_is_bounded() {
         assert_eq!(env.heartbeat_err(&stolen), Error::WrongStatus);
         assert_eq!(env.balance(), Amount::from_ccd(9), "the thief moved nothing");
     }
+}
+
+// Batch edits
+
+fn add_op(kind: ItemKind, ccd_micro: u64) -> ItemOp {
+    ItemOp::Add {
+        kind,
+        nominee_commitment: COMMITMENT,
+        sealed_hash: SEALED,
+        amount: Amount::from_micro_ccd(ccd_micro),
+    }
+}
+
+fn update_op(id: ItemId, seed: u8) -> ItemOp {
+    ItemOp::Update {
+        id,
+        nominee_commitment: HashSha2256([seed; 32]),
+        sealed_hash: HashSha2256([seed.wrapping_add(1); 32]),
+    }
+}
+
+fn fund_op(id: ItemId, ccd_micro: u64) -> ItemOp {
+    ItemOp::Fund {
+        id,
+        amount: Amount::from_micro_ccd(ccd_micro),
+    }
+}
+
+/// A snapshot of everything a batch could change.
+fn snapshot(env: &Env) -> (ViewState, Amount) { (env.view(), env.balance()) }
+
+#[test]
+fn batch_matches_the_same_ops_done_one_by_one() {
+    let ops = vec![
+        add_op(ItemKind::Ccd, 5_000_000),
+        add_op(ItemKind::OffChain, 0),
+        add_op(ItemKind::Ccd, 0),
+        update_op(0, 50),
+        fund_op(2, 3_000_000),
+        update_op(1, 60),
+        fund_op(0, 1_000_000),
+    ];
+    let mut batch = setup();
+    let res = batch.edit(OWNER, &ops, Amount::from_ccd(9)).expect("batch");
+    let created: Vec<ItemId> = res.parse_return_value().expect("ids");
+    let batch_events = events(&res);
+
+    let mut single = setup();
+    let mut single_events = Vec::new();
+    let add = |env: &mut Env, kind: ItemKind, ev: &mut Vec<Event>| -> ItemId {
+        let res = env
+            .call(OWNER, "addItem", &AddItemParams {
+                kind,
+                nominee_commitment: COMMITMENT,
+                sealed_hash: SEALED,
+            }, Amount::zero())
+            .expect("addItem");
+        ev.extend(events(&res));
+        res.parse_return_value().expect("id")
+    };
+    let a = add(&mut single, ItemKind::Ccd, &mut single_events);
+    let dep = single.call(OWNER, "deposit", &a, Amount::from_ccd(5)).expect("deposit");
+    single_events.extend(events(&dep));
+    let b = add(&mut single, ItemKind::OffChain, &mut single_events);
+    let c = add(&mut single, ItemKind::Ccd, &mut single_events);
+    let res = single.call(OWNER, "updateItem", &UpdateItemParams {
+        id: a,
+        nominee_commitment: HashSha2256([50; 32]),
+        sealed_hash: HashSha2256([51; 32]),
+    }, Amount::zero()).expect("update");
+    single_events.extend(events(&res));
+    let res = single.call(OWNER, "deposit", &c, Amount::from_ccd(3)).expect("deposit");
+    single_events.extend(events(&res));
+    let res = single.call(OWNER, "updateItem", &UpdateItemParams {
+        id: b,
+        nominee_commitment: HashSha2256([60; 32]),
+        sealed_hash: HashSha2256([61; 32]),
+    }, Amount::zero()).expect("update");
+    single_events.extend(events(&res));
+    let res = single.call(OWNER, "deposit", &a, Amount::from_ccd(1)).expect("deposit");
+    single_events.extend(events(&res));
+
+    assert_eq!(created, vec![a, b, c]);
+    assert_eq!(batch.view(), single.view());
+    assert_eq!(batch.balance(), Amount::from_ccd(9));
+    assert_eq!(single.balance(), Amount::from_ccd(9));
+    assert_eq!(batch_events, single_events, "every op logs what its single entrypoint logs");
+    batch.assert_balance_invariant();
+}
+
+#[test]
+fn batch_with_attached_ccd_above_or_below_the_sum_rejected() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 1_000_000);
+    let ops = vec![add_op(ItemKind::Ccd, 2_000_000), fund_op(id, 3_000_000)];
+    let before = snapshot(&env);
+    for attached in [4_999_999u64, 5_000_001, 0, 10_000_000] {
+        assert_eq!(
+            env.edit_err(OWNER, &ops, Amount::from_micro_ccd(attached)),
+            Error::AmountMismatch
+        );
+        assert_eq!(snapshot(&env), before, "nothing changed");
+    }
+    // An Update-only batch must attach nothing.
+    assert_eq!(env.edit_err(OWNER, &vec![update_op(id, 1)], Amount::from_micro_ccd(1)), Error::AmountMismatch);
+    env.edit_ok(&ops, Amount::from_ccd(5));
+}
+
+#[test]
+fn one_bad_op_in_the_middle_rejects_the_whole_batch() {
+    let mut env = setup();
+    let released = env.add_item(ItemKind::Ccd);
+    let open = env.add_item(ItemKind::Ccd);
+    env.deposit(released, 1_000_000);
+    env.deposit(open, 1_000_000);
+    env.open_challenge();
+    env.attest(released, HEIR);
+    env.tick(PERIOD);
+    env.ok(STRANGER, "release", &released);
+    env.ok(OWNER, "checkIn", &()); // back to Active, `released` stays released
+    let before = snapshot(&env);
+    let cases: Vec<(ItemOp, u64, Error)> = vec![
+        (fund_op(99, 1_000), 1_000, Error::ItemNotFound),
+        (update_op(99, 3), 0, Error::ItemNotFound),
+        (update_op(released, 3), 0, Error::AlreadyReleased),
+        (fund_op(released, 1_000), 1_000, Error::AlreadyReleased),
+        (add_op(ItemKind::OffChain, 1_000), 1_000, Error::NotCcdItem),
+        (fund_op(open, 0), 0, Error::ZeroAmount),
+    ];
+    for (bad, bad_amount, expected) in cases {
+        let ops = vec![add_op(ItemKind::Ccd, 2_000_000), fund_op(open, 500_000), bad, add_op(ItemKind::OffChain, 0)];
+        let attached = Amount::from_micro_ccd(2_500_000 + bad_amount);
+        assert_eq!(env.edit_err(OWNER, &ops, attached), expected);
+        assert_eq!(snapshot(&env), before, "nothing changed after {expected:?}");
+    }
+    // Funding an OffChain item that already exists is refused too.
+    let off = env.edit_ok(&vec![add_op(ItemKind::OffChain, 0)], Amount::zero())[0];
+    assert_eq!(env.edit_err(OWNER, &vec![fund_op(off, 1)], Amount::from_micro_ccd(1)), Error::NotCcdItem);
+}
+
+#[test]
+fn batch_empty_non_owner_challenge_and_settled_rejected() {
+    let mut env = setup();
+    assert_eq!(env.edit_err(OWNER, &vec![], Amount::zero()), Error::EmptyBatch);
+    let ops = vec![add_op(ItemKind::OffChain, 0)];
+    for who in [EXECUTOR, HEIR, STRANGER] {
+        assert_eq!(env.edit_err(who, &ops, Amount::zero()), Error::NotOwner);
+    }
+    let id = env.edit_ok(&ops, Amount::zero())[0];
+    env.open_challenge();
+    assert_eq!(env.edit_err(OWNER, &ops, Amount::zero()), Error::WrongStatus);
+    env.attest(id, HEIR);
+    env.tick(PERIOD);
+    env.ok(STRANGER, "release", &id);
+    assert_eq!(env.view().status, Status::Settled);
+    assert_eq!(env.edit_err(OWNER, &ops, Amount::zero()), Error::WrongStatus);
+}
+
+#[test]
+fn batch_enforces_max_items_and_max_batch_ops() {
+    let mut env = setup();
+    for _ in 0..(MAX_ITEMS - 4) {
+        env.add_item(ItemKind::OffChain);
+    }
+    let before = snapshot(&env);
+    let five: Vec<ItemOp> = (0..5).map(|_| add_op(ItemKind::OffChain, 0)).collect();
+    assert_eq!(env.edit_err(OWNER, &five, Amount::zero()), Error::TooManyItems);
+    assert_eq!(snapshot(&env), before);
+    let four: Vec<ItemOp> = (0..4).map(|_| add_op(ItemKind::OffChain, 0)).collect();
+    assert_eq!(env.edit_ok(&four, Amount::zero()).len(), 4);
+    assert_eq!(env.view().items.len() as u32, MAX_ITEMS);
+
+    let too_many: Vec<ItemOp> = (0..=MAX_BATCH_OPS).map(|i| update_op(i % MAX_ITEMS, 1)).collect();
+    assert_eq!(env.edit_err(OWNER, &too_many, Amount::zero()), Error::BatchTooLarge);
+    let full: Vec<ItemOp> = (0..MAX_BATCH_OPS).map(|i| update_op(i % MAX_ITEMS, 2)).collect();
+    env.edit_ok(&full, Amount::zero());
+}
+
+#[test]
+fn batch_returns_the_created_ids_in_order() {
+    let mut env = setup();
+    let first = env.add_item(ItemKind::OffChain);
+    let ops = vec![
+        add_op(ItemKind::Ccd, 1_000),
+        update_op(first, 9),
+        add_op(ItemKind::OffChain, 0),
+        fund_op(first + 1, 1_000),
+        add_op(ItemKind::Ccd, 0),
+    ];
+    let created = env.edit_ok(&ops, Amount::from_micro_ccd(2_000));
+    assert_eq!(created, vec![first + 1, first + 2, first + 3]);
+    for (id, kind) in [(first + 1, ItemKind::Ccd), (first + 2, ItemKind::OffChain), (first + 3, ItemKind::Ccd)] {
+        assert_eq!(env.item(id).kind, kind);
+    }
+    assert_eq!(env.item(first + 1).amount, Amount::from_micro_ccd(2_000));
+    assert_eq!(env.view().items.len(), 4);
+}
+
+/// The heaviest full batch (64 funded Adds: 64 inserts and 128 events) fits
+/// with a wide margin. Prints the measured energy.
+#[test]
+fn full_batch_energy_fits() {
+    let mut env = setup();
+    let ops: Vec<ItemOp> = (0..MAX_BATCH_OPS).map(|_| add_op(ItemKind::Ccd, 1_000_000)).collect();
+    let param_size = to_bytes(&ops).len();
+    let res = env
+        .edit(OWNER, &ops, Amount::from_ccd(u64::from(MAX_BATCH_OPS)))
+        .expect("full batch succeeds");
+    let used = res.energy_used.energy;
+    println!("full batch: {MAX_BATCH_OPS} funded Adds, parameter {param_size} bytes, energy {used} NRG");
+    assert_eq!(events(&res).len() as u32, 2 * MAX_BATCH_OPS);
+    assert!(param_size <= 65_535, "parameter fits the protocol 5+ limit");
+    assert!(used < 300_000, "full batch must stay far below the 3,000,000 NRG block limit, used {used}");
+    env.assert_balance_invariant();
 }
