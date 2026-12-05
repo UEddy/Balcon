@@ -1,0 +1,28 @@
+[Unit]
+Description=Balcon backend (Concordium testnet)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=balcon
+Group=balcon
+# Values are set by the operator in this file only; it is never in git.
+EnvironmentFile=/etc/balcon/backend.env
+WorkingDirectory=/opt/balcon/current/services/backend
+ExecStart=/opt/node/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/balcon
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,11 +1,14 @@
 /**
- * HTTP API. Caddy serves the web app and proxies /api to this process on the
- * same origin, so there is no CORS. Every body is parsed strictly.
+ * HTTP API. The web app on Vercel rewrites /api/* to Caddy on the droplet,
+ * which proxies to this process on 127.0.0.1, so the browser stays on one
+ * origin and there is no CORS. Every body is parsed strictly. No forwarding
+ * header is trusted: rate limits key on Concordium accounts and estates.
  */
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js";
+import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
   SponsorRequest,
@@ -33,6 +36,8 @@ export interface AppDeps {
     check(req: HeartbeatRequest): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
     submit(req: HeartbeatRequest): Promise<string>;
   };
+  /** Present only when BALCON_IDTEST_ENABLED=true. */
+  idtest?: IdTestService;
   log?: (line: string) => void;
 }
 
@@ -87,6 +92,20 @@ export function createApp(deps: AppDeps) {
     const check = await deps.heartbeat.check(body);
     if (!check.ok) throw new HttpError(refusalStatus(check.reason), check.reason);
     res.json({ tx: await deps.heartbeat.submit(body) });
+  });
+
+  app.post("/api/idtest/request", async (req, res) => {
+    if (!deps.idtest) throw new HttpError(404, "not-found");
+    const body = parse(IdTestRequestBody, req.body);
+    const r = await deps.idtest.request(body.connectionId, body.attribute);
+    if (!r.ok) throw new HttpError(429, r.error);
+    res.json(wire({ testId: r.testId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/idtest/verify", async (req, res) => {
+    if (!deps.idtest) throw new HttpError(404, "not-found");
+    const body = parse(IdTestVerifyBody, req.body);
+    res.json(await deps.idtest.verify(body.testId, body.presentation));
   });
 
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "not-found")));

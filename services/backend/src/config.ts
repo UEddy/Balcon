@@ -26,6 +26,10 @@ const schema = z.object({
   BALCON_SPONSOR_KEY: hex64,
   BALCON_SETUP_FEE_MICROCCD: u64,
   BALCON_DB_PATH: z.string().min(1).default("/var/lib/balcon/balcon.db"),
+  /** Turns on the ID app test page's endpoints. Each test anchors a request, which costs the executor a fee. */
+  BALCON_IDTEST_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  /** Most ID app tests per UTC day, across all users. */
+  BALCON_IDTEST_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(20),
 });
 
 export type Config = z.infer<typeof schema>;

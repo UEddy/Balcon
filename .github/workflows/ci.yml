@@ -102,3 +102,36 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Package the backend for the droplet
+        run: |
+          tar -czf balcon-backend.tgz package.json package-lock.json .npmrc apps/web/package.json \
+            services/backend/package.json services/backend/dist services/backend/contract
+          sha256sum balcon-backend.tgz | tee balcon-backend.tgz.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: balcon-backend
+          path: |
+            balcon-backend.tgz
+            balcon-backend.tgz.sha256
+          if-no-files-found: error
+
+  release-backend:
+    name: Backend release for the droplet (main only)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [hygiene, contract, backend]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+      actions: read # download this run's artifact
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish balcon-backend.tgz as release backend-<commit>
+        run: |
+          tag="backend-${GITHUB_SHA::7}"
+          gh run download "$GITHUB_RUN_ID" -n balcon-backend -D out
+          (cd out && sha256sum -c balcon-backend.tgz.sha256)
+          gh release create "$tag" out/balcon-backend.tgz out/balcon-backend.tgz.sha256 \
+            --target "$GITHUB_SHA" --prerelease --title "$tag" \
+            --notes "Backend build of ${GITHUB_SHA}. Deploy on the droplet with: sudo /opt/balcon/deploy.sh $tag"
