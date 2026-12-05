@@ -1,11 +1,13 @@
 /**
- * Balcon backend entry point. Runs on the droplet under systemd, behind Caddy.
+ * Balcon backend entry point. Runs on the droplet under systemd, behind Caddy,
+ * listening on 127.0.0.1 only.
  * All settings, including both signing keys, come from environment variables.
  */
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
+import { IdTestService } from "./idtest.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { Store } from "./store.js";
@@ -32,8 +34,11 @@ function main() {
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
 
+  const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
+
   const app = createApp({
     claims,
+    ...(idtest ? { idtest } : {}),
     sponsor: {
       plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter }),
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),

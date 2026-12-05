@@ -1,0 +1,12 @@
+# Balcon API endpoint for Vercel's /api rewrite. setup-droplet.sh replaces
+# BALCON_API_HOST with the droplet's sslip.io name. Caddy gets the
+# certificate from Let's Encrypt and proxies only /api/* to the backend on
+# 127.0.0.1. Caddy ignores incoming X-Forwarded-* values by default.
+BALCON_API_HOST {
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		respond 404
+	}
+}

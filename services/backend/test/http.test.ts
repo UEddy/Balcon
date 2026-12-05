@@ -82,4 +82,23 @@ describe("http api", () => {
     expect(await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) })).toEqual({ status: 500, body: { error: "internal" } });
     expect(logs.join()).toContain("node down");
   });
+
+  it("serves the ID app test routes only when enabled", async () => {
+    const off = await start();
+    expect(await off.post("/api/idtest/request", { connectionId: "t" })).toEqual({ status: 404, body: { error: "not-found" } });
+    server!.close();
+    const idtest = {
+      request: async () => ({ ok: false, error: "daily-limit" }),
+      verify: async () => ({ ok: true }),
+    } as unknown as NonNullable<AppDeps["idtest"]>;
+    const on = await start({ idtest });
+    expect(await on.post("/api/idtest/request", { connectionId: "t" })).toEqual({ status: 429, body: { error: "daily-limit" } });
+    expect(await on.post("/api/idtest/request", { connectionId: "t", attribute: "firstName" })).toEqual({ status: 400, body: { error: "bad-request" } });
+    expect(await on.post("/api/idtest/verify", { testId: crypto.randomUUID(), presentation: {} })).toEqual({ status: 200, body: { ok: true } });
+  });
+
+  it("does not trust forwarding headers", () => {
+    const app = createApp({} as AppDeps);
+    expect(app.get("trust proxy")).toBe(false);
+  });
 });

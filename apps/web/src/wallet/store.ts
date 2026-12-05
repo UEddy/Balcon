@@ -8,7 +8,7 @@
 import { AccountAddress, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
 import type { WalletConnection, WalletConnectionDelegate, WalletConnector } from "@concordium/wallet-connectors";
 
-export type WalletKind = "browser" | "walletconnect";
+export type WalletKind = "browser" | "walletconnect" | "idapp";
 
 export type WalletState =
   | { status: "idle" }
@@ -20,13 +20,17 @@ export interface ConnectorHandle {
   connector: WalletConnector;
   /** Genesis hash of the chain the wallet is on now, if the wallet can say. */
   currentChain(): Promise<string | undefined>;
+  /** The connection id a V1 proof request is bound to (the WalletConnect topic). */
+  connectionId?(connection: WalletConnection): string;
+  /** Sends a V1 verification request (as JSON) and returns the presentation JSON. */
+  requestPresentationV1?(connection: WalletConnection, request: unknown): Promise<unknown>;
 }
 
 export type ConnectorFactory = (kind: WalletKind, delegate: WalletConnectionDelegate) => Promise<ConnectorHandle>;
 
 export class WalletError extends Error {
   constructor(
-    readonly code: "not-connected" | "no-account" | "wrong-network" | "busy",
+    readonly code: "not-connected" | "no-account" | "wrong-network" | "busy" | "unsupported",
     message: string,
   ) {
     super(message);
@@ -124,6 +128,27 @@ export class WalletStore implements WalletConnectionDelegate {
     if (!this.connection || s.status !== "connected") throw new WalletError("not-connected", "Connect a wallet first.");
     if (!s.onTestnet) throw new WalletError("wrong-network", "Switch the wallet to Concordium testnet.");
     return this.connection.requestVerifiablePresentation(challenge, statements);
+  }
+
+  private handleFor(): { connection: WalletConnection; handle: ConnectorHandle } {
+    const s = this.state;
+    if (!this.connection || s.status !== "connected") throw new WalletError("not-connected", "Connect a wallet first.");
+    if (!s.onTestnet) throw new WalletError("wrong-network", "Switch the wallet to Concordium testnet.");
+    const handle = this.connectors.get(s.kind);
+    if (!handle?.connectionId || !handle.requestPresentationV1) throw new WalletError("unsupported", "This wallet cannot answer V1 proof requests: use the Concordium ID app.");
+    return { connection: this.connection, handle };
+  }
+
+  /** The id a V1 proof request must be bound to, for the current ID app session. */
+  connectionId(): string {
+    const { connection, handle } = this.handleFor();
+    return handle.connectionId!(connection);
+  }
+
+  /** Asks the ID app to answer a V1 verification request from the backend. */
+  async requestPresentationV1(request: unknown): Promise<unknown> {
+    const { connection, handle } = this.handleFor();
+    return handle.requestPresentationV1!(connection, request);
   }
 
   // WalletConnectionDelegate: the connectors call these.
