@@ -1,0 +1,63 @@
+/**
+ * Backend configuration, read only from environment variables.
+ *
+ * Signing keys come only from variables the operator sets on the server. The
+ * backend never reads a wallet export or key file, and no error or log line
+ * ever contains a variable's value.
+ */
+import { z } from "zod";
+
+const hex64 = z.string().regex(/^[0-9a-fA-F]{64}$/, "must be 64 hex characters");
+const base58Account = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{50}$/, "must be a base58 account address");
+const u64 = z.string().regex(/^\d+$/, "must be a whole number").transform((v) => BigInt(v));
+
+const schema = z.object({
+  BALCON_NODE_HOST: z.string().min(1).default("grpc.testnet.concordium.com"),
+  BALCON_NODE_PORT: z.coerce.number().int().min(1).max(65535).default(20000),
+  BALCON_NETWORK: z.literal("testnet").default("testnet"),
+  BALCON_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+  BALCON_CONTRACT_INDEX: u64,
+  BALCON_CONTRACT_SUBINDEX: u64.default(0n),
+  BALCON_EXECUTOR_ACCOUNT: base58Account,
+  BALCON_EXECUTOR_KEY: hex64,
+  BALCON_SPONSOR_ACCOUNT: base58Account,
+  BALCON_SPONSOR_KEY: hex64,
+  BALCON_SETUP_FEE_MICROCCD: u64,
+  BALCON_DB_PATH: z.string().min(1).default("/var/lib/balcon/balcon.db"),
+});
+
+export type Config = z.infer<typeof schema>;
+
+/** Names of variables that hold secrets: never printed. */
+export const SECRET_VARS = ["BALCON_EXECUTOR_KEY", "BALCON_SPONSOR_KEY"] as const;
+
+export class ConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid configuration:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+    this.name = "ConfigError";
+  }
+}
+
+/**
+ * Parses the environment. On failure the error names each bad variable and
+ * what is wrong with it, never the value it holds.
+ */
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const result = schema.safeParse(env, { reportInput: false });
+  if (result.success) return result.data;
+  const problems = result.error.issues.map((issue) => {
+    const name = issue.path.join(".");
+    const missing = env[name] === undefined;
+    return missing ? `${name}: not set` : `${name}: ${issue.message}`;
+  });
+  throw new ConfigError(problems);
+}
+
+/** A copy safe to log: secret values replaced. */
+export function describeConfig(config: Config): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(config)) {
+    out[k] = (SECRET_VARS as readonly string[]).includes(k) ? "[set]" : String(v);
+  }
+  return out;
+}

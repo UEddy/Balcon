@@ -1,0 +1,68 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ConfigError, describeConfig, loadConfig } from "../src/config.js";
+
+const KEY_A = "1f".repeat(32);
+const KEY_B = "2e".repeat(32);
+const ACCOUNT = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
+
+const env = {
+  BALCON_CONTRACT_INDEX: "12345",
+  BALCON_EXECUTOR_ACCOUNT: ACCOUNT,
+  BALCON_EXECUTOR_KEY: KEY_A,
+  BALCON_SPONSOR_ACCOUNT: ACCOUNT,
+  BALCON_SPONSOR_KEY: KEY_B,
+  BALCON_SETUP_FEE_MICROCCD: "5000000",
+};
+
+describe("config", () => {
+  it("loads from environment variables with testnet defaults", () => {
+    const c = loadConfig(env);
+    expect(c.BALCON_NETWORK).toBe("testnet");
+    expect(c.BALCON_NODE_HOST).toBe("grpc.testnet.concordium.com");
+    expect(c.BALCON_CONTRACT_INDEX).toBe(12345n);
+    expect(c.BALCON_SETUP_FEE_MICROCCD).toBe(5_000_000n);
+  });
+
+  it("refuses any network other than testnet", () => {
+    expect(() => loadConfig({ ...env, BALCON_NETWORK: "mainnet" })).toThrow(ConfigError);
+  });
+
+  it("never puts a key value in an error message", () => {
+    const badKey = "zz" + KEY_A.slice(2);
+    try {
+      loadConfig({ ...env, BALCON_EXECUTOR_KEY: badKey, BALCON_SPONSOR_KEY: undefined });
+      expect.unreachable();
+    } catch (e) {
+      const msg = String((e as Error).message) + JSON.stringify(e);
+      expect(msg).toContain("BALCON_EXECUTOR_KEY");
+      expect(msg).toContain("BALCON_SPONSOR_KEY: not set");
+      expect(msg).not.toContain(badKey);
+      expect(msg).not.toContain(KEY_A.slice(4));
+    }
+  });
+
+  it("redacts keys when describing the config", () => {
+    const text = JSON.stringify(describeConfig(loadConfig(env)));
+    expect(text).not.toContain(KEY_A);
+    expect(text).not.toContain(KEY_B);
+    expect(text).toContain("[set]");
+  });
+});
+
+describe("key sources", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const p = join(dir, f);
+      return statSync(p).isDirectory() ? files(p) : [p];
+    });
+
+  it("backend source never reads a wallet export or key file", () => {
+    const banned = [/decryptMobileWalletExport/, /parseWallet/, /walletExport/i, /\.export\b/, /readFile/];
+    for (const f of files(join(import.meta.dirname, "..", "src"))) {
+      const text = readFileSync(f, "utf8");
+      for (const b of banned) expect(text, `${f} matches ${b}`).not.toMatch(b);
+    }
+  });
+});
