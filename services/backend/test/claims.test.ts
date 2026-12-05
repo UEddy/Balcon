@@ -1,0 +1,246 @@
+import { describe, expect, it } from "vitest";
+import { AccountAddress } from "@concordium/web-sdk";
+import {
+  ClaimRefused,
+  ClaimService,
+  CompleteClaimBody,
+  credentialValidInMonth,
+  type CheckedCredential,
+  type ClaimChain,
+  type EstateRef,
+  type NomineeSecret,
+  type PresentationCheck,
+} from "../src/claims.js";
+import { nomineeCommitment } from "../src/commitment.js";
+import type { EstateItem, EstateView } from "../src/contract.js";
+
+const addr = (n: number) => AccountAddress.fromBuffer(new Uint8Array(32).fill(n).buffer);
+const OWNER = addr(1);
+const EXECUTOR = addr(2);
+const HEIR = addr(3);
+const STRANGER = addr(4);
+const ESTATE: EstateRef = { index: 9000n, subindex: 0n };
+const SALT = new Uint8Array(32).fill(0x5a);
+const DOC = "AB123456";
+const NOW = Date.UTC(2026, 11, 7, 12, 0, 0);
+const HEIR_CRED = "aa".repeat(48);
+
+function item(over: Partial<EstateItem> = {}): EstateItem {
+  return {
+    id: 0,
+    kind: "Ccd",
+    amountMicroCcd: 5_000_000n,
+    nomineeCommitment: nomineeCommitment(SALT, "idDocNo", DOC),
+    sealedHash: new Uint8Array(32),
+    attestation: undefined,
+    released: false,
+    ...over,
+  };
+}
+
+function view(over: Partial<EstateView> = {}): EstateView {
+  return {
+    owner: OWNER,
+    executor: EXECUTOR,
+    checkinIntervalMs: 180_000n,
+    challengePeriodMs: 120_000n,
+    lastCheckin: new Date(NOW - 600_000),
+    status: { kind: "Challenge", since: new Date(NOW - 60_000) },
+    items: [item()],
+    ...over,
+  };
+}
+
+/** A fake chain that records every write. */
+function fakeChain(opts: {
+  views?: EstateView[];
+  check?: PresentationCheck;
+  credentials?: Record<string, { account: AccountAddress.Type; validFrom: string; validTo: string }>;
+} = {}) {
+  const views = opts.views ?? [view()];
+  let reads = 0;
+  const calls = { attest: [] as { itemId: number; heir: string; anchor: string }[], release: [] as number[], audit: 0, requests: [] as unknown[] };
+  const chain: ClaimChain = {
+    async anchorRequest(args) {
+      calls.requests.push(args);
+      return { request: { req: args.attribute }, anchorTx: "11".repeat(32) };
+    },
+    async checkPresentation() {
+      return opts.check ?? { ok: true, credentials: [{ kind: "account", credId: HEIR_CRED, revealed: { idDocNo: DOC } }], auditRecord: { record: 1 } };
+    },
+    async credentialInfo(credId) {
+      const c = (opts.credentials ?? { [HEIR_CRED]: { account: HEIR, validFrom: "202401", validTo: "202812" } })[credId];
+      if (!c) throw new Error("unknown credential");
+      return c;
+    },
+    async readEstate() {
+      return views[Math.min(reads++, views.length - 1)]!;
+    },
+    async anchorAuditRecord() {
+      calls.audit += 1;
+      return { anchorTx: "22".repeat(32), anchorHash: new Uint8Array(32).fill(0x77) };
+    },
+    async attestClaim(_e, itemId, heir, anchor) {
+      calls.attest.push({ itemId, heir: AccountAddress.toBase58(heir), anchor: Buffer.from(anchor).toString("hex") });
+      return "33".repeat(32);
+    },
+    async release(_e, itemId) {
+      calls.release.push(itemId);
+      return "44".repeat(32);
+    },
+  };
+  return { chain, calls };
+}
+
+const secrets = (s: NomineeSecret | undefined = { salt: SALT, attribute: "idDocNo" }) => ({ get: () => s });
+
+async function claim(chainOpts: Parameters<typeof fakeChain>[0] = {}, secret?: NomineeSecret, now = () => NOW) {
+  const { chain, calls } = fakeChain(chainOpts);
+  const svc = new ClaimService(chain, secrets(secret), "https://balcon.example", now);
+  const started = await svc.startClaim(ESTATE, 0, "wc-topic");
+  return { svc, calls, started };
+}
+
+async function refusal(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof ClaimRefused) return e.reason;
+    throw e;
+  }
+  throw new Error("expected a refusal");
+}
+
+const account = (revealed: Record<string, string>, credId = HEIR_CRED): CheckedCredential => ({ kind: "account", credId, revealed });
+
+describe("heir claim", () => {
+  it("attests the account that owns the proven credential, with the audit anchor hash", async () => {
+    const { svc, calls, started } = await claim();
+    const r = await svc.completeClaim(started.claimId, {});
+    expect(r.heir).toBe(AccountAddress.toBase58(HEIR));
+    expect(calls.attest).toEqual([{ itemId: 0, heir: AccountAddress.toBase58(HEIR), anchor: "77".repeat(32) }]);
+    expect(calls.audit).toBe(1);
+    expect(r.requestAnchorTx).toBe("11".repeat(32));
+  });
+
+  it("asks for a reveal of the attribute the owner committed to", async () => {
+    const { calls } = await claim({}, { salt: SALT, attribute: "nationalIdNo" });
+    expect(calls.requests[0]).toMatchObject({ attribute: "nationalIdNo", resourceId: "https://balcon.example", connectionId: "wc-topic" });
+  });
+
+  it("refuses an impostor whose document number does not match, and attests nothing", async () => {
+    const { svc, calls, started } = await claim({ check: { ok: true, credentials: [account({ idDocNo: "ZZ999999" })], auditRecord: {} } });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("no-match");
+    expect(calls.attest).toEqual([]);
+  });
+
+  it("pays out to the credential's account even when someone else's account is offered", async () => {
+    // The payout account cannot be supplied: the body schema refuses extra fields...
+    expect(CompleteClaimBody.safeParse({ claimId: crypto.randomUUID(), presentation: {}, payoutAccount: AccountAddress.toBase58(STRANGER) }).success).toBe(false);
+    expect(CompleteClaimBody.safeParse({ claimId: crypto.randomUUID(), presentation: {} }).success).toBe(true);
+    // ...and the attested heir is whoever owns the proven credential.
+    const { svc, calls, started } = await claim({ credentials: { [HEIR_CRED]: { account: HEIR, validFrom: "202401", validTo: "202812" } } });
+    await svc.completeClaim(started.claimId, { payoutAccount: AccountAddress.toBase58(STRANGER) });
+    expect(calls.attest[0]?.heir).toBe(AccountAddress.toBase58(HEIR));
+  });
+
+  it("refuses a presentation the SDK check rejects (bad proof, inactive credential, wrong context)", async () => {
+    const { svc, calls, started } = await claim({ check: { ok: false, error: "One or more credentials included in the presentation is not active." } });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("proof-invalid");
+    expect(calls.attest).toEqual([]);
+  });
+
+  it("refuses a credential whose validity ended before this month", async () => {
+    const { svc, calls, started } = await claim({ credentials: { [HEIR_CRED]: { account: HEIR, validFrom: "202001", validTo: "202611" } } });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("credential-expired");
+    expect(calls.attest).toEqual([]);
+  });
+
+  it("checks credential validity by month, inclusive, in UTC", () => {
+    const dec = new Date(Date.UTC(2026, 11, 31, 23, 59));
+    expect(credentialValidInMonth("202001", "202612", dec)).toBe(true);
+    expect(credentialValidInMonth("202001", "202611", dec)).toBe(false);
+    expect(credentialValidInMonth("202701", "202812", dec)).toBe(false);
+    expect(credentialValidInMonth("2020-1", "202812", dec)).toBe(false);
+  });
+
+  it("refuses an identity-only proof, since it names no account to pay", async () => {
+    const { svc, started } = await claim({ check: { ok: true, credentials: [{ kind: "identity", revealed: { idDocNo: DOC } }], auditRecord: {} } });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("need-one-account-credential");
+  });
+
+  it("refuses a proof with two credentials", async () => {
+    const { svc, started } = await claim({ check: { ok: true, credentials: [account({ idDocNo: DOC }), account({ idDocNo: DOC }, "bb".repeat(48))], auditRecord: {} } });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("need-one-account-credential");
+  });
+
+  it("binds the attribute tag: revealing idDocNo does not satisfy a nationalIdNo commitment", async () => {
+    const committed = item({ nomineeCommitment: nomineeCommitment(SALT, "nationalIdNo", DOC) });
+    const { svc, started } = await claim({ views: [view({ items: [committed] })] }, { salt: SALT, attribute: "nationalIdNo" });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("attribute-missing");
+  });
+
+  it("refuses when the owner checked in after the claim started", async () => {
+    const { svc, calls, started } = await claim({ views: [view(), view({ status: { kind: "Active" } })] });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("estate-not-in-challenge");
+    expect(calls.attest).toEqual([]);
+  });
+
+  it("refuses to start a claim while the estate is active, or for a released or attested item", async () => {
+    for (const [v, reason] of [
+      [view({ status: { kind: "Active" } }), "estate-not-in-challenge"],
+      [view({ items: [item({ released: true })] }), "item-released"],
+      [view({ items: [item({ attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(NOW) } })] }), "item-attested"],
+      [view({ items: [] }), "item-not-found"],
+    ] as const) {
+      const svc = new ClaimService(fakeChain({ views: [v] }).chain, secrets(), "r", () => NOW);
+      expect(await refusal(svc.startClaim(ESTATE, 0, "t"))).toBe(reason);
+    }
+  });
+
+  it("refuses when the proven account is the owner or the executor", async () => {
+    for (const who of [OWNER, EXECUTOR]) {
+      const { svc, calls, started } = await claim({ credentials: { [HEIR_CRED]: { account: who, validFrom: "202401", validTo: "202812" } } });
+      expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("heir-is-owner-or-executor");
+      expect(calls.attest).toEqual([]);
+    }
+  });
+
+  it("uses each anchored request once, even after a refusal", async () => {
+    const { svc, started } = await claim({ check: { ok: true, credentials: [account({ idDocNo: "WRONG1" })], auditRecord: {} } });
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("no-match");
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("claim-used");
+  });
+
+  it("refuses an unknown or expired claim", async () => {
+    let t = NOW;
+    const { svc, started } = await claim({}, undefined, () => t);
+    expect(await refusal(svc.completeClaim(crypto.randomUUID(), {}))).toBe("unknown-claim");
+    t = NOW + 16 * 60_000;
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("claim-expired");
+  });
+
+  it("refuses to start a claim for an item with no stored secret", async () => {
+    const svc = new ClaimService(fakeChain().chain, { get: () => undefined }, "r", () => NOW);
+    expect(await refusal(svc.startClaim(ESTATE, 0, "t"))).toBe("no-secret");
+  });
+});
+
+describe("release", () => {
+  const attested = (id: number, at: number, released = false) =>
+    item({ id, released, attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(at) } });
+
+  it("releases only attested items whose challenge period has passed", async () => {
+    const v = view({ items: [attested(0, NOW - 120_000), attested(1, NOW - 119_999), item({ id: 2 }), attested(3, NOW - 999_999, true)] });
+    const { chain, calls } = fakeChain({ views: [v] });
+    const done = await new ClaimService(chain, secrets(), "r", () => NOW).releaseDue(ESTATE);
+    expect(done.map((d) => d.itemId)).toEqual([0]);
+    expect(calls.release).toEqual([0]);
+  });
+
+  it("releases nothing once the owner has checked in", async () => {
+    const { chain, calls } = fakeChain({ views: [view({ status: { kind: "Active" }, items: [attested(0, NOW - 999_999)] })] });
+    expect(await new ClaimService(chain, secrets(), "r", () => NOW).releaseDue(ESTATE)).toEqual([]);
+    expect(calls.release).toEqual([]);
+  });
+});
