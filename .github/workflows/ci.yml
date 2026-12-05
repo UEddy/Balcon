@@ -55,6 +55,11 @@ jobs:
         run: python3 ../../scripts/mutation_check.py
       - name: JSON schema for the frontend and scripts
         run: cargo concordium build --schema-json-out concordium-out/schema --out concordium-out/schema/unverifiable.wasm.v1
+      - name: Backend schema copy matches the contract
+        run: |
+          cargo concordium build --schema-base64-out concordium-out/schema.b64 --out concordium-out/schema-check.wasm.v1
+          diff <(tr -d '\n' < concordium-out/schema.b64) <(tr -d '\n' < ../../services/backend/contract/balcon_estate.schema.b64)
+          rm concordium-out/schema.b64 concordium-out/schema-check.wasm.v1
       - name: Verifiable build of the deployable module
         run: cargo concordium build --verifiable --out concordium-out/module.wasm.v1
       - name: Verify the build against its source archive
