@@ -19,6 +19,6 @@ describe("nominee commitment (web)", () => {
 
   it("refuses a bad salt and an empty value", async () => {
     await expect(nomineeCommitment(new Uint8Array(31), "idDocNo", "A")).rejects.toThrow();
-    await expect(nomineeCommitment(new Uint8Array(32), "idDocNo", "– ")).rejects.toThrow();
+    await expect(nomineeCommitment(new Uint8Array(32), "idDocNo", "\u2013 ")).rejects.toThrow();
   });
 });

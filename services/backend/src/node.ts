@@ -6,6 +6,7 @@
  * and counts only once the node reports it finalized and successful.
  */
 import {
+  convertEnergyToMicroCcd,
   AccountAddress,
   AccountCredentialDID,
   CcdAmount,
@@ -43,6 +44,7 @@ import type { Config } from "./config.js";
 import { CONTRACT_NAME, attestClaimParameter, decodeView, heartbeatParameter, releaseParameter, type EstateView } from "./contract.js";
 import { HEARTBEAT_ENERGY, type SponsorChain, type SponsorPlan } from "./sponsor.js";
 import type { ChainReader } from "./setupFee.js";
+import type { SpendCap } from "./spendCap.js";
 
 const NETWORK = "Testnet" as const;
 const FINALIZATION_TIMEOUT_MS = 120_000;
@@ -217,7 +219,14 @@ export class SponsorNode implements SponsorChain {
     private readonly grpc: ConcordiumGRPCClient,
     private readonly sponsor: SigningAccount,
     private readonly moduleRef: string,
+    private readonly cap: SpendCap,
   ) {}
+
+  /** Reserves the transaction's maximum fee against the daily cap; throws SpendCapReached when it is spent. */
+  private async reserveFee(tx: Transaction.Type, what: string): Promise<void> {
+    const params = await this.grpc.getBlockChainParameters();
+    this.cap.reserve(convertEnergyToMicroCcd(Transaction.getEnergyCost(tx), params).microCcdAmount, what);
+  }
 
   async instanceModule(estate: EstateRef): Promise<string | undefined> {
     try {
@@ -259,6 +268,7 @@ export class SponsorNode implements SponsorChain {
             .addMetadata(metadata)
             .addSponsor(this.sponsor.address)
             .build();
+    await this.reserveFee(sponsorable, plan.kind === "update" ? plan.entrypoint : "init");
     const sponsored = await Transaction.sponsor<Payload.Type>(sponsorable, this.sponsor.signer);
     return signableToWire(Transaction.toJSON(sponsored));
   }
@@ -278,6 +288,7 @@ export class SponsorNode implements SponsorChain {
       )
         .addMetadata({ sender: this.sponsor.address, nonce: seq, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
+      await this.reserveFee(signable, "heartbeatCheckIn");
       const finalized = await Transaction.signAndFinalize(signable, this.sponsor.signer);
       const hash = await this.grpc.sendTransaction(finalized);
       const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
