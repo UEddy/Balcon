@@ -1,14 +1,28 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { nomineeCommitment, normaliseValue, sameHash } from "../src/commitment.js";
+import { nomineeCommitment, normaliseValue, sameHash, type CommittedAttribute } from "../src/commitment.js";
 
 const salt = new Uint8Array(32).fill(5);
+const VECTORS = JSON.parse(readFileSync(new URL("../../../spec/nominee-commitment-vectors.json", import.meta.url), "utf8")) as {
+  vectors: { attribute: CommittedAttribute; input: string; normalised: string; saltHex: string; commitmentHex: string }[];
+};
 
 describe("nominee commitment", () => {
+  it("matches every shared test vector", () => {
+    expect(VECTORS.vectors.length).toBeGreaterThanOrEqual(8);
+    for (const v of VECTORS.vectors) {
+      expect(normaliseValue(v.input)).toBe(v.normalised);
+      const got = nomineeCommitment(new Uint8Array(Buffer.from(v.saltHex, "hex")), v.attribute, v.input);
+      expect(Buffer.from(got).toString("hex")).toBe(v.commitmentHex);
+    }
+  });
+
   it("matches the documented byte layout", () => {
+    const len = (n: number) => Buffer.from([0, 0, n >> 8, n & 0xff]);
     const expected = createHash("sha256")
-      .update("balcon:nominee:v1").update(salt).update(Buffer.from([7])).update("idDocNo")
-      .update(Buffer.from([8, 0])).update("AB123456").digest();
+      .update("balcon:nominee:v1").update(len(32)).update(salt).update(len(7)).update("idDocNo")
+      .update(len(8)).update("AB123456").digest();
     expect(Buffer.from(nomineeCommitment(salt, "idDocNo", "AB123456")).equals(expected)).toBe(true);
   });
 
@@ -20,9 +34,9 @@ describe("nominee commitment", () => {
     expect(sameHash(nomineeCommitment(salt, "idDocNo", "X1"), nomineeCommitment(new Uint8Array(32).fill(6), "idDocNo", "X1"))).toBe(false);
   });
 
-  it("normalises spacing, dashes and case the same way on both sides", () => {
+  it("strips only whitespace and dashes", () => {
     expect(normaliseValue(" ab-123 456 ")).toBe("AB123456");
-    expect(sameHash(nomineeCommitment(salt, "idDocNo", "ab 123\u2013456"), nomineeCommitment(salt, "idDocNo", "AB123456"))).toBe(true);
+    expect(normaliseValue("a.b/c_d'e")).toBe("A.B/C_D'E");
   });
 
   it("rejects a bad salt, an unknown attribute and an empty value", () => {

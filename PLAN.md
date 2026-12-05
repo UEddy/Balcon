@@ -329,6 +329,15 @@ The deliberate-break checks run in CI on every push (scripts/mutation_check.py):
 - The heir address passed to attestClaim is the account that owns the credential behind the proof, derived from the verified presentation, never a field the claimant types. Test: a valid proof with a payout address belonging to someone else is refused.
 - Proofs from expired credentials are rejected. Credential validity is stored by month.
 - The commitment is SHA-256(salt, attribute tag, value): idDocNo by default, nationalIdNo when the owner only knows that one. The executor requests a reveal of the committed attribute.
+- An heir's credential must be valid beyond the current month: the SDK treats a credential as expired from the start of its validTo month, and Balcon accepts that.
+- The ID app is asked over the existing WalletConnect session with request_verifiable_presentation_v1 (no extra UI package). /idtest proves this path on a phone before anything depends on it.
+
+**Nominee commitment (approved format)**
+
+- Encoding: SHA-256 of ASCII `balcon:nominee:v1`, then each of salt (32 random bytes), attribute tag (ASCII, `idDocNo` or `nationalIdNo`) and value (UTF-8 of the normalised value), each as a u32 big-endian length followed by its bytes.
+- Normalisation, applied identically to the owner's input and the revealed attribute: Unicode NFKC, then remove all whitespace (Unicode White_Space) and every hyphen or dash character (Unicode Dash, which includes U+002D, U+2010 to U+2015, U+2212, U+FE63 and U+FF0D, plus U+00AD soft hyphen), then uppercase. Nothing else is stripped. In code these characters are written as escapes.
+- The owner UI shows the normalised value back for confirmation before the commitment is made.
+- Fixed test vectors (input, normalised value, salt, expected hash) are in `spec/nominee-commitment-vectors.json`; the expected hashes were computed independently, and both the backend and web tests check every vector.
 
 ## Security model and honest limits
 
