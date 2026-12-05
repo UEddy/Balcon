@@ -51,6 +51,8 @@ jobs:
         run: cargo clippy --target wasm32v1-none --release -- -D warnings
       - name: Tests (builds the module, then runs every integration test)
         run: cargo concordium test --out concordium-out/module.wasm.v1
+      - name: Deliberate-break checks (each removed safety rule must fail a test)
+        run: python3 ../../scripts/mutation_check.py
       - name: JSON schema for the frontend and scripts
         run: cargo concordium build --schema-json-out concordium-out/schema --out concordium-out/schema/unverifiable.wasm.v1
       - name: Verifiable build of the deployable module
