@@ -1,6 +1,6 @@
 # Balcon: Build Plan
 
-As of Dec 5, 2026. Owner: Eddy (UEddy). Exported from the live build plan doc; updated Dec 5 with verified versions and decisions.
+As of Dec 5, 2026. Owner: Eddy (UEddy). Updated Dec 5 with verified versions and decisions.
 
 ## Ground rules
 
@@ -8,11 +8,11 @@ As of Dec 5, 2026. Owner: Eddy (UEddy). Exported from the live build plan doc; u
 - **Chain:** Concordium testnet only. No other chain, no bridge.
 - **Spend:** zero. Testnet CCD from the faucet, free hosting tiers that need no card.
 - **Keys:** Balcon never stores seed phrases, private keys or passwords for anything. The sealed vault holds locations and instructions only. The sponsor key and executor key live in server env vars, never in the repo.
-- **Commits:** authored as Eddy, no Claude attribution anywhere (commits, PRs, README, video).
+- **Commits:** authored as Eddy (UEddy), no tool attribution anywhere (commits, PRs, README, video).
 - **Copy:** no em or en dashes in code, README or site copy; a CI grep fails the build if one appears.
 - **Scope:** everything in this plan ships; nothing is cut. Anything not in this plan waits for the grant phase.
 - **Build order:** riskiest first. (1) Contract and tests. (2) Full end-to-end flow on testnet with plain screens. (3) AI agent tasks. (4) Design polish on every screen, /judges and the landing page. Polish waits until the end-to-end run works, but it is not optional.
-- **Testnet access:** the build session cannot reach the testnet gRPC node, so everything that touches testnet (deploy, setup, end-to-end run, agent, sponsor) runs on Eddy's droplet, one command per script. Artifacts are built in CI, never on the droplet.
+- **Testnet access:** everything that touches testnet (deploy, setup, end-to-end run, agent, sponsor) runs on Eddy's droplet, one command per script. Artifacts are built in CI, never on the droplet.
 - **Credits:** the README, video and submission credit no other project or person.
 
 ## What Balcon is
@@ -237,6 +237,7 @@ One Rust contract, `balcon_estate`, built with concordium-std 11.0 and tested wi
 | --- | --- | --- |
 | init | owner | Sets executor, both durations and max_heartbeat_streak (1 to 12); executor must differ from owner |
 | addItem / updateItem | owner | Only while Active |
+| editItems(Vec<ItemOp>) (payable) | owner (wallet) | Only while Active. Ops (Add{kind, nominee_commitment, sealed_hash, amount}, Update{id, nominee_commitment, sealed_hash}, Fund{id, amount}) apply in order and atomically: any failing op rejects the call and nothing changes. The attached CCD must equal the sum of every Add and Fund amount exactly (AmountMismatch; checked arithmetic). Add with an amount only for Ccd items (NotCcdItem); Fund and Update follow deposit and updateItem rules. MAX_ITEMS applies across the batch; empty batch rejected (EmptyBatch); at most MAX_BATCH_OPS = 64 ops (BatchTooLarge). Each op logs the event of its single-item entrypoint. Returns the ids created by Add ops, in order. Implemented with the same internal functions as addItem, updateItem and deposit |
 | deposit (payable) | owner | Adds CCD to a Ccd item, only while Active |
 | setHeartbeatKey(Option<PublicKeyEd25519>) | owner (wallet) | Any status except Settled. Sets or clears the heartbeat key; does not reset heartbeat_nonce; logs an event |
 | heartbeatCheckIn({nonce, expiry, signature}) | anyone (the sponsor service submits it) | Rejects unless all hold: status Active; heartbeat_key set; not overdue (now <= last_checkin + checkin_interval, else CheckinOverdue, even while status is still Active); nonce equals heartbeat_nonce; slot time before expiry; heartbeat_streak below max_heartbeat_streak; signature verifies with the chain's ed25519 primitive over ASCII "balcon:heartbeat:v1" then contract index, subindex, nonce and expiry millis (each u64 LE). On success sets last_checkin to now, increments heartbeat_nonce and heartbeat_streak, logs HeartbeatCheckedIn{at, nonce, streak}. Never touches items, attestations, funds, the key or any setting |
@@ -260,6 +261,10 @@ There is no setExecutor entrypoint. If the executor key is lost, the owner withd
 4. Total paid per item never exceeds what was deposited for it.
 5. No name, document number or location is ever stored in contract state.
 
+**Verifiable build and deploy**
+
+CI builds the deploy module with `cargo concordium build --verifiable` and checks it with `cargo concordium verify-build` against its source archive. The repo is public, so at deploy the source archive is published as a GitHub release asset and its link is embedded in the module with `cargo concordium edit-build-info --source-link <url> --verify` before the module goes on-chain, so anyone can run `cargo concordium verify-build` against the deployed module. The exact commands are brought to Eddy for approval before deploy.
+
 **Tests (must pass before deploy)**
 
 - [x] Owner-only calls rejected for every other account
@@ -277,6 +282,20 @@ There is no setExecutor entrypoint. If the executor key is lost, the owner withd
 - [x] revokeAttestation by non-executor rejected; after release rejected
 - [x] release after revoke fails; re-attest after revoke works and restarts the window
 - [x] Contract balance always equals the sum of unreleased item amounts across deposit, withdraw and release sequences
+
+**Batch edit tests**
+
+- [x] A batch of Adds (Ccd and OffChain), Updates and Funds succeeds, and state and events match the same ops done one by one
+- [x] Attached CCD above or below the sum is rejected; nothing changes
+- [x] One bad op in the middle (unknown id, released item, OffChain with amount, zero Fund) rejects the whole batch; nothing changes
+- [x] Empty batch rejected; non-owner rejected; rejected in Challenge and Settled
+- [x] MAX_ITEMS enforced across a batch; MAX_BATCH_OPS enforced
+- [x] Returned ids match the created items
+- [x] Seeded balance invariant includes batches
+- [x] Deliberate-break check: skipping the amount-sum check makes a test fail
+- [x] A full batch fits: 64 funded Adds (64 inserts, 128 events, 4,740-byte parameter) used 17,846 NRG in the testing crate
+
+**MAX_BATCH_OPS = 64, with sources:** concordium-smart-contract-engine 7.0.0 (the engine embedded in concordium-smart-contract-testing 5.0.0) caps each event at 512 bytes (`MAX_LOG_SIZE`, also stated in concordium-std 11.0.0 `Logger::log`); the 64-events-per-call cap (`MAX_NUM_LOGS`) applies only to protocol 4 and lower; parameters may be up to 65,535 bytes from protocol 5; each event costs 500 + 1000 per byte in interpreter energy. The block energy limit is a chain parameter (the engine's comments give 3,000,000 NRG); a full batch uses well under 1 percent of it.
 
 **Heartbeat tests**
 
@@ -353,7 +372,7 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 
 | When | Work |
 | --- | --- |
-| First sessions | Toolchain verified; contract and all tests passing locally |
+| Dec 5 | Toolchain verified; contract and all tests passing |
 | Next | Full end-to-end flow on testnet with plain screens: executor backend (proof request and match, attestClaim, anchors, sealed-note encryption), sponsor service, x402 setup fee, deploy, setup and end-to-end scripts for the droplet |
 | Dec 8, 11:00 | Scope freeze: no new features after this |
 | Dec 8, 13:00 to 21:00 | AI agent tasks, Agent Card, testnet registry registration, then design polish, /judges and landing page |
@@ -369,7 +388,7 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 | Item | Contents | Check |
 | --- | --- | --- |
 | Description | Problem, the one flow, Concordium components used (CIS-8004 agent with Verified badge, Concordium ID reveal proof, sponsored transactions, x402 in CCD, register_data anchors, Rust estate contract) | Every component named is visible in the demo |
-| Public repo | `UEddy/Balcon`: contract, tests, executor backend, sponsor service, web app, README with setup and honest limits | Opens logged out; no secrets (gitleaks clean); no Claude attribution; no dashes |
+| Public repo | `UEddy/Balcon`: contract, tests, executor backend, sponsor service, web app, README with setup and honest limits | Opens logged out; no secrets (gitleaks clean); no tool attribution; no dashes |
 | Demo video (max 3:00) | Before: a family can't find the gold. Shift: Balcon. After: owner goes quiet, heir proves identity with no CCD, gets paid, receives the map. Made in Remotion with an ElevenLabs voiceover | Under 3:00, public link, opens logged out |
 | CCDExplorer link | The testnet contract instance, showing deposit, challenge, attestation and release events | Opens logged out, shows the full run |
 | Path to production | Mainnet registry 10082, real Concordium ID, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
@@ -378,8 +397,9 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 
 1. **The heir signs nothing.** The heir approves the proof request in the Concordium ID app. The executor checks the proof off-chain, submits attestClaim, and after the challenge period submits release. The executor pays these fees from the owner's setup fee. The payout goes to the account behind the verified proof, never an address the claimant types.
 2. **The owner logs into the dashboard with a passkey (WebAuthn).** The passkey only authenticates the dashboard session. It never signs a chain transaction, because Concordium accounts and contracts do not verify passkey (P-256) signatures.
-3. **The owner's wallet is needed only for:** creating the estate, adding or editing items, deposit, withdraw, setting or clearing the heartbeat key, and the wallet checkIn (required to cancel an open challenge and to reset the heartbeat streak). Sponsored transactions pay the owner's fees for these.
+3. **The owner's wallet is needed only for:** creating the estate, adding or editing items (one editItems call for any number of changes), deposit, withdraw, setting or clearing the heartbeat key, and the wallet checkIn (required to cancel an open challenge and to reset the heartbeat streak). Sponsored transactions pay the owner's fees for these.
 4. **Routine check-ins are one-tap heartbeats** signed by the device key after passkey login, as in the heartbeat spec.
+5. **Owner setup is two wallet signatures:** create the estate, then one editItems with the whole family map and its CCD. The dashboard builds the full map first and only then asks the wallet to sign.
 
 **Heartbeat key in the browser (frontend rule):** the heartbeat key is generated with WebCrypto Ed25519 using extractable: false, stored in IndexedDB, and used only after passkey login. If the browser lacks WebCrypto Ed25519 (for example Samsung Internet), fall back to wallet checkIn. Never use a JS polyfill that stores a raw private key. The server never holds a heartbeat private key. The frontend generates a new heartbeat key for every estate and never reuses one across estates or networks; IndexedDB stores it keyed by network plus contract index and subindex. (The signed message carries no network tag, so a key must never serve two estates.)
 
