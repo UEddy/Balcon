@@ -237,6 +237,7 @@ One Rust contract, `balcon_estate`, built with concordium-std 10.1 and tested wi
 | checkIn | owner | Allowed until Settled. Resets last_checkin; in Challenge it returns status to Active and clears every unreleased attestation; released items stay released |
 | openChallenge | anyone | Only when now > last_checkin + checkin_interval |
 | attestClaim | executor | Only in Challenge; records heir account and proof anchor hash for one unreleased item; rejected if the item is already attested (only a check-in clears it); heir cannot be owner or executor |
+| revokeAttestation | executor | Only in Challenge, item not released and attested; clears that item's attestation and logs AttestationRevoked{id, at}. Lets the executor withdraw its own mistake before release, in public. Revoke then a fresh attestClaim restarts the challenge window |
 | release | anyone (in practice the heir, sponsored) | Only when the item's attestation is older than challenge_period and status is still Challenge; pays amount to the attested heir (works for amount 0, so off-chain items release too), sets released; its event triggers decryption of that item's sealed notes. Settles the estate when every item is released |
 | withdraw | owner | Only while Active; returns CCD from an item |
 | view | anyone | Returns status and items without personal data |
@@ -255,18 +256,27 @@ There is no setExecutor entrypoint. If the executor key is lost, the owner withd
 
 **Tests (must pass before deploy)**
 
-- [ ] Owner-only calls rejected for every other account
-- [ ] openChallenge rejected before the interval ends, accepted after
-- [ ] attestClaim rejected from non-executor and while Active
-- [ ] release rejected before challenge_period, pays the heir after
-- [ ] checkIn during Challenge voids attestations; later release fails
-- [ ] attestClaim naming the executor or owner as heir is rejected
-- [ ] Double release of one item fails
-- [ ] Withdraw blocked once Challenge starts
-- [ ] attestClaim on an already attested item is rejected
-- [ ] release of an off-chain item (amount 0) succeeds and logs the release event
-- [ ] checkIn after a partial release voids the rest, keeps released items released
-- [ ] Releasing the last item settles the estate; checkIn and every other change then fail
+- [x] Owner-only calls rejected for every other account
+- [x] openChallenge rejected before the interval ends, accepted after
+- [x] attestClaim rejected from non-executor and while Active
+- [x] release rejected before challenge_period, pays the heir after
+- [x] checkIn during Challenge voids attestations; later release fails
+- [x] attestClaim naming the executor or owner as heir is rejected
+- [x] Double release of one item fails
+- [x] Withdraw blocked once Challenge starts
+- [x] attestClaim on an already attested item is rejected
+- [x] release of an off-chain item (amount 0) succeeds and logs the release event
+- [x] checkIn after a partial release voids the rest, keeps released items released
+- [x] Releasing the last item settles the estate; checkIn and every other change then fail
+- [x] revokeAttestation by non-executor rejected; after release rejected
+- [x] release after revoke fails; re-attest after revoke works and restarts the window
+- [x] Contract balance always equals the sum of unreleased item amounts across deposit, withdraw and release sequences
+
+**Backend rules (tested in the executor backend)**
+
+- The heir address passed to attestClaim is the account that owns the credential behind the proof, derived from the verified presentation, never a field the claimant types. Test: a valid proof with a payout address belonging to someone else is refused.
+- Proofs from expired credentials are rejected. Credential validity is stored by month.
+- The commitment is SHA-256(salt, attribute tag, value): idDocNo by default, nationalIdNo when the owner only knows that one. The executor requests a reveal of the committed attribute.
 
 ## Security model and honest limits
 
@@ -276,7 +286,7 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 
 | Threat | Control |
 | --- | --- |
-| Executor attests the wrong heir | Challenge period plus owner check-in voids it; the executor cannot pay itself; its Verified badge ties it to an accountable human; every attestation is on-chain |
+| Executor attests the wrong heir | Challenge period plus owner check-in voids it; the executor can revoke its own mistake in public before release; the executor cannot pay itself; its Verified badge ties it to an accountable human; every attestation is on-chain |
 | Impostor heir | Must produce a Concordium ID proof revealing a document number that hashes to the owner's commitment; the request is anchored on-chain |
 | Owner is alive but busy | Long default interval, reminders before the deadline, one-tap check-in, owner cancel at any point before release |
 | Leak of sealed instructions | Encrypted at rest with a per-item key held by the executor backend; released only after on-chain release; never contains seeds or keys |
@@ -345,9 +355,9 @@ The executor's AI tasks answer the brief's first line (an AI agent made accounta
 **Open decisions (Eddy decides)**
 
 - [x] **Executor payments.** Decided: x402 setup fee. Recommended: the owner pays the executor's setup fee over x402 in CCD to its agentWallet, and the executor uses that balance to sponsor the heir's fees. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
-- [x] **Heir attribute.** Decided: idDocNo. The docs list idDocNo and nationalIdNo as "one of the two", so a real identity may hold only nationalIdNo; handling for that is still to be decided.
+- [x] **Heir attribute.** Decided: idDocNo by default, nationalIdNo when the owner only knows that one. The docs list them as "one of the two", so the commitment binds the attribute tag and its value.
 - [x] **Demo timings.** Decided: 3 minute check-in interval and 2 minute challenge period, so the full run fits in one take.
 - [x] **Hosting.** Decided: a droplet with 512 MB RAM. No heavy build steps on it; artifacts are built in CI.
 - [ ] **AI model.** A free-tier hosted model that needs no card. Research and recommend; Eddy picks.
 - [x] **Brand.** Decided: one arch with a keyhole cut at its centre; ink, paper cream and heirloom brass (hex values with contrast checks in DESIGN.md); Instrument Serif headlines, Geist for UI, Geist Mono for on-chain data. Licences checked before bundling.
-- [x] **Contract gaps.** Decided: check-in allowed until Settled, voiding unreleased attestations; re-attesting an attested item is rejected; no setExecutor.
+- [x] **Contract gaps.** Decided: check-in allowed until Settled, voiding unreleased attestations; re-attesting an attested item is rejected; the executor can revoke its own attestation before release; no setExecutor.
