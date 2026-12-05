@@ -239,7 +239,7 @@ One Rust contract, `balcon_estate`, built with concordium-std 11.0 and tested wi
 | addItem / updateItem | owner | Only while Active |
 | deposit (payable) | owner | Adds CCD to a Ccd item, only while Active |
 | setHeartbeatKey(Option<PublicKeyEd25519>) | owner (wallet) | Any status except Settled. Sets or clears the heartbeat key; does not reset heartbeat_nonce; logs an event |
-| heartbeatCheckIn({nonce, expiry, signature}) | anyone (the sponsor service submits it) | Rejects unless all hold: status Active; heartbeat_key set; nonce equals heartbeat_nonce; slot time before expiry; heartbeat_streak below max_heartbeat_streak; signature verifies with the chain's ed25519 primitive over ASCII "balcon:heartbeat:v1" then contract index, subindex, nonce and expiry millis (each u64 LE). On success sets last_checkin to now, increments heartbeat_nonce and heartbeat_streak, logs HeartbeatCheckedIn{at, nonce, streak}. Never touches items, attestations, funds, the key or any setting |
+| heartbeatCheckIn({nonce, expiry, signature}) | anyone (the sponsor service submits it) | Rejects unless all hold: status Active; heartbeat_key set; not overdue (now <= last_checkin + checkin_interval, else CheckinOverdue, even while status is still Active); nonce equals heartbeat_nonce; slot time before expiry; heartbeat_streak below max_heartbeat_streak; signature verifies with the chain's ed25519 primitive over ASCII "balcon:heartbeat:v1" then contract index, subindex, nonce and expiry millis (each u64 LE). On success sets last_checkin to now, increments heartbeat_nonce and heartbeat_streak, logs HeartbeatCheckedIn{at, nonce, streak}. Never touches items, attestations, funds, the key or any setting |
 | checkIn | owner | Allowed until Settled. Resets last_checkin and heartbeat_streak; in Challenge it returns status to Active and clears every unreleased attestation; released items stay released |
 | openChallenge | anyone | Only when now > last_checkin + checkin_interval |
 | attestClaim | executor | Only in Challenge; records heir account and proof anchor hash for one unreleased item; rejected if the item is already attested (only a check-in clears it); heir cannot be owner or executor |
@@ -278,26 +278,32 @@ There is no setExecutor entrypoint. If the executor key is lost, the owner withd
 - [x] release after revoke fails; re-attest after revoke works and restarts the window
 - [x] Contract balance always equals the sum of unreleased item amounts across deposit, withdraw and release sequences
 
-**Heartbeat tests (to add)**
+**Heartbeat tests**
 
-- [ ] Valid heartbeat extends last_checkin; increments nonce and streak
-- [ ] Rejected in Challenge and in Settled; an open challenge stays open
-- [ ] Rejected after max_heartbeat_streak in a row; owner checkIn resets the streak and heartbeats work again
-- [ ] Replayed nonce rejected; nonce skipped ahead rejected
-- [ ] Expired signature rejected
-- [ ] Signature over a different contract index or subindex rejected
-- [ ] Signature by a cleared key rejected; signature by a replaced old key rejected
-- [ ] Tampered signature rejected
-- [ ] heartbeatCheckIn with no key set rejected
-- [ ] setHeartbeatKey from a non-owner rejected
-- [ ] Seeded balance invariant still holds with heartbeats mixed into the sequences
-- [ ] Deliberate-break check: removing the status check or the streak check makes a test fail
+- [x] Valid heartbeat extends last_checkin; increments nonce and streak
+- [x] Rejected in Challenge and in Settled; an open challenge stays open
+- [x] Rejected after max_heartbeat_streak in a row; owner checkIn resets the streak and heartbeats work again
+- [x] Replayed nonce rejected; nonce skipped ahead rejected
+- [x] Expired signature rejected
+- [x] Signature over a different contract index or subindex rejected
+- [x] Signature by a cleared key rejected; signature by a replaced old key rejected
+- [x] Tampered signature rejected
+- [x] heartbeatCheckIn with no key set rejected
+- [x] setHeartbeatKey from a non-owner rejected
+- [x] Seeded balance invariant still holds with heartbeats mixed into the sequences
+- [x] Deliberate-break check: removing the status check or the streak check makes a test fail
+- [x] Heartbeat just before or at the deadline succeeds; just after the deadline is rejected (CheckinOverdue) while status is still Active
+- [x] Bound: with a stolen key used at every opportunity, openChallenge succeeds no later than original deadline + max_heartbeat_streak * checkin_interval (+1 ms), for caps 1, 2, 5 and 12
+- [x] Deliberate-break check: removing the overdue check makes a test fail
+- [x] init rejects max_heartbeat_streak outside 1 to 12
 
-**Heartbeat bound (stated in the tests and the README):** a stolen heartbeat key can delay heirs by at most max_heartbeat_streak times checkin_interval and can never move funds.
+The deliberate-break checks run in CI on every push (scripts/mutation_check.py): each removes one safety rule from a copy of the contract and the suite must fail.
 
-**Heartbeat errors:** HeartbeatNotSet, BadNonce, Expired, BadSignature, StreakCapReached, and WrongStatus when not Active.
+**Heartbeat bound (stated in the tests and the README):** a stolen heartbeat key can delay heirs by at most max_heartbeat_streak times checkin_interval and can never move funds. Precisely: openChallenge succeeds no later than one millisecond after the original deadline plus max_heartbeat_streak times checkin_interval, because openChallenge needs slot time strictly after the deadline.
 
-**Heartbeat open items (Eddy decides before code):** (1) a test-only dev-dependency `ed25519-dalek = "=2.2.0"` (already in Cargo.lock through concordium_base) so tests can sign; (2) whether heartbeatCheckIn also rejects once the check-in deadline has passed (CheckinOverdue), which makes the bound exact.
+**Heartbeat errors:** HeartbeatNotSet, BadNonce, Expired, BadSignature, StreakCapReached, CheckinOverdue, InvalidStreakCap (init), and WrongStatus when not Active.
+
+**Heartbeat decisions:** tests sign with a test-only dev-dependency `ed25519-dalek = "=2.2.0"` (already locked through concordium_base; not a contract dependency). heartbeatCheckIn rejects once the deadline has passed (CheckinOverdue); the owner's wallet checkIn keeps working after the deadline. view returns heartbeat_key as Option<PublicKeyEd25519>. The message has no network tag; keys are never reused across estates or networks.
 
 **Backend rules (tested in the executor backend)**
 
@@ -375,7 +381,7 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 3. **The owner's wallet is needed only for:** creating the estate, adding or editing items, deposit, withdraw, setting or clearing the heartbeat key, and the wallet checkIn (required to cancel an open challenge and to reset the heartbeat streak). Sponsored transactions pay the owner's fees for these.
 4. **Routine check-ins are one-tap heartbeats** signed by the device key after passkey login, as in the heartbeat spec.
 
-**Heartbeat key in the browser (frontend rule):** the heartbeat key is generated with WebCrypto Ed25519 using extractable: false, stored in IndexedDB, and used only after passkey login. If the browser lacks WebCrypto Ed25519 (for example Samsung Internet), fall back to wallet checkIn. Never use a JS polyfill that stores a raw private key. The server never holds a heartbeat private key.
+**Heartbeat key in the browser (frontend rule):** the heartbeat key is generated with WebCrypto Ed25519 using extractable: false, stored in IndexedDB, and used only after passkey login. If the browser lacks WebCrypto Ed25519 (for example Samsung Internet), fall back to wallet checkIn. Never use a JS polyfill that stores a raw private key. The server never holds a heartbeat private key. The frontend generates a new heartbeat key for every estate and never reuses one across estates or networks; IndexedDB stores it keyed by network plus contract index and subindex. (The signed message carries no network tag, so a key must never serve two estates.)
 
 ## Rubric scorecard and decisions
 
