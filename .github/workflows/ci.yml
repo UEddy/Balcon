@@ -73,7 +73,7 @@ jobs:
           if-no-files-found: error
 
   backend:
-    name: Backend type check and tests
+    name: Node type check, audit and tests
     runs-on: ubuntu-24.04
     env:
       NODE_VERSION: v24.23.0
@@ -89,6 +89,8 @@ jobs:
           echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
       - name: Install from lockfile, no install scripts
         run: npm ci --ignore-scripts
+      - name: Audit runtime packages (fails on high or critical)
+        run: npm audit --omit=dev --audit-level=high
       - name: Type check
         run: npm run typecheck -w services/backend
       - name: Tests
