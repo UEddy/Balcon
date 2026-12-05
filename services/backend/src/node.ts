@@ -1,0 +1,204 @@
+/**
+ * The real chain adapter: a gRPC connection to a Concordium testnet node and
+ * the executor account, whose key comes only from the environment.
+ *
+ * Every executor transaction goes through one queue, so nonces never collide,
+ * and counts only once the node reports it finalized and successful.
+ */
+import {
+  AccountAddress,
+  AccountCredentialDID,
+  CcdAmount,
+  ContractAddress,
+  CredentialRegistrationId,
+  Energy,
+  EntrypointName,
+  IdentityProviderDID,
+  ReceiveName,
+  ReturnValue,
+  TransactionExpiry,
+  TransactionHash,
+  TransactionKindString,
+  TransactionSummaryType,
+  VerifiablePresentationV1,
+  VerificationAuditRecordV1,
+  VerificationRequestV1,
+  VerifiableCredentialV1,
+  buildBasicAccountSigner,
+  isKnown,
+  type AccountSigner,
+  type BlockItemSummaryInBlock,
+  type ConcordiumGRPCClient,
+  type Parameter,
+} from "@concordium/web-sdk";
+import { ConcordiumGRPCNodeClient } from "@concordium/web-sdk/nodejs";
+import { Transaction } from "@concordium/web-sdk/transactions";
+import { credentials } from "@grpc/grpc-js";
+import type { CheckedCredential, ClaimChain, EstateRef, PresentationCheck } from "./claims.js";
+import type { CommittedAttribute } from "./commitment.js";
+import type { Config } from "./config.js";
+import { CONTRACT_NAME, attestClaimParameter, decodeView, releaseParameter, type EstateView } from "./contract.js";
+import type { ChainReader } from "./setupFee.js";
+
+const NETWORK = "Testnet" as const;
+const FINALIZATION_TIMEOUT_MS = 120_000;
+const UPDATE_ENERGY = Energy.create(30_000n);
+
+export function connectNode(config: Config): ConcordiumGRPCClient {
+  return new ConcordiumGRPCNodeClient(config.BALCON_NODE_HOST, config.BALCON_NODE_PORT, credentials.createSsl(), {
+    timeout: 15_000,
+  });
+}
+
+/** Account and signer for a key held in an environment variable. */
+export interface SigningAccount {
+  address: AccountAddress.Type;
+  signer: AccountSigner;
+}
+
+export function signingAccount(address: string, keyHex: string): SigningAccount {
+  return { address: AccountAddress.fromBase58(address), signer: buildBasicAccountSigner(keyHex) };
+}
+
+/** Throws unless a finalized outcome is a successful account transaction. */
+export function assertSucceeded(outcome: BlockItemSummaryInBlock, what: string): void {
+  const s = outcome.summary;
+  if (!isKnown(s)) throw new Error(`${what}: unknown outcome`);
+  if (s.type !== TransactionSummaryType.AccountTransaction) throw new Error(`${what}: not an account transaction`);
+  if (s.transactionType === TransactionKindString.Failed) {
+    throw new Error(`${what}: rejected (${JSON.stringify(s.rejectReason, (_k, v) => (typeof v === "bigint" ? v.toString() : v))})`);
+  }
+}
+
+/** Runs tasks one at a time, so one account's nonces are used in order. */
+export class SerialQueue {
+  private tail: Promise<unknown> = Promise.resolve();
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.tail.then(task, task);
+    this.tail = next.catch(() => undefined);
+    return next;
+  }
+}
+
+/** Reduces a checked V1 presentation to what the claim rules read. */
+export function summarisePresentation(p: VerifiablePresentationV1.Type): CheckedCredential[] {
+  return p.verifiableCredential.map((cred) => {
+    const revealed: Record<string, string> = {};
+    for (const st of cred.credentialSubject.statement) {
+      if (st.type === "AttributeValue") revealed[String(st.attributeTag)] = String(st.attributeValue);
+    }
+    if (VerifiableCredentialV1.isAccountCredential(cred)) {
+      const credId = CredentialRegistrationId.toHexString(AccountCredentialDID.fromJSON(cred.credentialSubject.id).credId);
+      return { kind: "account" as const, credId, revealed };
+    }
+    return { kind: "identity" as const, revealed };
+  });
+}
+
+export class NodeChain implements ClaimChain, ChainReader {
+  private readonly queue = new SerialQueue();
+
+  constructor(
+    private readonly grpc: ConcordiumGRPCClient,
+    private readonly executor: SigningAccount,
+  ) {}
+
+  getBlockItemStatus(hash: TransactionHash.Type) {
+    return this.grpc.getBlockItemStatus(hash);
+  }
+
+  private async confirm(hash: TransactionHash.Type, what: string): Promise<string> {
+    const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+    assertSucceeded(outcome, what);
+    return TransactionHash.toHexString(hash);
+  }
+
+  private update(estate: EstateRef, entrypoint: string, parameter: Parameter.Type): Promise<string> {
+    return this.queue.run(async () => {
+      const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
+      const signable = Transaction.updateContract(
+        {
+          amount: CcdAmount.zero(),
+          address: ContractAddress.create(estate.index, estate.subindex),
+          receiveName: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString(entrypoint)),
+          message: parameter,
+        },
+        UPDATE_ENERGY,
+      )
+        .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
+        .build();
+      const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
+      const hash = await this.grpc.sendTransaction(finalized);
+      return this.confirm(hash, entrypoint);
+    });
+  }
+
+  async readEstate(estate: EstateRef): Promise<EstateView> {
+    const result = await this.grpc.invokeContract({
+      contract: ContractAddress.create(estate.index, estate.subindex),
+      method: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString("view")),
+    });
+    if (result.tag !== "success" || !result.returnValue) throw new Error("view failed");
+    return decodeView(new Uint8Array(ReturnValue.toBuffer(result.returnValue)));
+  }
+
+  async anchorRequest(args: { nonce: Uint8Array; connectionId: string; resourceId: string; contextString: string; attribute: CommittedAttribute }) {
+    const idps: IdentityProviderDID[] = [];
+    for await (const ip of this.grpc.getIdentityProviders()) idps.push(new IdentityProviderDID(NETWORK, ip.ipIdentity));
+    const claims = VerificationRequestV1.claimsBuilder()
+      .addAccountClaims(idps, (b) => {
+        b.revealAttribute(args.attribute);
+      })
+      .getClaims();
+    const context = VerificationRequestV1.createSimpleContext(args.nonce, args.connectionId, args.resourceId, args.contextString);
+    return this.queue.run(async () => {
+      const request = await VerificationRequestV1.createAndAnchor(this.grpc, { sender: this.executor.address, signer: this.executor.signer }, context, claims);
+      const anchorTx = await this.confirm(request.transactionRef, "proof request anchor");
+      return { request, anchorTx };
+    });
+  }
+
+  async checkPresentation(claimId: string, request: unknown, presentationJson: unknown): Promise<PresentationCheck> {
+    let presentation: VerifiablePresentationV1.Type;
+    try {
+      presentation = VerifiablePresentationV1.fromJSON(presentationJson as VerifiablePresentationV1.JSON);
+    } catch (e) {
+      return { ok: false, error: `unreadable presentation: ${(e as Error).message}` };
+    }
+    // The SDK's full check: context matches our request, proof verifies,
+    // every credential is active (not expired, revoked or not yet valid),
+    // the request anchor is on-chain, and the statements match ours.
+    const checked = await VerificationAuditRecordV1.createChecked(claimId, request as VerificationRequestV1.Type, presentation, this.grpc, NETWORK);
+    if (checked.type === "failed") return { ok: false, error: checked.error.message };
+    return { ok: true, credentials: summarisePresentation(presentation), auditRecord: checked.result };
+  }
+
+  async credentialInfo(credId: string) {
+    const info = await this.grpc.getAccountInfo(CredentialRegistrationId.fromHexString(credId));
+    for (const c of Object.values(info.accountCredentials)) {
+      if (c.value.type === "normal" && c.value.contents.credId === credId) {
+        return { account: info.accountAddress, validFrom: c.value.contents.policy.createdAt, validTo: c.value.contents.policy.validTo };
+      }
+    }
+    throw new Error("credential not found on its account");
+  }
+
+  async anchorAuditRecord(auditRecord: unknown) {
+    const record = auditRecord as VerificationAuditRecordV1.Type;
+    const anchorHash = new Uint8Array(VerificationAuditRecordV1.computeAnchorHash(record));
+    if (anchorHash.length !== 32) throw new Error("audit anchor hash is not 32 bytes");
+    const anchorTx = await this.queue.run(async () => {
+      const hash = await VerificationAuditRecordV1.registerAnchor(record, this.grpc, { sender: this.executor.address, signer: this.executor.signer });
+      return this.confirm(hash, "audit record anchor");
+    });
+    return { anchorTx, anchorHash };
+  }
+
+  attestClaim(estate: EstateRef, itemId: number, heir: AccountAddress.Type, proofAnchor: Uint8Array) {
+    return this.update(estate, "attestClaim", attestClaimParameter(itemId, heir, proofAnchor));
+  }
+
+  release(estate: EstateRef, itemId: number) {
+    return this.update(estate, "release", releaseParameter(itemId));
+  }
+}
