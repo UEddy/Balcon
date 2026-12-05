@@ -35,7 +35,7 @@ export class Store implements SecretStore, FeeLedger, SpendLedger {
       ) STRICT;
       CREATE TABLE IF NOT EXISTS fee_payment (
         tx_hash TEXT PRIMARY KEY,
-        estate_ref TEXT NOT NULL
+        estate_ref TEXT NOT NULL UNIQUE
       ) STRICT;
     `);
   }
@@ -54,6 +54,13 @@ export class Store implements SecretStore, FeeLedger, SpendLedger {
     return { salt: new Uint8Array(row.salt), attribute: row.attribute as CommittedAttribute };
   }
 
+  /** The payment that bought this estate's setup, if any. */
+  paidTx(estateRef: string): string | undefined {
+    const row = this.db.prepare("SELECT tx_hash FROM fee_payment WHERE estate_ref = ?").get(estateRef) as { tx_hash: string } | undefined;
+    return row?.tx_hash;
+  }
+
+  /** Records a payment once; refused if the payment or the estate was already used. */
   claim(txHash: string, estateRef: string): boolean {
     const r = this.db.prepare("INSERT OR IGNORE INTO fee_payment VALUES (?, ?)").run(txHash.toLowerCase(), estateRef);
     return r.changes === 1;

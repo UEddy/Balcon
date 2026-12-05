@@ -21,6 +21,7 @@ async function start(over: Partial<AppDeps> = {}) {
     } as unknown as ClaimService,
     sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
     heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
+    setupFee: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     log: (l) => logs.push(l),
     ...over,
   };
@@ -106,5 +107,24 @@ describe("http api", () => {
   it("answers 429 daily-cap when the sponsor's daily spend is used up", async () => {
     const { post } = await start({ heartbeat: { check: async () => ({ ok: true }), submit: async () => { throw new SpendCapReached(); } } });
     expect(await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) })).toEqual({ status: 429, body: { error: "daily-cap" } });
+  });
+
+  it("answers an unpaid setup with 402 and a PAYMENT-REQUIRED header, and reads X-PAYMENT or PAYMENT-SIGNATURE", async () => {
+    const seen: (string | undefined)[] = [];
+    const { base } = await start({
+      setupFee: async (_e, h) => {
+        seen.push(h);
+        return h ? { status: 200, body: { setup: "paid", txHash: "ab" }, paymentResponse: { success: true, transaction: "ab", network: "ccd:x" } } : { status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } };
+      },
+    });
+    const r1 = await fetch(base + "/api/estates/7001/0/setup", { method: "POST" });
+    expect(r1.status).toBe(402);
+    expect(JSON.parse(Buffer.from(r1.headers.get("payment-required")!, "base64").toString())).toEqual(await r1.json());
+    const r2 = await fetch(base + "/api/estates/7001/0/setup", { method: "POST", headers: { "X-PAYMENT": "e30=" } });
+    expect(r2.status).toBe(200);
+    expect(JSON.parse(Buffer.from(r2.headers.get("payment-response")!, "base64").toString())).toEqual({ success: true, transaction: "ab", network: "ccd:x" });
+    await fetch(base + "/api/estates/7001/0/setup", { method: "POST", headers: { "PAYMENT-SIGNATURE": "e30x" } });
+    expect(seen).toEqual([undefined, "e30=", "e30x"]);
+    expect((await fetch(base + "/api/estates/x/0/setup", { method: "POST" })).status).toBe(400);
   });
 });

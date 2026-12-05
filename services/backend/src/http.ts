@@ -9,6 +9,7 @@ import { z } from "zod";
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js";
 import { SpendCapReached } from "./spendCap.js";
+import { PAYMENT_HEADERS, encodeHeader, type SetupOutcome } from "./x402.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
@@ -37,6 +38,7 @@ export interface AppDeps {
     check(req: HeartbeatRequest): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
     submit(req: HeartbeatRequest): Promise<string>;
   };
+  setupFee(estate: { index: bigint; subindex: bigint }, paymentHeader: string | undefined): Promise<SetupOutcome>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
@@ -93,6 +95,18 @@ export function createApp(deps: AppDeps) {
     const check = await deps.heartbeat.check(body);
     if (!check.ok) throw new HttpError(refusalStatus(check.reason), check.reason);
     res.json({ tx: await deps.heartbeat.submit(body) });
+  });
+
+  // x402: 402 with PAYMENT-REQUIRED until a finalized payment is shown.
+  app.post("/api/estates/:index/:subindex/setup", async (req, res) => {
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    const header = PAYMENT_HEADERS.map((h) => req.get(h)).find((v) => v !== undefined);
+    const r = await deps.setupFee(estate, header);
+    if (r.status === 402) {
+      res.set("PAYMENT-REQUIRED", encodeHeader(r.body)).set("Cache-Control", "no-store");
+    }
+    if (r.status === 200 && r.paymentResponse) res.set("PAYMENT-RESPONSE", encodeHeader(r.paymentResponse));
+    res.status(r.status).json(r.body);
   });
 
   app.post("/api/idtest/request", async (req, res) => {
