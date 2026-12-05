@@ -1,0 +1,23 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.export
+*.concordiumwallet
+
+# Rust
+target/
+concordium-out/
+
+# Node
+node_modules/
+dist/
+.next/
+.turbo/
+
+# OS and editors
+.DS_Store
+.vscode/
+.idea/
