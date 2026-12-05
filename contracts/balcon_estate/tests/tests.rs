@@ -1,0 +1,773 @@
+//! Integration tests for balcon_estate, run against the built Wasm module on
+//! a local simulated chain. Build and run with `cargo concordium test`.
+
+use balcon_estate::*;
+use concordium_smart_contract_testing::*;
+use concordium_std::{HashSha2256, Serial};
+
+const OWNER: AccountAddress = AccountAddress([1u8; 32]);
+const EXECUTOR: AccountAddress = AccountAddress([2u8; 32]);
+const HEIR: AccountAddress = AccountAddress([3u8; 32]);
+const HEIR_TWO: AccountAddress = AccountAddress([4u8; 32]);
+const STRANGER: AccountAddress = AccountAddress([5u8; 32]);
+
+const INITIAL_BALANCE: Amount = Amount::from_ccd(1_000_000);
+const SIGNER: Signer = Signer::with_one_key();
+const ENERGY: Energy = Energy { energy: 100_000 };
+
+/// Demo timings: 3 minute check-in interval, 2 minute challenge period.
+const INTERVAL: Duration = Duration::from_minutes(3);
+const PERIOD: Duration = Duration::from_minutes(2);
+const MS: Duration = Duration::from_millis(1);
+
+const COMMITMENT: HashSha2256 = HashSha2256([7u8; 32]);
+const SEALED: HashSha2256 = HashSha2256([8u8; 32]);
+const ANCHOR: HashSha2256 = HashSha2256([9u8; 32]);
+
+struct Env {
+    chain:    Chain,
+    contract: ContractAddress,
+}
+
+fn new_chain() -> (Chain, ModuleReference) {
+    let mut chain = Chain::new_with_time(Timestamp::from_timestamp_millis(1_765_000_000_000));
+    for acc in [OWNER, EXECUTOR, HEIR, HEIR_TWO, STRANGER] {
+        chain.create_account(Account::new(acc, INITIAL_BALANCE));
+    }
+    let path = std::env::var(CONTRACT_MODULE_OUTPUT_PATH_ENV_VAR)
+        .unwrap_or_else(|_| "concordium-out/module.wasm.v1".to_string());
+    let module = module_load_v1(path).expect("module exists; build with cargo concordium test");
+    let deployment = chain.module_deploy_v1(SIGNER, OWNER, module).expect("deploy module");
+    (chain, deployment.module_reference)
+}
+
+fn init_with(
+    chain: &mut Chain,
+    mod_ref: ModuleReference,
+    sender: AccountAddress,
+    params: &InitParams,
+) -> Result<ContractInitSuccess, ContractInitError> {
+    chain.contract_init(SIGNER, sender, ENERGY, InitContractPayload {
+        amount: Amount::zero(),
+        mod_ref,
+        init_name: OwnedContractName::new_unchecked("init_balcon_estate".to_string()),
+        param: OwnedParameter::from_serial(params).expect("param size"),
+    })
+}
+
+fn default_params() -> InitParams {
+    InitParams {
+        executor:         EXECUTOR,
+        checkin_interval: INTERVAL,
+        challenge_period: PERIOD,
+    }
+}
+
+fn setup() -> Env {
+    let (mut chain, mod_ref) = new_chain();
+    let init = init_with(&mut chain, mod_ref, OWNER, &default_params()).expect("init");
+    Env {
+        chain,
+        contract: init.contract_address,
+    }
+}
+
+impl Env {
+    fn call<P: Serial>(
+        &mut self,
+        sender: AccountAddress,
+        entrypoint: &str,
+        param: &P,
+        amount: Amount,
+    ) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        self.chain.contract_update(
+            SIGNER,
+            sender,
+            Address::Account(sender),
+            ENERGY,
+            UpdateContractPayload {
+                address: self.contract,
+                amount,
+                receive_name: OwnedReceiveName::new_unchecked(format!(
+                    "balcon_estate.{entrypoint}"
+                )),
+                message: OwnedParameter::from_serial(param).expect("param size"),
+            },
+        )
+    }
+
+    fn ok<P: Serial>(&mut self, sender: AccountAddress, entrypoint: &str, param: &P) {
+        self.call(sender, entrypoint, param, Amount::zero())
+            .unwrap_or_else(|e| panic!("{entrypoint} should succeed: {:?}", err_of(&e)));
+    }
+
+    fn fails<P: Serial>(
+        &mut self,
+        sender: AccountAddress,
+        entrypoint: &str,
+        param: &P,
+        amount: Amount,
+    ) -> Error {
+        let e = self
+            .call(sender, entrypoint, param, amount)
+            .err()
+            .unwrap_or_else(|| panic!("{entrypoint} should fail"));
+        err_of(&e)
+    }
+
+    fn add_item(&mut self, kind: ItemKind) -> ItemId {
+        let params = AddItemParams {
+            kind,
+            nominee_commitment: COMMITMENT,
+            sealed_hash: SEALED,
+        };
+        self.call(OWNER, "addItem", &params, Amount::zero())
+            .expect("addItem")
+            .parse_return_value()
+            .expect("item id")
+    }
+
+    fn deposit(&mut self, id: ItemId, ccd: u64) {
+        self.call(OWNER, "deposit", &id, Amount::from_micro_ccd(ccd)).expect("deposit");
+    }
+
+    fn tick(&mut self, d: Duration) { self.chain.tick_block_time(d).expect("tick"); }
+
+    fn open_challenge(&mut self) {
+        self.tick(INTERVAL);
+        self.tick(MS);
+        self.ok(STRANGER, "openChallenge", &());
+    }
+
+    fn attest(&mut self, id: ItemId, heir: AccountAddress) {
+        self.ok(EXECUTOR, "attestClaim", &AttestParams {
+            id,
+            heir,
+            proof_anchor: ANCHOR,
+        });
+    }
+
+    fn view(&self) -> ViewState {
+        self.chain
+            .contract_invoke(
+                STRANGER,
+                Address::Account(STRANGER),
+                ENERGY,
+                UpdateContractPayload {
+                    address:      self.contract,
+                    amount:       Amount::zero(),
+                    receive_name: OwnedReceiveName::new_unchecked(
+                        "balcon_estate.view".to_string(),
+                    ),
+                    message:      OwnedParameter::empty(),
+                },
+            )
+            .expect("view")
+            .parse_return_value()
+            .expect("view state")
+    }
+
+    fn item(&self, id: ItemId) -> Item {
+        self.view().items.into_iter().find(|(i, _)| *i == id).expect("item").1
+    }
+
+    fn balance(&self) -> Amount { self.chain.contract_balance(self.contract).expect("contract") }
+
+    fn available(&self, acc: AccountAddress) -> Amount {
+        self.chain.account_balance_available(acc).expect("account")
+    }
+
+    /// The contract balance must equal the sum of unreleased item amounts.
+    fn assert_balance_invariant(&self) {
+        let sum = self
+            .view()
+            .items
+            .iter()
+            .filter(|(_, item)| !item.released)
+            .fold(Amount::zero(), |acc, (_, item)| acc + item.amount);
+        assert_eq!(self.balance(), sum, "contract balance equals unreleased item amounts");
+    }
+}
+
+fn err_of(e: &ContractInvokeError) -> Error {
+    e.parse_return_value().expect("contract error value")
+}
+
+/// Init rejections carry no return value on chain, only the reject code.
+/// The derived `Reject` gives variant n the code -(n + 1).
+fn reject_code(e: Error) -> i32 { -(i32::from(to_bytes(&e)[0]) + 1) }
+
+fn init_reject_code(e: &ContractInitError) -> i32 {
+    match &e.kind {
+        ContractInitErrorKind::ExecutionError {
+            error: InitExecutionError::Reject {
+                reason,
+                ..
+            },
+            ..
+        } => *reason,
+        other => panic!("init failed without a contract rejection: {other:?}"),
+    }
+}
+
+fn attest_params(id: ItemId, heir: AccountAddress) -> AttestParams {
+    AttestParams {
+        id,
+        heir,
+        proof_anchor: ANCHOR,
+    }
+}
+
+fn events(s: &ContractInvokeSuccess) -> Vec<Event> {
+    s.events()
+        .flat_map(|(_, evs)| evs.iter().map(|e| e.parse::<Event>().expect("event")))
+        .collect()
+}
+
+// Init
+
+#[test]
+fn init_rejects_executor_equal_to_owner() {
+    let (mut chain, mod_ref) = new_chain();
+    let params = InitParams {
+        executor: OWNER,
+        ..default_params()
+    };
+    let e = init_with(&mut chain, mod_ref, OWNER, &params).expect_err("must fail");
+    assert_eq!(init_reject_code(&e), reject_code(Error::ExecutorIsOwner));
+}
+
+#[test]
+fn init_rejects_zero_durations() {
+    let (mut chain, mod_ref) = new_chain();
+    for params in [
+        InitParams {
+            checkin_interval: Duration::from_millis(0),
+            ..default_params()
+        },
+        InitParams {
+            challenge_period: Duration::from_millis(0),
+            ..default_params()
+        },
+    ] {
+        let e = init_with(&mut chain, mod_ref, OWNER, &params).expect_err("must fail");
+        assert_eq!(init_reject_code(&e), reject_code(Error::InvalidDuration));
+    }
+}
+
+#[test]
+fn init_sets_owner_executor_and_active() {
+    let env = setup();
+    let v = env.view();
+    assert_eq!(v.owner, OWNER);
+    assert_eq!(v.executor, EXECUTOR);
+    assert_eq!(v.status, Status::Active);
+    assert_eq!(v.checkin_interval, INTERVAL);
+    assert_eq!(v.challenge_period, PERIOD);
+    assert!(v.items.is_empty());
+}
+
+// Owner-only calls
+
+#[test]
+fn owner_only_calls_rejected_for_every_other_account() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 1_000);
+    let add = AddItemParams {
+        kind:               ItemKind::OffChain,
+        nominee_commitment: COMMITMENT,
+        sealed_hash:        SEALED,
+    };
+    let update = UpdateItemParams {
+        id,
+        nominee_commitment: COMMITMENT,
+        sealed_hash: SEALED,
+    };
+    let withdraw = WithdrawParams {
+        id,
+        amount: Amount::from_micro_ccd(1),
+    };
+    for who in [EXECUTOR, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "addItem", &add, Amount::zero()), Error::NotOwner);
+        assert_eq!(env.fails(who, "updateItem", &update, Amount::zero()), Error::NotOwner);
+        assert_eq!(
+            env.fails(who, "deposit", &id, Amount::from_micro_ccd(1)),
+            Error::NotOwner
+        );
+        assert_eq!(env.fails(who, "withdraw", &withdraw, Amount::zero()), Error::NotOwner);
+        assert_eq!(env.fails(who, "checkIn", &(), Amount::zero()), Error::NotOwner);
+    }
+    // The owner can do all of them.
+    env.add_item(ItemKind::OffChain);
+    env.ok(OWNER, "updateItem", &update);
+    env.deposit(id, 1);
+    env.ok(OWNER, "withdraw", &withdraw);
+    env.ok(OWNER, "checkIn", &());
+}
+
+#[test]
+fn add_and_update_only_while_active() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::OffChain);
+    env.open_challenge();
+    let add = AddItemParams {
+        kind:               ItemKind::Ccd,
+        nominee_commitment: COMMITMENT,
+        sealed_hash:        SEALED,
+    };
+    let update = UpdateItemParams {
+        id,
+        nominee_commitment: HashSha2256([0u8; 32]),
+        sealed_hash: SEALED,
+    };
+    assert_eq!(env.fails(OWNER, "addItem", &add, Amount::zero()), Error::WrongStatus);
+    assert_eq!(env.fails(OWNER, "updateItem", &update, Amount::zero()), Error::WrongStatus);
+    assert_eq!(env.fails(OWNER, "deposit", &id, Amount::from_ccd(1)), Error::WrongStatus);
+}
+
+#[test]
+fn deposit_rules() {
+    let mut env = setup();
+    let ccd = env.add_item(ItemKind::Ccd);
+    let off = env.add_item(ItemKind::OffChain);
+    assert_eq!(env.fails(OWNER, "deposit", &off, Amount::from_ccd(1)), Error::NotCcdItem);
+    assert_eq!(env.fails(OWNER, "deposit", &ccd, Amount::zero()), Error::ZeroAmount);
+    assert_eq!(env.fails(OWNER, "deposit", &99u32, Amount::from_ccd(1)), Error::ItemNotFound);
+    env.deposit(ccd, 5_000_000);
+    env.deposit(ccd, 2_000_000);
+    assert_eq!(env.item(ccd).amount, Amount::from_ccd(7));
+    assert_eq!(env.balance(), Amount::from_ccd(7));
+}
+
+#[test]
+fn withdraw_cannot_exceed_item_amount() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 1_000);
+    let too_much = WithdrawParams {
+        id,
+        amount: Amount::from_micro_ccd(1_001),
+    };
+    assert_eq!(env.fails(OWNER, "withdraw", &too_much, Amount::zero()), Error::InsufficientFunds);
+    let before = env.available(OWNER);
+    let all = WithdrawParams {
+        id,
+        amount: Amount::from_micro_ccd(1_000),
+    };
+    let res = env.call(OWNER, "withdraw", &all, Amount::zero()).expect("withdraw");
+    assert_eq!(env.available(OWNER), before + Amount::from_micro_ccd(1_000) - res.transaction_fee);
+    assert_eq!(env.balance(), Amount::zero());
+}
+
+#[test]
+fn item_count_is_capped() {
+    let mut env = setup();
+    for _ in 0..MAX_ITEMS {
+        env.add_item(ItemKind::OffChain);
+    }
+    let add = AddItemParams {
+        kind:               ItemKind::OffChain,
+        nominee_commitment: COMMITMENT,
+        sealed_hash:        SEALED,
+    };
+    assert_eq!(env.fails(OWNER, "addItem", &add, Amount::zero()), Error::TooManyItems);
+}
+
+// Challenge
+
+#[test]
+fn open_challenge_rejected_before_interval_accepted_after() {
+    let mut env = setup();
+    assert_eq!(env.fails(STRANGER, "openChallenge", &(), Amount::zero()), Error::IntervalNotElapsed);
+    env.tick(INTERVAL);
+    // Exactly at the deadline is still too early: it must be strictly after.
+    assert_eq!(env.fails(STRANGER, "openChallenge", &(), Amount::zero()), Error::IntervalNotElapsed);
+    env.tick(MS);
+    env.ok(STRANGER, "openChallenge", &());
+    assert!(matches!(env.view().status, Status::Challenge { .. }));
+    // Cannot be opened twice.
+    assert_eq!(env.fails(STRANGER, "openChallenge", &(), Amount::zero()), Error::WrongStatus);
+}
+
+#[test]
+fn check_in_resets_the_interval() {
+    let mut env = setup();
+    env.tick(INTERVAL);
+    env.ok(OWNER, "checkIn", &());
+    env.tick(MS);
+    assert_eq!(env.fails(STRANGER, "openChallenge", &(), Amount::zero()), Error::IntervalNotElapsed);
+}
+
+// Attestation
+
+#[test]
+fn attest_rejected_from_non_executor_and_while_active() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    let p = attest_params(id, HEIR);
+    assert_eq!(env.fails(EXECUTOR, "attestClaim", &p, Amount::zero()), Error::WrongStatus);
+    env.open_challenge();
+    for who in [OWNER, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "attestClaim", &p, Amount::zero()), Error::NotExecutor);
+    }
+    env.ok(EXECUTOR, "attestClaim", &p);
+    let a = env.item(id).attestation.expect("attested");
+    assert_eq!(a.heir, HEIR);
+    assert_eq!(a.proof_anchor, ANCHOR);
+}
+
+#[test]
+fn attest_naming_executor_or_owner_as_heir_rejected() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.open_challenge();
+    for heir in [OWNER, EXECUTOR] {
+        assert_eq!(
+            env.fails(EXECUTOR, "attestClaim", &attest_params(id, heir), Amount::zero()),
+            Error::InvalidHeir
+        );
+    }
+}
+
+#[test]
+fn attest_on_attested_item_rejected() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    assert_eq!(
+        env.fails(EXECUTOR, "attestClaim", &attest_params(id, HEIR_TWO), Amount::zero()),
+        Error::AlreadyAttested
+    );
+    assert_eq!(env.item(id).attestation.unwrap().heir, HEIR);
+}
+
+// Release
+
+#[test]
+fn release_rejected_before_challenge_period_pays_heir_after() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.add_item(ItemKind::OffChain); // keeps the estate from settling
+    env.deposit(id, 25_000_000);
+    env.open_challenge();
+    assert_eq!(env.fails(STRANGER, "release", &id, Amount::zero()), Error::NotAttested);
+    env.attest(id, HEIR);
+    env.tick(Duration::from_millis(PERIOD.millis() - 1));
+    assert_eq!(env.fails(HEIR, "release", &id, Amount::zero()), Error::ChallengeNotElapsed);
+    env.tick(MS); // now == attested_at + challenge_period
+    let heir_before = env.available(HEIR);
+    // A third party pays the fee here, so the heir's gain is exactly the item.
+    let res = env.call(STRANGER, "release", &id, Amount::zero()).expect("release");
+    assert_eq!(env.available(HEIR), heir_before + Amount::from_ccd(25));
+    assert_eq!(env.balance(), Amount::zero());
+    assert!(env.item(id).released);
+    assert!(events(&res).contains(&Event::Released {
+        id,
+        heir: HEIR,
+        amount: Amount::from_ccd(25),
+        at: env.chain.block_time(),
+    }));
+    assert!(matches!(env.view().status, Status::Challenge { .. }));
+}
+
+#[test]
+fn executor_receives_nothing_on_release() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 10_000_000);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    env.tick(PERIOD);
+    let exec_before = env.available(EXECUTOR);
+    env.ok(HEIR, "release", &id);
+    assert_eq!(env.available(EXECUTOR), exec_before);
+}
+
+#[test]
+fn double_release_of_one_item_fails() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.add_item(ItemKind::OffChain);
+    env.deposit(id, 1_000_000);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    env.tick(PERIOD);
+    env.ok(STRANGER, "release", &id);
+    let heir_after_first = env.available(HEIR);
+    assert_eq!(env.fails(STRANGER, "release", &id, Amount::zero()), Error::AlreadyReleased);
+    assert_eq!(env.available(HEIR), heir_after_first);
+    assert_eq!(env.balance(), Amount::zero());
+}
+
+#[test]
+fn release_of_off_chain_item_succeeds_and_logs_event() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::OffChain);
+    env.add_item(ItemKind::OffChain);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    env.tick(PERIOD);
+    let res = env.call(HEIR, "release", &id, Amount::zero()).expect("release");
+    let at = env.chain.block_time();
+    assert_eq!(events(&res), vec![Event::Released {
+        id,
+        heir: HEIR,
+        amount: Amount::zero(),
+        at,
+    }]);
+    assert!(env.item(id).released);
+}
+
+// Owner wins
+
+#[test]
+fn check_in_during_challenge_voids_attestations_and_release_fails() {
+    let mut env = setup();
+    let a = env.add_item(ItemKind::Ccd);
+    let b = env.add_item(ItemKind::OffChain);
+    env.deposit(a, 3_000_000);
+    env.open_challenge();
+    env.attest(a, HEIR);
+    env.attest(b, HEIR_TWO);
+    let res = env.call(OWNER, "checkIn", &(), Amount::zero()).expect("checkIn");
+    assert!(events(&res).iter().any(|e| matches!(e, Event::CheckedIn { voided: 2, .. })));
+    assert_eq!(env.view().status, Status::Active);
+    assert!(env.item(a).attestation.is_none());
+    assert!(env.item(b).attestation.is_none());
+    env.tick(PERIOD);
+    assert_eq!(env.fails(HEIR, "release", &a, Amount::zero()), Error::WrongStatus);
+    // Even if a new challenge opens later, the old attestation is gone.
+    env.open_challenge();
+    assert_eq!(env.fails(HEIR, "release", &a, Amount::zero()), Error::NotAttested);
+    assert_eq!(env.balance(), Amount::from_ccd(3));
+}
+
+#[test]
+fn withdraw_blocked_once_challenge_starts() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 1_000_000);
+    env.open_challenge();
+    let w = WithdrawParams {
+        id,
+        amount: Amount::from_micro_ccd(1),
+    };
+    assert_eq!(env.fails(OWNER, "withdraw", &w, Amount::zero()), Error::WrongStatus);
+}
+
+#[test]
+fn check_in_after_partial_release_voids_rest_keeps_released() {
+    let mut env = setup();
+    let a = env.add_item(ItemKind::Ccd);
+    let b = env.add_item(ItemKind::Ccd);
+    env.deposit(a, 4_000_000);
+    env.deposit(b, 6_000_000);
+    env.open_challenge();
+    env.attest(a, HEIR);
+    env.attest(b, HEIR_TWO);
+    env.tick(PERIOD);
+    env.ok(HEIR, "release", &a);
+    env.ok(OWNER, "checkIn", &());
+    let v = env.view();
+    assert_eq!(v.status, Status::Active);
+    assert!(env.item(a).released);
+    assert!(env.item(b).attestation.is_none());
+    assert!(!env.item(b).released);
+    assert_eq!(env.fails(HEIR_TWO, "release", &b, Amount::zero()), Error::WrongStatus);
+    // The released item cannot be touched; the rest is the owner's again.
+    let wa = WithdrawParams {
+        id:     a,
+        amount: Amount::from_micro_ccd(1),
+    };
+    assert_eq!(env.fails(OWNER, "withdraw", &wa, Amount::zero()), Error::AlreadyReleased);
+    env.ok(OWNER, "withdraw", &WithdrawParams {
+        id:     b,
+        amount: Amount::from_ccd(6),
+    });
+    assert_eq!(env.balance(), Amount::zero());
+}
+
+#[test]
+fn releasing_last_item_settles_and_freezes_the_estate() {
+    let mut env = setup();
+    let a = env.add_item(ItemKind::Ccd);
+    let b = env.add_item(ItemKind::OffChain);
+    env.deposit(a, 2_000_000);
+    env.open_challenge();
+    env.attest(a, HEIR);
+    env.attest(b, HEIR);
+    env.tick(PERIOD);
+    env.ok(HEIR, "release", &a);
+    let res = env.call(HEIR, "release", &b, Amount::zero()).expect("release");
+    let at = env.chain.block_time();
+    assert!(events(&res).contains(&Event::Settled {
+        at,
+    }));
+    assert_eq!(env.view().status, Status::Settled);
+    let add = AddItemParams {
+        kind:               ItemKind::Ccd,
+        nominee_commitment: COMMITMENT,
+        sealed_hash:        SEALED,
+    };
+    assert_eq!(env.fails(OWNER, "checkIn", &(), Amount::zero()), Error::WrongStatus);
+    assert_eq!(env.fails(OWNER, "addItem", &add, Amount::zero()), Error::WrongStatus);
+    assert_eq!(env.fails(OWNER, "deposit", &a, Amount::from_ccd(1)), Error::WrongStatus);
+    assert_eq!(env.fails(STRANGER, "openChallenge", &(), Amount::zero()), Error::WrongStatus);
+    assert_eq!(
+        env.fails(EXECUTOR, "attestClaim", &attest_params(a, HEIR), Amount::zero()),
+        Error::WrongStatus
+    );
+    assert_eq!(env.fails(EXECUTOR, "revokeAttestation", &a, Amount::zero()), Error::WrongStatus);
+    assert_eq!(env.fails(HEIR, "release", &a, Amount::zero()), Error::WrongStatus);
+}
+
+// Revoke
+
+#[test]
+fn revoke_by_non_executor_rejected() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    for who in [OWNER, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "revokeAttestation", &id, Amount::zero()), Error::NotExecutor);
+    }
+    assert!(env.item(id).attestation.is_some());
+}
+
+#[test]
+fn revoke_rejected_while_active_and_when_not_attested() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    assert_eq!(env.fails(EXECUTOR, "revokeAttestation", &id, Amount::zero()), Error::WrongStatus);
+    env.open_challenge();
+    assert_eq!(env.fails(EXECUTOR, "revokeAttestation", &id, Amount::zero()), Error::NotAttested);
+}
+
+#[test]
+fn revoke_after_release_rejected() {
+    let mut env = setup();
+    let a = env.add_item(ItemKind::Ccd);
+    env.add_item(ItemKind::OffChain);
+    env.deposit(a, 1_000_000);
+    env.open_challenge();
+    env.attest(a, HEIR);
+    env.tick(PERIOD);
+    env.ok(HEIR, "release", &a);
+    assert_eq!(env.fails(EXECUTOR, "revokeAttestation", &a, Amount::zero()), Error::AlreadyReleased);
+}
+
+#[test]
+fn release_after_revoke_fails_and_logs_event() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 1_000_000);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    let res = env.call(EXECUTOR, "revokeAttestation", &id, Amount::zero()).expect("revoke");
+    let at = env.chain.block_time();
+    assert_eq!(events(&res), vec![Event::AttestationRevoked {
+        id,
+        at,
+    }]);
+    env.tick(PERIOD);
+    assert_eq!(env.fails(HEIR, "release", &id, Amount::zero()), Error::NotAttested);
+    assert_eq!(env.balance(), Amount::from_ccd(1));
+}
+
+#[test]
+fn re_attest_after_revoke_works_and_restarts_the_window() {
+    let mut env = setup();
+    let id = env.add_item(ItemKind::Ccd);
+    env.deposit(id, 1_000_000);
+    env.open_challenge();
+    env.attest(id, HEIR);
+    env.tick(Duration::from_minutes(1));
+    env.ok(EXECUTOR, "revokeAttestation", &id);
+    env.attest(id, HEIR_TWO);
+    let new_at = env.chain.block_time();
+    assert_eq!(env.item(id).attestation.unwrap().at, new_at);
+    // The first attestation's window would have ended here; the new one has not.
+    env.tick(Duration::from_minutes(1));
+    assert_eq!(env.fails(HEIR_TWO, "release", &id, Amount::zero()), Error::ChallengeNotElapsed);
+    env.tick(Duration::from_minutes(1));
+    let before = env.available(HEIR_TWO);
+    env.ok(STRANGER, "release", &id);
+    assert_eq!(env.available(HEIR_TWO), before + Amount::from_ccd(1));
+}
+
+// Balance invariant
+
+/// Small deterministic generator, so the sequences are reproducible.
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 >> 33
+    }
+    fn below(&mut self, n: u64) -> u64 { self.next() % n }
+}
+
+#[test]
+fn contract_balance_equals_unreleased_item_amounts() {
+    for seed in 1..=12u64 {
+        let mut rng = Lcg(seed);
+        let mut env = setup();
+        let n = 2 + rng.below(4) as u32;
+        let ids: Vec<ItemId> = (0..n)
+            .map(|i| env.add_item(if i % 3 == 2 { ItemKind::OffChain } else { ItemKind::Ccd }))
+            .collect();
+        let ccd_ids: Vec<ItemId> =
+            ids.iter().copied().filter(|id| env.item(*id).kind == ItemKind::Ccd).collect();
+
+        // Rounds of deposits and withdrawals while Active, then a challenge
+        // with some releases, then the owner checks in and the cycle repeats.
+        for _round in 0..3 {
+            for _ in 0..12 {
+                let open: Vec<ItemId> =
+                    ccd_ids.iter().copied().filter(|id| !env.item(*id).released).collect();
+                if open.is_empty() {
+                    break;
+                }
+                let id = open[rng.below(open.len() as u64) as usize];
+                if rng.below(3) < 2 {
+                    env.deposit(id, 1 + rng.below(5_000_000));
+                } else {
+                    let held = env.item(id).amount.micro_ccd();
+                    if held > 0 {
+                        env.ok(OWNER, "withdraw", &WithdrawParams {
+                            id,
+                            amount: Amount::from_micro_ccd(1 + rng.below(held)),
+                        });
+                    }
+                }
+                env.assert_balance_invariant();
+            }
+
+            env.open_challenge();
+            env.assert_balance_invariant();
+            let unreleased: Vec<ItemId> =
+                ids.iter().copied().filter(|id| !env.item(*id).released).collect();
+            for id in &unreleased {
+                if rng.below(2) == 0 {
+                    env.attest(*id, if rng.below(2) == 0 { HEIR } else { HEIR_TWO });
+                }
+            }
+            env.tick(PERIOD);
+            for id in &unreleased {
+                if env.item(*id).attestation.is_some() && rng.below(3) > 0 {
+                    env.ok(STRANGER, "release", id);
+                    env.assert_balance_invariant();
+                }
+            }
+            if env.view().status == Status::Settled {
+                break;
+            }
+            env.ok(OWNER, "checkIn", &());
+            env.assert_balance_invariant();
+        }
+        env.assert_balance_invariant();
+    }
+}
