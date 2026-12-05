@@ -4,7 +4,7 @@
 import subprocess
 import sys
 
-FORBIDDEN = {"—": "em dash", "–": "en dash"}
+FORBIDDEN = {"\u2014": "em dash", "\u2013": "en dash"}
 
 
 def tracked_files():
