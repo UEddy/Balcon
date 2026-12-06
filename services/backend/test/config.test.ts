@@ -50,6 +50,22 @@ describe("config", () => {
     }
   });
 
+  it("treats GROQ_API_KEY as optional and secret", () => {
+    expect(loadConfig(env).GROQ_API_KEY).toBeUndefined();
+    expect(loadConfig({ ...env, GROQ_API_KEY: "" }).GROQ_API_KEY).toBeUndefined();
+    const groq = "test-only-" + "Q7".repeat(20);
+    const c = loadConfig({ ...env, GROQ_API_KEY: groq });
+    expect(c.GROQ_API_KEY).toBe(groq);
+    expect(JSON.stringify(describeConfig(c))).not.toContain(groq);
+    expect(describeConfig(c).GROQ_API_KEY).toBe("[set]");
+    try {
+      loadConfig({ ...env, GROQ_API_KEY: "bad key!" + groq });
+      expect.unreachable();
+    } catch (e) {
+      expect(String((e as Error).message)).not.toContain(groq);
+    }
+  });
+
   it("redacts keys when describing the config", () => {
     const text = JSON.stringify(describeConfig(loadConfig(env)));
     expect(text).not.toContain(KEY_A);

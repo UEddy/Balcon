@@ -3,7 +3,8 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { claimItem, type EstateRef } from "../estate/flows";
+import { claimItem, handoverPlan, type ClaimResult, type EstateRef, type HandoverPlan } from "../estate/flows";
+import { handoverToken, saveHandoverToken } from "./handoverToken";
 import { COPY, errorText } from "../copy";
 import { readClaimLink } from "./claimLink";
 
@@ -22,7 +23,9 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [index, setIndex] = useState(link.estate?.index ?? "");
   const [view, setView] = useState<EstateJson>();
   const [step, setStep] = useState<keyof typeof STEP_TEXT>();
-  const [result, setResult] = useState<{ heir: string; attestTx: string; requestAnchorTx: string; auditAnchorTx: string }>();
+  const [result, setResult] = useState<ClaimResult>();
+  const [plan, setPlan] = useState<HandoverPlan>();
+  const [planLoading, setPlanLoading] = useState(false);
   const [error, setError] = useState("");
   const estate: EstateRef | undefined = /^\d+$/.test(index) ? { index, subindex: "0" } : undefined;
   const connected = state.status === "connected" && state.kind === "idapp";
@@ -41,12 +44,27 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
     setError("");
     setResult(undefined);
     try {
-      setResult(await claimItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep));
+      const r = await claimItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep);
+      if (r.accessToken) saveHandoverToken(localStorage, estate, itemId, r.accessToken);
+      setResult(r);
       await load();
     } catch (e) {
       setError(errorText(e));
     } finally {
       setStep(undefined);
+    }
+  };
+
+  const openPlan = async (token: string) => {
+    setError("");
+    setPlan(undefined);
+    setPlanLoading(true);
+    try {
+      setPlan(await handoverPlan(fetchApi, token));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setPlanLoading(false);
     }
   };
 
@@ -77,6 +95,11 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               <li key={i.id}>
                 {COPY.valuableOf(n + 1, view.items.length)}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}{" "}
                 {i.released ? `(${COPY.handedOver})` : i.attestation ? `(${COPY.claimedBy(i.attestation.heir)})` : null}
+                {estate && i.released && handoverToken(localStorage, estate, i.id) && (
+                  <button disabled={planLoading} onClick={() => void openPlan(handoverToken(localStorage, estate, i.id)!)}>
+                    {COPY.openPlan}
+                  </button>
+                )}
                 {view.status.kind === "Challenge" && !i.attestation && !i.released && (
                   <button disabled={!connected || !!step} onClick={() => void claim(i.id)}>
                     {COPY.claim}
@@ -112,6 +135,35 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             On-chain record: proof request <code>{result.requestAnchorTx}</code>, proof check <code>{result.auditAnchorTx}</code>, claim <code>{result.attestTx}</code>
           </p>
           <p>{COPY.releaseAfterWait}</p>
+          {result.accessToken && <p>{COPY.keepThisBrowser}</p>}
+        </section>
+      )}
+      {plan && (
+        <section>
+          <h2>{COPY.planTitle(plan.valuable)}</h2>
+          <ol>
+            {plan.steps.map((s, n) => (
+              <li key={n} style={{ whiteSpace: "pre-wrap" }}>
+                {s}
+              </li>
+            ))}
+          </ol>
+          <h3>{COPY.planLetter}</h3>
+          <p>
+            <strong>{plan.letter.title}</strong>
+          </p>
+          <p style={{ whiteSpace: "pre-wrap" }}>{plan.letter.body}</p>
+          <p>{COPY.planCheck}</p>
+          <p>
+            <small>{plan.wording === "model" && plan.model ? COPY.planWordingModel(plan.model) : COPY.planWordingTemplate}</small>
+          </p>
+          {plan.actionLogTx && (
+            <p>
+              <small>
+                {COPY.planLogged} <code>{plan.actionLogTx}</code>
+              </small>
+            </p>
+          )}
         </section>
       )}
       {error && <p role="alert">{error}</p>}

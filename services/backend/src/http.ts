@@ -14,6 +14,7 @@ import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
 import { NoteBody, uploadNote, type NoteDeps } from "./notes.js";
 import type { EstateJson, TxJson } from "./reads.js";
 import { PAYMENT_HEADERS, encodeHeader, type YearOutcome, type yearStatus } from "./x402.js";
+import type { HandoverPlan, HandoverRefusal } from "./handover.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
@@ -54,6 +55,7 @@ export interface AppDeps {
     status(account: AccountAddress.Type): ReturnType<typeof yearStatus>;
     pay(account: AccountAddress.Type, paymentHeader: string | undefined): Promise<YearOutcome>;
   };
+  handover(token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
@@ -112,6 +114,15 @@ export function createApp(deps: AppDeps) {
   app.post("/api/claims/complete", async (req, res) => {
     const body = parse(CompleteClaimBody, req.body);
     res.json(await deps.claims.completeClaim(body.claimId, body.presentation));
+  });
+
+  // The heir's handover plan. The access token travels in the body, never in a URL.
+  app.post("/api/handover", async (req, res) => {
+    const { token } = parse(z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), req.body);
+    const r = await deps.handover(token);
+    res.set("Cache-Control", "no-store");
+    if (!r.ok) throw new HttpError(r.reason === "bad-token" || r.reason === "token-expired" ? 401 : r.reason === "item-not-found" ? 404 : 403, r.reason);
+    res.json(r.plan);
   });
 
   app.post("/api/sponsor", async (req, res) => {

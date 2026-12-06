@@ -95,6 +95,8 @@ export interface ClaimResult {
   requestAnchorTx: string;
   auditAnchorTx: string;
   attestTx: string;
+  /** Opens this valuable's handover plan once it is released. Kept by the heir's browser only. */
+  accessToken?: string;
 }
 
 const CLAIM_TTL_MS = 15 * 60_000;
@@ -122,6 +124,7 @@ export class ClaimService {
     private readonly resourceId: string,
     private readonly now: () => number = Date.now,
     private readonly onAttested: (estate: EstateRef) => void = () => {},
+    private readonly issueAccess?: (estate: EstateRef, itemId: number, heir: string) => string,
   ) {}
 
   /** Step 1: anchor a proof request asking the heir to reveal the committed attribute. */
@@ -186,7 +189,9 @@ export class ClaimService {
     const { anchorTx: auditAnchorTx, anchorHash } = await this.chain.anchorAuditRecord(check.auditRecord);
     const attestTx = await this.chain.attestClaim(claim.estate, claim.itemId, heir, anchorHash);
     this.onAttested(claim.estate);
-    return { heir: AccountAddress.toBase58(heir), requestAnchorTx: claim.anchorTx, auditAnchorTx, attestTx };
+    const heir58 = AccountAddress.toBase58(heir);
+    const accessToken = this.issueAccess?.(claim.estate, claim.itemId, heir58);
+    return { heir: heir58, requestAnchorTx: claim.anchorTx, auditAnchorTx, attestTx, ...(accessToken ? { accessToken } : {}) };
   }
 
   /**

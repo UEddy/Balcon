@@ -16,6 +16,7 @@ import {
   ModuleReference,
   Parameter,
   CredentialRegistrationId,
+  DataBlob,
   Energy,
   EntrypointName,
   IdentityProviderDID,
@@ -201,6 +202,19 @@ export class NodeChain implements ClaimChain, ChainReader {
 
   release(estate: EstateRef, itemId: number) {
     return this.update(estate, "release", releaseParameter(itemId));
+  }
+
+  /** Registers a hash on-chain from the executor account (register_data); returns the transaction hash. */
+  anchorData(data: Uint8Array): Promise<string> {
+    if (data.length !== 32) throw new Error("anchor data must be a 32-byte hash");
+    return this.queue.run(async () => {
+      const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
+      const signable = Transaction.registerData({ data: new DataBlob(toArrayBuffer(data)) })
+        .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
+        .build();
+      const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
+      return this.confirm(await this.grpc.sendTransaction(finalized), "handover action log");
+    });
   }
 }
 

@@ -10,14 +10,16 @@ import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
 import { IdTestService } from "./idtest.js";
-import { handleYearFee, yearStatus } from "./x402.js";
+import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { SpendCap } from "./spendCap.js";
 import { Store } from "./store.js";
-import { loadNotesKey, pruneNotes } from "./notes.js";
+import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
+import { GroqModel } from "./groq.js";
+import { handoverPlan, issueAccess } from "./handover.js";
 
 const RELEASE_EVERY_MS = 30_000;
 const PRUNE_NOTES_EVERY_MS = 3_600_000;
@@ -38,7 +40,14 @@ async function main(): Promise<void> {
   const store = new Store(config.BALCON_DB_PATH);
   const chain = new NodeChain(grpc, executor);
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD));
-  const claims = new ClaimService(chain, store, config.BALCON_APP_ORIGIN, Date.now, (estate) => store.watch(estate));
+  const claims = new ClaimService(
+    chain,
+    store,
+    config.BALCON_APP_ORIGIN,
+    Date.now,
+    (estate) => store.watch(estate),
+    (estate, itemId, heir) => issueAccess(store, { estate, itemId, heir }, Date.now()),
+  );
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
 
@@ -93,8 +102,25 @@ async function main(): Promise<void> {
     limit: (key: string) => noteLimiter.take(key),
   };
 
+  // The model writes wording with placeholders only; without a key, fixed templates are used.
+  const model = config.GROQ_API_KEY ? new GroqModel(config.GROQ_API_KEY) : undefined;
+  const handoverDeps = {
+    access: (h: string) => store.access(h),
+    readEstate: (e: { index: bigint; subindex: bigint }) => chain.readEstate(e),
+    openNote: (e: { index: bigint; subindex: bigint }, itemId: number, heir: AccountAddress.Type) =>
+      openReleasedNote({ network: CONCORDIUM_TESTNET_CAIP2, key: notesKey, readEstate: (x) => chain.readEstate(x), getNote: (x, h) => store.getNote(x, h) }, e, itemId, heir),
+    releaseTx: async (e: { index: bigint; subindex: bigint }, itemId: number) => store.itemEvent(e, itemId, "release"),
+    ...(model ? { model } : {}),
+    anchor: (hash: Uint8Array) => chain.anchorData(hash),
+    logged: (e: { index: bigint; subindex: bigint }, itemId: number) => store.itemEvent(e, itemId, "handover-log"),
+    setLogged: (e: { index: bigint; subindex: bigint }, itemId: number, tx: string) => store.setItemEvent(e, itemId, "handover-log", tx),
+    log: (line: string) => console.log(line),
+    now: Date.now,
+  };
+
   const app = createApp({
     claims,
+    handover: (token) => handoverPlan(handoverDeps, token),
     reads: {
       config: () => ({
         network: "testnet" as const,
@@ -131,7 +157,10 @@ async function main(): Promise<void> {
   const releaseLoop = setInterval(async () => {
     for (const estate of store.watched()) {
       try {
-        for (const done of await claims.releaseDue(estate)) console.log(`released item ${done.itemId} of <${estate.index},${estate.subindex}>: ${done.tx}`);
+        for (const done of await claims.releaseDue(estate)) {
+          store.setItemEvent(estate, done.itemId, "release", done.tx);
+          console.log(`released item ${done.itemId} of <${estate.index},${estate.subindex}>: ${done.tx}`);
+        }
         const view = await chain.readEstate(estate);
         if (view.status.kind !== "Challenge") store.unwatch(estate);
       } catch (e) {
