@@ -1,0 +1,123 @@
+# First full testnet run
+
+One owner, one heir, everything on Concordium testnet at https://trybalcon.vercel.app.
+
+- **Owner:** a new account in the Concordium Browser Wallet on your PC, set to Testnet, funded with Request CCD. Not the Executor or Sponsor account.
+- **Heir:** the identity in the Concordium ID app on your phone.
+- **Demo timings:** check in at least every 3 minutes, waiting period 2 minutes, 2 device check-ins in a row.
+- **Before you start:** the branch with "Open claims" and minute durations must be merged and deployed (morning list, items 1 to 3). Without it the form only takes days and nobody can open claims.
+
+Write each transaction hash into the table at the end as you go. Every hash can be looked up at https://testnet.ccdscan.io.
+
+## 0. Prepare (5 minutes)
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| Phone | Concordium ID app | Open your identity's details and note its **ID document number**. | The number. If the app does not show it, stop: the owner cannot name you as heir without it. |
+| PC | Browser Wallet | Create a new account under your testnet identity, name it Owner, press Request CCD. | A balance of at least 1,520 CCD (1,500 for the fees, 10 for the CCD valuable, a little for the payment's own fee). Request again if lower. |
+| PC | Browser Wallet | Make sure the network is Testnet and Owner is the selected account. | Owner selected. |
+
+## 1. Connect the owner
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Browser Wallet, Owner | Open https://trybalcon.vercel.app, press **Browser wallet**, approve in the wallet. | Your Owner address "on testnet", the executor's address and the price: 1,000 CCD once to set up, then 500 CCD a year. |
+
+## 2. First payment: setup plus first year, with a passkey
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Browser Wallet, Owner | Press **Pay 1,500 CCD: 1,000 CCD setup, once, and 500 CCD for the first year (your wallet confirms once; this also sets up your passkey login)**. | First the browser asks to create a passkey for trybalcon.vercel.app: accept. Then the wallet shows a 1,500 CCD transfer to the executor with a memo: approve. |
+| PC browser | | Wait for finalization (about 10 seconds). | "Protected until <date a year from now>. (payment <hash>)". Record the hash as **R2**. The Passkey section says "Logged in with a passkey." |
+
+## 3. Set up your valuables with the demo timings
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Browser Wallet, Owner | Under **Set up your valuables** enter: check in at least every **3 minutes**, waiting period **2 minutes**, device check-ins in a row **2**. Press **Set up (wallet confirms once; fee paid by Balcon)** and approve in the wallet. | "Set up as number <N> (transaction <hash>). Keep this number for your heirs. One-tap check-in is ready on this device." Record **N** and the hash as **R3**. |
+
+The 3-minute clock starts now. Steps 4 and 5 take about 2 minutes; if the check-in warning turns to "Check in now", press the wallet check-in and carry on.
+
+## 4. Add two valuables and save them in one signature
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Owner (logged in with passkey) | **Add a valuable:** Name `Demo CCD`, Kind **CCD kept safe by Balcon**, Amount `10`, Heir identified by **ID document number**, Heir's ID document number: the number from step 0, Note: `Fake demo note: this is a test payout.` Press **Review**, check the value shown, press **Confirm and add**. | The valuable in the list: "Demo CCD: 10 CCD; heir by ID document number ending <last two>; note sealed". |
+| PC browser | Owner | **Add a valuable:** Name `Demo gold`, Kind **Held elsewhere**, same heir number, Note: `Fake demo note: one gold coin in safe box 12 at Example Bank, key with Aunt Test.` **Review**, **Confirm and add**. | Two valuables in the list. |
+| PC browser | Browser Wallet, Owner | Press **Save all 2 valuables (10 CCD) with one wallet signature**, approve in the wallet. | "Your valuables are saved, in one transaction (<hash>)." Record as **R4**. The summary says 2 valuables saved, holding 10 CCD. |
+
+## 5. One-tap check-in
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Owner (passkey), no wallet | Under **Check in** press **Check in** (the one-tap button, not the wallet one). | "Checked in. (<hash>)" and "This is your last one-tap check-in before your wallet is needed." The next check-in time moves to 3 minutes from now. No wallet pop-up. Record the hash as **R5**. |
+
+## 6. Miss a check-in
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Owner | Do nothing for 3 minutes. Watch the Check in section. | With 45 seconds left: "Check in soon". With 18 seconds left: "Check in now". After the deadline: "Your check-in was due by <time>. Your heirs can start claiming at any moment." |
+
+## 7. The heir claims both valuables through the ID app
+
+Use the PC for the heir page and the phone only for the ID app. This is the path proven on /idtest.
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser (any window) | none | Open https://trybalcon.vercel.app/heir, enter claim number **N**, press **Look up**. | "Owner checking in" and "The owner has missed a check-in." with an **Open claims** button. If it still says claims open after a missed check-in, wait 10 seconds and press Look up again. |
+| PC browser | none | Press **Open claims**. | "Claims are open. Transaction: <hash>". Record as **R7a**. Each valuable now has **Claim this valuable**. |
+| PC browser and phone | Concordium ID app | Press **Connect Concordium ID app**. A QR code appears. On the phone open the **Concordium ID app** and scan it with the app's own scanner (not the phone camera). Approve the connection in the app. | "Concordium ID app connected." |
+| PC browser and phone | Concordium ID app | Next to **Demo CCD** press **Claim this valuable**. When the page says "Open the Concordium ID app and approve the request", approve the proof in the app. | "Claim confirmed", the payout account (your ID app account) and three hashes: proof request, proof check, claim. Record as **R7b**, **R7c**, **R7d**. Under them: "Keep using this browser: it holds your key to the handover plan for this valuable." |
+| PC browser and phone | Concordium ID app | Same for **Demo gold**. | Three more hashes. Record as **R7e**, **R7f**, **R7g**. |
+
+## 8. Release
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | none | Wait 2 minutes after each claim, then press **Look up** again. | Both valuables say "handed over". |
+| Droplet | SSH as root | Read the two release hashes from the log (block below). | Two lines "released item 0 ..." and "released item 1 ...". Record as **R8a**, **R8b**. |
+| Phone | Concordium ID app, or testnet.ccdscan.io | Check the payout account's balance. | 10 CCD more than before. |
+
+On the droplet, over SSH as root:
+
+```
+journalctl -u balcon-backend --since "30 min ago" --no-pager | grep -E "released item|handover plan"
+```
+
+## 9. Open the handover plan
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser (the same browser that claimed) | none | Next to **Demo gold** press **Open handover plan**. | "Handover plan: Valuable 2 of 2": steps that start with your fake note, a letter draft with blanks like [your full name], who wrote the wording, and "Logged on-chain: <hash>". Record as **R9a**. |
+| PC browser | none | Same for **Demo CCD**. | A plan saying 10 CCD was paid to your account in the release transaction. Record as **R9b**. |
+
+## Transaction record
+
+Copy the finished table into `docs/testnet-run.md`.
+
+| Ref | Step | Hash |
+| --- | --- | --- |
+| R1 | Module deployed | f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da |
+| R2 | First payment: setup plus first year, passkey linked by memo | |
+| R3 | Set up (contract number N = ) | |
+| R4 | Two valuables saved in one editItems | |
+| R5 | One-tap check-in (heartbeatCheckIn) | |
+| R7a | Claims opened (openChallenge) | |
+| R7b | Demo CCD: proof request anchor | |
+| R7c | Demo CCD: proof check (audit record anchor) | |
+| R7d | Demo CCD: claim (attestClaim) | |
+| R7e | Demo gold: proof request anchor | |
+| R7f | Demo gold: proof check | |
+| R7g | Demo gold: claim | |
+| R8a | Demo CCD released (10 CCD paid) | |
+| R8b | Demo gold released | |
+| R9a | Handover plan action log, Demo gold | |
+| R9b | Handover plan action log, Demo CCD | |
+
+## If something goes wrong
+
+- **"Your year has ended" or no Pay button:** the fee settings are missing on the droplet. Check `/etc/balcon/backend.env`.
+- **The passkey prompt never appears:** you are not on trybalcon.vercel.app exactly. Passkeys only work on that address.
+- **Claim refused, "does not match the owner's record":** the number typed in step 4 differs from the identity's document number.
+- **Claim refused, "expired or expires this month":** the test identity's credential must be valid beyond the current month.
+- **The ID app does not react to the QR code:** scan it from inside the Concordium ID app, not with the camera. As a fallback, open the heir page on the phone itself and press "On this phone? Open in Concordium ID app".
