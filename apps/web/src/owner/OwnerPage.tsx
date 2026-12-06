@@ -168,7 +168,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                       // Wallets without memo support link the passkey with a message signature instead.
                       setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
                     }
-                    return COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString());
+                    return `${COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString())} (payment ${r.txHash})`;
                   })
                 }
               >
