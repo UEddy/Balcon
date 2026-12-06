@@ -5,20 +5,21 @@ Voiceover for ElevenLabs, one calm voice. Story: before, shift, after. Screen re
 ## 0:00 to 0:30 Before
 
 **Voice:**
-"When someone dies, their valuables rarely vanish. They go unfound. A safe deposit box nobody knew about. An account behind a password that left with its owner. Crypto in a wallet no one can open. Families search for months. Some of it is never found. And the people who could help, a lawyer, a bank, a friend, all need one thing first: proof that you are who you say you are."
+"Most of what we own lives in our heads. Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone. And the person we write it for will need one thing before anyone hands it over: proof that they are who they say they are."
 
 **Shots:**
 1. 0:00 Black. The wordmark "Balcon" in Instrument Serif fades up on cream. (2 s)
-2. 0:02 Slow push on a paper note in cream and ink: "safe box 12, key with Aunt Test", typed, then blurred. (8 s)
-3. 0:10 Three cards fade in one after another: "Safe deposit box", "Bank account", "CCD wallet", each with a small lock. (10 s)
-4. 0:20 Landing page hero on desktop: "Everything you leave reaches the right person." while the check-in animation plays once. (10 s)
+2. 0:02 Landing page, section 01 Before, on desktop: "Most of what we own lives in our heads." rises line by line. (8 s)
+3. 0:10 Four words in Instrument Serif on cream, one after another in time with the voice: "Which bank", "which drawer", "which app", "which password". (8 s)
+4. 0:18 Slow push on a paper note in cream and ink: "safe box 12, key with Aunt Test", typed, then blurred. (4 s)
+5. 0:22 Landing page hero on desktop: "Everything you leave reaches the right person." while the check-in animation plays once. (8 s)
 
 ## 0:30 to 1:45 The shift
 
 **Voice:**
-"Balcon is an AI executor that lives on Concordium. You pay once to set up, then yearly, in one transfer. One signature sets up your valuables. For each one you name an heir by their ID document number, which Balcon stores only as a commitment, and you write a note that is sealed in your browser.
-Then you simply check in. One tap, signed by a key that never leaves your device, and checked by the contract itself.
-If the check-ins stop, claims open. Your heir opens the Concordium ID app and approves a single proof. Concordium requires every account holder to be verified by an approved identity provider, so this proof means something. Balcon checks it against your record and writes the request and the result on-chain. Then it waits. One check-in from you and every claim closes."
+"You check in. If the check-ins stop, Balcon starts the handover. Balcon is an AI executor that lives on Concordium. You pay once to set up, then yearly, in one transfer. One signature sets up your valuables. For each one you name an heir by their ID document number, which Balcon stores only as a commitment, and you write a note that is sealed in your browser.
+Checking in is one tap, signed by a key that never leaves your device, and checked by the contract itself.
+If the check-ins stop, claims open. Your heir opens the Concordium ID app and approves a single proof. Concordium requires every account holder to be verified by an approved identity provider, so this proof means something. Balcon checks it against your record and writes the request and the result on-chain. If the numbers differ, Balcon hands nothing over. If they match, it waits. One check-in from you and every claim closes."
 
 **Shots:**
 1. 0:30 /app: Browser Wallet connect, the 1,500 CCD payment with the passkey prompt, "Protected until". (12 s)
@@ -31,7 +32,7 @@ If the check-ins stop, claims open. Your heir opens the Concordium ID app and ap
 ## 1:45 to 2:40 After
 
 **Voice:**
-"After the waiting period, the contract hands each valuable to the heir who proved it is them. CCD arrives in their account. For everything else, Balcon hands over everything they need to collect it: your note, a step-by-step plan, a letter to the bank and a note to whoever holds the key. Ask it a question and it answers, but the AI never sees your note, a name or a number. Those are filled in on Balcon's own server, and every answer is fingerprinted in a log."
+"Your heir receives the valuable and your note on where to find it. After the waiting period, the contract hands each valuable to the heir who proved it is them. CCD arrives in their account. For everything else, Balcon hands over everything they need to collect it: your note, a step-by-step plan, a letter to the bank and a note to whoever holds the key. Ask it a question and it answers, but the AI never sees your note, a name or a number. Those are filled in on Balcon's own server, and every answer is fingerprinted in a log. Each claim and each handover is recorded on the Concordium blockchain."
 
 **Shots:**
 1. 1:45 "Handed over" on both valuables; the phone shows the payout account up by 10 CCD. (10 s)
@@ -43,11 +44,11 @@ If the check-ins stop, claims open. Your heir opens the Concordium ID app and ap
 ## 2:40 to 3:00 Close
 
 **Voice:**
-"Balcon. One price, no percentage. Testnet today; stablecoins, an audit and licensed professional executors on the way to mainnet. Everything you leave reaches the right person."
+"Balcon. Two small fees, never a percentage. Testnet today; stablecoins, an audit and licensed professional executors on the way to mainnet. Everything you leave reaches the right person."
 
 **Shots:**
 1. 2:40 Pricing section: 1,000 CCD and 500 CCD. (7 s)
-2. 2:47 "For professionals" section. (5 s)
+2. 2:47 "For professionals who handle inheritances." section. (5 s)
 3. 2:52 The wordmark on cream; "Everything you leave reaches the right person." and trybalcon.vercel.app. (8 s)
 
 ## Production notes

@@ -1,14 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { COPY } from "../copy";
+import { GetStarted } from "../ui/GetStarted";
+import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
 import { HeroAnimation } from "./HeroAnimation";
 import { startScrollMotion } from "./scrollMotion";
 
 const L = COPY.landing;
 
-function Chapter({ num, title, children }: { num: string; title: string; children: ReactNode }) {
+function Chapter({ num, title, art, children }: { num: string; title: string; art?: ReactNode; children: ReactNode }) {
   return (
     <section className="chapter" aria-label={title}>
-      <div className="num reveal">{num}</div>
+      <div className="aside reveal">
+        <div className="num">{num}</div>
+        {art}
+      </div>
       <div className="reveal">
         <SplitHeading text={title} />
         {children}
@@ -136,12 +141,7 @@ function Handover() {
 function Actions() {
   return (
     <p className="actions">
-      <a className="button" href="/app">
-        {L.start}
-      </a>
-      <a className="button secondary" href="/heir">
-        {L.heir}
-      </a>
+      <GetStarted className="button large" />
     </p>
   );
 }
@@ -174,11 +174,11 @@ export function LandingPage() {
           <div className="progress-fill" />
         </div>
 
-        <Chapter num={L.before.num} title={L.before.title}>
+        <Chapter num={L.before.num} title={L.before.title} art={<IlloMind />}>
           <p className="lede">{L.before.body}</p>
         </Chapter>
 
-        <Chapter num={L.shift.num} title={L.shift.title}>
+        <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />}>
           <ol className="steps stagger">
             {L.shift.steps.map((s, i) => (
               <li key={s.k} style={{ "--i": i } as CSSProperties}>
@@ -192,12 +192,12 @@ export function LandingPage() {
           </ol>
         </Chapter>
 
-        <Chapter num={L.after.num} title={L.after.title}>
+        <Chapter num={L.after.num} title={L.after.title} art={<IlloHandover />}>
           <p className="lede">{L.after.body}</p>
           <Handover />
         </Chapter>
 
-        <Chapter num={L.trust.num} title={L.trust.title}>
+        <Chapter num={L.trust.num} title={L.trust.title} art={<IlloSeal />}>
           <ul className="facts stagger">
             {L.trust.facts.map((f, i) => (
               <li key={f.b} style={{ "--i": i } as CSSProperties}>
@@ -222,7 +222,7 @@ export function LandingPage() {
           <p>{L.pricing.body}</p>
         </Chapter>
 
-        <Chapter num={L.pros.num} title={L.pros.title}>
+        <Chapter num={L.pros.num} title={L.pros.title} art={<IlloDesk />}>
           <p>{L.pros.body}</p>
         </Chapter>
       </div>

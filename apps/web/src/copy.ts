@@ -255,10 +255,15 @@ export const COPY = {
   nav: {
     label: "Main",
     home: "Balcon home",
-    dashboard: "Your valuables",
-    heir: "I'm an heir",
     judges: "For judges",
     testnet: "Testnet",
+  },
+  chooser: {
+    open: "Get started",
+    title: "Where do you want to start?",
+    close: "Close",
+    owner: { title: "Protect my valuables", body: "Choose who receives what, and check in." },
+    heir: { title: "Something was left to me", body: "Prove it's you and receive it." },
   },
   footer: {
     testnet: "Concordium testnet only. The CCD and identities are test ones, and the demo notes are made up.",
@@ -269,8 +274,6 @@ export const COPY = {
     title: "Everything you leave reaches",
     titleEm: "the right person.",
     lede: "Choose who receives each of your valuables. If your check-ins stop, Balcon hands each one only to the person who proves their identity with Concordium ID.",
-    start: "Set up your valuables",
-    heir: "I was named as an heir",
     before: {
       num: "01 Before",
       title: "Most of what we own lives in our heads.",
