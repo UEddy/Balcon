@@ -1,6 +1,7 @@
 import { COPY } from "../copy";
 import { IdAppPairing } from "../wallet/IdAppPairing";
-import { Fragment, useState } from "react";
+import { Fragment, useState, useSyncExternalStore } from "react";
+import { wcLog } from "../wallet/wcLog";
 import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { postJson, runIdTest, type IdTestStep } from "./flow";
@@ -19,7 +20,9 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
   const state = useWallet(wallet);
   const [step, setStep] = useState<IdTestStep>({ step: "idle" });
   const busy = step.step === "anchoring" || step.step === "waiting-for-app" || step.step === "verifying";
-  const connected = state.status === "connected" && state.kind === "idapp";
+  const connected = state.status === "connected" && (state.kind === "idapp" || state.kind === "cwallet");
+  const log = useSyncExternalStore(wcLog.subscribe, wcLog.lines);
+  const cw = COPY.cwallet;
 
   return (
     <main>
@@ -28,7 +31,10 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
 
       {connected ? (
         <section>
-          <p>Connected to the ID app{state.onTestnet ? " on testnet" : ", but not on testnet"}.</p>
+          <p>
+            {state.kind === "cwallet" ? cw.connected : "Connected to the ID app"}
+            {state.onTestnet ? " on testnet" : ", but not on testnet"}.
+          </p>
           <button disabled={busy} onClick={() => void runIdTest({ post: postJson, connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, setStep)}>
             Request proof
           </button>
@@ -41,10 +47,31 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
           <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
             Connect Concordium ID app
           </button>
-          {state.status === "connecting" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>}
+          {state.status === "connecting" && state.kind === "idapp" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>}
+          <h2>{cw.title}</h2>
+          <p>{cw.intro}</p>
+          <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("cwallet")}>
+            {cw.connect}
+          </button>
+          {state.status === "connecting" && state.kind === "cwallet" && state.pairingLink && (
+            <IdAppPairing wallet={wallet} link={state.pairingLink} texts={{ alt: cw.qrAlt, scan: cw.scan, open: cw.open }} />
+          )}
           {state.status === "error" && <p role="alert">{state.message}</p>}
         </section>
       )}
+
+      <section>
+        <h2>{cw.logTitle}</h2>
+        <p>
+          <small>{cw.logNote}</small>
+        </p>
+        {log.length ? (
+          <pre style={{ whiteSpace: "pre-wrap" }}>{log.join("\n")}</pre>
+        ) : (
+          <p>{cw.logEmpty}</p>
+        )}
+        <button onClick={() => wcLog.clear()}>{cw.clear}</button>
+      </section>
 
       {STEP_TEXT[step.step] && <p>{STEP_TEXT[step.step]}</p>}
       {"anchorTx" in step && <p>Request anchor transaction: <code>{step.anchorTx}</code></p>}

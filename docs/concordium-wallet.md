@@ -1,0 +1,34 @@
+# Concordium Wallet as an heir path: investigation
+
+Status: investigated and a diagnostic built on /idtest. Not offered to heirs until a phone test passes (morning list).
+
+## What we saw
+
+Connecting the Concordium Wallet on a phone showed "dApp connection failed". The Concordium ID app path works (phone test passed).
+
+## What the wallet's source says
+
+Source read: https://github.com/Concordium/cryptox-android at commit `c2b006c35ff5a0360bffe54d3d4cfbdb89bef351` (3 Dec 2026), the Android app published as Concordium Wallet. Paths below are under `app/src/main/java/com/concordium/wallet/ui/walletconnect/`.
+
+1. **The message comes from a failed pairing, before any proposal.** "dApp connection failed. Please, refresh the page and try again" is the string `wallet_connect_error_connection_failed`, shown for `Error.ConnectionFailed`. That error is raised in one place: the error callback of `CoreClient.Pairing.pair` in `WalletConnectViewModel.pair` (line 312, log tag `failed_pairing`). So the wallet never reached our session proposal: neither our networks nor our methods were judged.
+2. **Which links it can pair with.** The manifest registers the `wc` and `cryptox-wc` schemes. `handleUri` (line 244) reads a `uri` query parameter when there is one, but for a pairing it calls `pair(originalUri)` (line 295), the link exactly as received. A plain `wc:` link pairs. A wrapped link such as `cryptox-wc://wc?uri=...` is handed whole to the pairing call, which expects a `wc:` link. The deep links in `@concordium/wallet-connectors` 0.10.0 for this wallet on testnet are `concordiumwallettest://` and `cryptoxtestnet://`, which this manifest does not register.
+3. **Other reasons a pairing fails** in WalletConnect: the link was already used (a second scan of the same QR code), or it expired. Both end in the same message.
+4. **What it accepts once paired** (`onSessionProposal`, line 364): one namespace whose chains are all in `ccd:<first 32 characters of the genesis hash>` or `ccd:testnet` (line 78); methods only from `sign_and_send_transaction`, `sign_message`, `request_verifiable_presentation`, `request_verifiable_presentation_v1`, `sign_and_send_sponsored_transaction` (line 92); at least one account. Otherwise it rejects the session with a reason, which our log now shows.
+5. **Identity proofs.** `WalletConnectVerifiablePresentationV1RequestHandler` takes the same V1 request as the ID app. It needs a wallet created from a seed phrase (line 104), accepts only identity-type claims, and proves account claims from an account whose identity can prove them (line 161). Balcon's request is account claims revealing one attribute, with every testnet identity provider as issuer (`services/backend/src/node.ts`, `anchorRequest`). So the wallet should be able to answer it.
+
+## What was built (no new dependency, no contract change)
+
+On /idtest, a "Concordium Wallet (test)" button:
+
+- proposes the ID app's namespace (chain `ccd:4221332d34e1694168c2a0c0b3fd0f27`, the methods listed in point 4, which the source accepts);
+- shows our own QR code and tap link of the **plain** `wc:` link;
+- logs the proposal and the answer: approval (chains, number of accounts, methods), rejection (code and reason), or cancellation with no answer, which means the pairing failed in the wallet. The log never holds the pairing link, a topic, a key or an account;
+- once connected, "Request proof" sends the same V1 request as for the ID app.
+
+## Test (morning list)
+
+On the phone, Concordium Wallet set to testnet, created from a seed phrase, with an account under an identity. On the PC open https://trybalcon.vercel.app/idtest, press **Connect Concordium Wallet**, and in the wallet tap its scan button and scan the QR code once. Then press **Request proof** and approve.
+
+- Connected and the proof verifies: add the Concordium Wallet as a second heir option on the heir page (small change: the same `cwallet` connection).
+- "dApp connection failed" again with a fresh QR code: the pairing itself fails in this wallet version; keep the ID app as the only heir path and note it under honest limits.
+- A rejection in the log: it names the reason; send it to me.

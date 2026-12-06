@@ -16,6 +16,7 @@ import {
   type WalletConnectionDelegate,
 } from "@concordium/wallet-connectors";
 import type { ConnectorFactory, ConnectorHandle, WalletKind } from "./store";
+import { scrub, wcLog } from "./wcLog";
 
 export const TESTNET_GENESIS_HASH = TESTNET.genesisHash;
 
@@ -48,18 +49,51 @@ export function idAppLink(wcUri: string): string {
 }
 
 /**
+ * The link for the Concordium Wallet: the plain wc: pairing link. Its Android
+ * source (github.com/Concordium/cryptox-android, WalletConnectViewModel.handleUri)
+ * registers the wc and cryptox-wc schemes, but for a pairing it hands the link
+ * exactly as received to the WalletConnect pairing call, so only the plain wc:
+ * form can pair; a wrapped cryptox-wc://wc?uri=... link would fail there.
+ */
+export function walletPairingLink(wcUri: string): string {
+  if (!wcUri.startsWith("wc:")) throw new Error("not a WalletConnect pairing link");
+  return wcUri;
+}
+
+/**
  * Connects like WalletConnectConnector.connect, but hands the pairing link to the
  * page (drawn as our own QR code and tap link) instead of opening the WalletConnect modal.
+ * With log, records the proposal and how it was answered (never the link itself).
  */
-export function connectWithPairingLink(connector: WalletConnectConnector, onPairingLink: (link: string | undefined) => void) {
+export function connectWithPairingLink(
+  connector: WalletConnectConnector,
+  onPairingLink: (link: string | undefined) => void,
+  linkFor: (wcUri: string) => string = idAppLink,
+  log?: (line: string) => void,
+) {
   let cancel: () => void = () => {};
   const connect = async (): Promise<WalletConnectConnection | undefined> => {
     const cancelled = new Promise<undefined>((resolve) => (cancel = () => resolve(undefined)));
     try {
-      const { uri, approval } = await connector.client.connect({ requiredNamespaces: { ccd: { chains: [connector.chainId], ...connector.namespaceConfig } } });
-      if (uri) onPairingLink(idAppLink(uri));
-      const session = await Promise.race([approval(), cancelled]);
-      if (!session) return undefined;
+      const ns = { chains: [connector.chainId], ...connector.namespaceConfig };
+      log?.(`proposal: chains ${ns.chains.join(", ")}; methods ${ns.methods.join(", ")}; events ${ns.events.join(", ")}`);
+      const { uri, approval } = await connector.client.connect({ requiredNamespaces: { ccd: ns } });
+      if (uri) onPairingLink(linkFor(uri));
+      log?.("pairing link shown; waiting for the wallet's answer");
+      let session;
+      try {
+        session = await Promise.race([approval(), cancelled]);
+      } catch (e) {
+        const err = e as { code?: number; message?: string };
+        log?.(`rejected: ${err.code !== undefined ? `code ${err.code}, ` : ""}${scrub(err.message ?? String(e))}`);
+        throw e;
+      }
+      if (!session) {
+        log?.("cancelled before any answer. If the wallet showed an error, it failed before the proposal reached it (pairing).");
+        return undefined;
+      }
+      const accounts = session.namespaces["ccd"]?.accounts ?? [];
+      log?.(`approved: chains ${(session.namespaces["ccd"]?.chains ?? []).join(", ")}; ${accounts.length} account(s); methods ${(session.namespaces["ccd"]?.methods ?? []).join(", ")}`);
       const connection = new WalletConnectConnection(connector, connector.chainId, session);
       connector.connections.set(session.topic, connection);
       connector.delegate.onConnected(connection, connection.getConnectedAccount());
@@ -130,6 +164,26 @@ export function realConnectorFactory(walletConnectProjectId: string | undefined,
         connectionId: (c) => (c as WalletConnectConnection).session.topic,
         requestPresentationV1: (c, request) =>
           requestPresentationV1(c, request, { description: "Balcon heir check", appName: "Balcon", url: appUrl, icons: [] }),
+      };
+    }
+    if (kind === "cwallet") {
+      // Diagnostic, on /idtest only: the Concordium Wallet with the ID app's
+      // namespace. Its source accepts chain ccd:<genesis hash prefix> and every
+      // method here, including request_verifiable_presentation_v1.
+      const network = withGenesisChainId(TESTNET);
+      const connector = await WalletConnectConnector.create(signClientOpts, delegate, network, ID_APP_NAMESPACE, { ...createWalletConnectModalConfig(network, []), projectId: walletConnectProjectId });
+      const pairing = connectWithPairingLink(connector, onPairingLink, walletPairingLink, (l) => wcLog.push(`Concordium Wallet ${l}`));
+      connector.connect = pairing.connect;
+      return {
+        connector,
+        cancelConnect: pairing.cancel,
+        currentChain: async () => TESTNET.genesisHash,
+        connectionId: (c) => (c as WalletConnectConnection).session.topic,
+        requestPresentationV1: (c, request) =>
+          requestPresentationV1(c, request, { description: "Balcon heir check", appName: "Balcon", url: appUrl, icons: [] }).catch((e: unknown) => {
+            wcLog.push(`Concordium Wallet proof request refused: ${scrub(e instanceof Error ? e.message : String(e))}`);
+            throw e;
+          }),
       };
     }
     const connector = await WalletConnectConnector.create(signClientOpts, delegate, TESTNET);

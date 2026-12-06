@@ -8,7 +8,8 @@
 import { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, DataBlob, Energy, ReceiveName, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
 import { moduleSchemaFromBase64, type WalletConnection, type WalletConnectionDelegate, type WalletConnector } from "@concordium/wallet-connectors";
 
-export type WalletKind = "browser" | "walletconnect" | "idapp";
+/** cwallet: the Concordium Wallet over WalletConnect with the ID app's namespace, diagnostic on /idtest. */
+export type WalletKind = "browser" | "walletconnect" | "idapp" | "cwallet";
 
 export type WalletState =
   | { status: "idle" }
