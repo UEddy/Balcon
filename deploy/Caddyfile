@@ -2,7 +2,12 @@
 # BALCON_API_HOST with the droplet's sslip.io name. Caddy gets the
 # certificate from Let's Encrypt and proxies only /api/* to the backend on
 # 127.0.0.1. Caddy ignores incoming X-Forwarded-* values by default.
+# The only issuer is ACME with its default CA, Let's Encrypt, so Caddy never
+# falls back to another CA without us noticing.
 BALCON_API_HOST {
+	tls {
+		issuer acme
+	}
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8080
 	}
