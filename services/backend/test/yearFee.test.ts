@@ -15,6 +15,7 @@ import {
 import {
   MemoryYearLedger,
   addYear,
+  amountDue,
   checkFeeTransfer,
   grantYear,
   yearActive,
@@ -71,7 +72,10 @@ function node(...answers: (BlockItemStatus | Error)[]): ChainReader & { calls: n
 
 const NOW = Date.UTC(2026, 11, 6);
 const grant = (chain: ChainReader, ledger = new MemoryYearLedger(), over: { txHash?: string; payer?: AccountAddress.Type; now?: number } = {}) =>
-  grantYear({ chain, txHash: over.txHash ?? HASH, payer: over.payer ?? PAYER, terms: TERMS, ledger, now: over.now ?? NOW });
+  grantYear({ chain, txHash: over.txHash ?? HASH, payer: over.payer ?? PAYER, payTo: EXECUTOR, fees: FEES, ledger, now: over.now ?? NOW });
+/** Setup plus the first year is the 5 CCD the fake transfers carry. */
+const FEES = { setupMicroCcd: 4_000_000n, yearMicroCcd: 1_000_000n };
+const due = (first: boolean) => amountDue(FEES, first);
 const P = AccountAddress.toBase58(PAYER);
 
 describe("a year is granted only after on-chain finalization", () => {
@@ -88,7 +92,7 @@ describe("a year is granted only after on-chain finalization", () => {
     const ledger = new MemoryYearLedger();
     expect((await grant(chain, ledger)).granted).toBe(false);
     expect(ledger.paidUntil(P)).toBeUndefined();
-    expect(await grant(chain, ledger)).toEqual({ granted: true, txHash: HASH, payer: P, memoHex: undefined, paidUntil: Date.UTC(2027, 11, 6), fresh: true });
+    expect(await grant(chain, ledger)).toEqual({ granted: true, txHash: HASH, payer: P, memoHex: undefined, paidUntil: Date.UTC(2027, 11, 6), fresh: true, amountMicroCcd: 5_000_000n });
   });
 
   it("refuses when the node cannot find the transaction", async () => {
@@ -140,7 +144,19 @@ describe("a year is granted only after on-chain finalization", () => {
     const chain = node(finalized(transfer()));
     expect(await grant(chain, ledger)).toMatchObject({ granted: true, paidUntil: Date.UTC(2027, 11, 6), fresh: true });
     expect(await grant(chain, ledger, { txHash: HASH.toUpperCase(), now: NOW + 1 })).toMatchObject({ granted: true, paidUntil: Date.UTC(2027, 11, 6), fresh: false });
-    expect(ledger.claimYear(HASH, AccountAddress.toBase58(STRANGER), NOW)).toBeUndefined();
+    expect(ledger.claimYear(HASH, AccountAddress.toBase58(STRANGER), 5_000_000n, due, NOW)).toEqual({ refused: "already-used" });
+  });
+
+  it("charges the setup fee with the first year only: a renewal must be the yearly fee", async () => {
+    const ledger = new MemoryYearLedger();
+    expect(await grant(node(finalized(transfer())), ledger)).toMatchObject({ granted: true, amountMicroCcd: 5_000_000n });
+    // A second payment of setup plus a year is refused; one year is accepted.
+    const again = await grant(node(finalized(transfer())), ledger, { txHash: "cd".repeat(32) });
+    expect(again).toEqual({ granted: false, reason: "wrong-amount" });
+    const renew = await grant(node(finalized(transfer({ amount: CcdAmount.fromMicroCcd(1_000_000n) }))), ledger, { txHash: "cd".repeat(32) });
+    expect(renew).toMatchObject({ granted: true, amountMicroCcd: 1_000_000n, paidUntil: Date.UTC(2028, 11, 6) });
+    // A first payment of only the yearly fee is refused.
+    expect(await grant(node(finalized(transfer({ amount: CcdAmount.fromMicroCcd(1_000_000n) }))), new MemoryYearLedger())).toEqual({ granted: false, reason: "wrong-amount" });
   });
 });
 
@@ -149,8 +165,8 @@ describe("year arithmetic", () => {
     expect(addYear(Date.UTC(2026, 11, 6, 13))).toBe(Date.UTC(2027, 11, 6, 13));
     const l = new MemoryYearLedger();
     l.set(P, Date.UTC(2027, 0, 1));
-    expect(l.claimYear("01".repeat(32), P, Date.UTC(2026, 11, 6))!.paidUntil).toBe(Date.UTC(2028, 0, 1));
-    expect(l.claimYear("02".repeat(32), P, Date.UTC(2029, 5, 1))!.paidUntil).toBe(Date.UTC(2030, 5, 1));
+    expect((l.claimYear("01".repeat(32), P, 1_000_000n, due, Date.UTC(2026, 11, 6)) as { paidUntil: number }).paidUntil).toBe(Date.UTC(2028, 0, 1));
+    expect((l.claimYear("02".repeat(32), P, 1_000_000n, due, Date.UTC(2029, 5, 1)) as { paidUntil: number }).paidUntil).toBe(Date.UTC(2030, 5, 1));
   });
 
   it("treats a year as running only before paid-until", () => {

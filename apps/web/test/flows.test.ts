@@ -9,10 +9,19 @@ import { passkeyMemo as backendPasskeyMemo } from "../../../services/backend/src
 
 const EXECUTOR = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
 const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(2).buffer));
-const CONFIG = { network: "testnet", executor: EXECUTOR, moduleRef: "ab".repeat(32), yearlyFeeMicroCcd: "1500000000" };
+const CONFIG = { network: "testnet", executor: EXECUTOR, moduleRef: "ab".repeat(32), setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" };
 const ESTATE = { index: "7001", subindex: "0" };
 const W = { sleep: async () => {}, tries: 5, intervalMs: 0 };
-const ACCEPTS = { scheme: "exact-txhash", network: "ccd:4221332d34e1694168c2a0c0b3fd0f27", asset: "CCD", amount: "1500000000", payTo: EXECUTOR, maxTimeoutSeconds: 600, extra: {} };
+const ACCEPTS = {
+  scheme: "exact-txhash",
+  network: "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+  asset: "CCD",
+  amount: "1500000000",
+  payTo: EXECUTOR,
+  maxTimeoutSeconds: 600,
+  extra: { setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000", includesSetupFee: true, covers: {} },
+};
+const NEW_OWNER = { paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" };
 
 const res = (status: number, body: unknown): ApiResponse => ({ status, body, headers: new Headers() });
 
@@ -54,6 +63,7 @@ describe("owner flows", () => {
     let attempts = 0;
     const { api, calls } = fakeApi((_m, path, _b, headers) => {
       if (path === "/api/config") return res(200, CONFIG);
+      if (_m === "GET") return res(200, NEW_OWNER);
       expect(path).toBe(YEAR_PATH);
       if (!headers["PAYMENT-SIGNATURE"]) return res(402, { x402Version: 2, accepts: [ACCEPTS], error: "payment-required" });
       return ++attempts < 3 ? res(402, { error: "not-finalized" }) : res(200, { paidUntil: "2027-12-06T00:00:00.000Z", txHash: "22".repeat(32) });
@@ -72,8 +82,9 @@ describe("owner flows", () => {
       startRegistration: async (o) => (order.push(`passkey ${o.optionsJSON.challenge}`), { id: "pk", rawId: "pk", type: "public-key", response: {} } as never),
       startAuthentication: async () => { throw new Error("unused"); },
     };
-    const { api, calls } = fakeApi((_m, path, _b, headers) => {
+    const { api, calls } = fakeApi((m, path, _b, headers) => {
       if (path === "/api/config") return res(200, CONFIG);
+      if (m === "GET") return res(200, NEW_OWNER);
       if (path === "/api/auth/register/options") return res(200, { options: { challenge: "chal-1" }, walletMessage: "unused" });
       if (!headers["PAYMENT-SIGNATURE"]) return res(402, { accepts: [ACCEPTS] });
       return res(200, { paidUntil: "2027-12-06T00:00:00.000Z", txHash: "33".repeat(32), passkey: "linked", account: OWNER });
@@ -98,7 +109,7 @@ describe("owner flows", () => {
   it("with a mobile wallet, sends a plain transfer and asks for no passkey", async () => {
     let asked = false;
     const webauthn: BrowserWebAuthn = { startRegistration: async () => ((asked = true), {} as never), startAuthentication: async () => ({}) as never };
-    const { api } = fakeApi((_m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : h["PAYMENT-SIGNATURE"] ? res(200, { paidUntil: "p", txHash: "22".repeat(32) }) : res(402, { accepts: [ACCEPTS] })));
+    const { api } = fakeApi((_m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : path === YEAR_PATH && !h["PAYMENT-SIGNATURE"] && _m === "GET" ? res(200, NEW_OWNER) : h["PAYMENT-SIGNATURE"] ? res(200, { paidUntil: "p", txHash: "22".repeat(32) }) : res(402, { accepts: [ACCEPTS] })));
     const wallet = fakeWallet(false);
     expect((await payYear(api, wallet, webauthn, W)).passkey).toBe("not-asked");
     expect(asked).toBe(false);
@@ -106,16 +117,32 @@ describe("owner flows", () => {
   });
 
   it("never pays requirements that differ from the published executor or fee", async () => {
-    for (const bad of [{ payTo: OWNER }, { amount: "5000000" }, { scheme: "exact" }, { network: "ccd:9dd9ca4d19e9393877d2c44b70f89acb" }]) {
-      const { api } = fakeApi((_m, path) => (path === "/api/config" ? res(200, CONFIG) : res(402, { accepts: [{ ...ACCEPTS, ...bad }] })));
+    for (const bad of [
+      { payTo: OWNER },
+      { amount: "500000000" },
+      { scheme: "exact" },
+      { network: "ccd:9dd9ca4d19e9393877d2c44b70f89acb" },
+      { extra: { ...ACCEPTS.extra, includesSetupFee: false } },
+      { extra: { ...ACCEPTS.extra, setupFeeMicroCcd: "1" } },
+    ]) {
+      const { api } = fakeApi((m, path) => (path === "/api/config" ? res(200, CONFIG) : m === "GET" ? res(200, NEW_OWNER) : res(402, { accepts: [{ ...ACCEPTS, ...bad }] })));
       const wallet = fakeWallet(true);
       await expect(payYear(api, wallet, undefined, W)).rejects.toThrow("unexpected-payment-requirements");
       expect(wallet.log).toEqual([]);
     }
   });
 
+  it("renews with the yearly fee only", async () => {
+    const paidBefore = { ...NEW_OWNER, paidUntil: "2027-12-06T00:00:00.000Z", active: true, includesSetupFee: false, dueMicroCcd: "500000000" };
+    const renewal = { ...ACCEPTS, amount: "500000000", extra: { ...ACCEPTS.extra, includesSetupFee: false } };
+    const { api } = fakeApi((m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : m === "GET" ? res(200, paidBefore) : h["PAYMENT-SIGNATURE"] ? res(200, { paidUntil: "2028-12-06T00:00:00.000Z", txHash: "22".repeat(32) }) : res(402, { accepts: [renewal] })));
+    const wallet = fakeWallet(true);
+    expect((await payYear(api, wallet, undefined, W)).paidUntil).toBe("2028-12-06T00:00:00.000Z");
+    expect(wallet.log).toEqual([`transfer ${EXECUTOR} 500000000`]);
+  });
+
   it("stops on a refused payment instead of retrying", async () => {
-    const { api } = fakeApi((_m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : h["PAYMENT-SIGNATURE"] ? res(402, { error: "wrong-payer" }) : res(402, { accepts: [ACCEPTS] })));
+    const { api } = fakeApi((m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : m === "GET" ? res(200, NEW_OWNER) : h["PAYMENT-SIGNATURE"] ? res(402, { error: "wrong-payer" }) : res(402, { accepts: [ACCEPTS] })));
     await expect(payYear(api, fakeWallet(), undefined, W)).rejects.toThrow("payment-refused: wrong-payer");
   });
 

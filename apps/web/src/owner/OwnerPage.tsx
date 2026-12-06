@@ -126,7 +126,11 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
         Account <code>{state.account ?? "none selected"}</code> {state.onTestnet ? "on testnet" : "(switch the wallet to testnet)"}{" "}
         <button onClick={() => void wallet.disconnect()}>Disconnect</button>
       </p>
-      {config && <p>Executor <code>{config.executor}</code>; {formatCcd(config.yearlyFeeMicroCcd)} a year</p>}
+      {config && (
+        <p>
+          Executor <code>{config.executor}</code>. {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
+        </p>
+      )}
 
       {account && year && (
         <section>
@@ -153,11 +157,13 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                   })
                 }
               >
-                {year.paidUntil
-                  ? COPY.renew(formatCcd(year.feeMicroCcd))
-                  : !loggedIn && wallet.canSendMemo()
-                    ? COPY.payYearWithPasskey(formatCcd(year.feeMicroCcd))
-                    : COPY.payYear(formatCcd(year.feeMicroCcd))}
+                {!year.includesSetupFee
+                  ? COPY.renew(formatCcd(year.yearlyFeeMicroCcd))
+                  : (!loggedIn && wallet.canSendMemo() ? COPY.payFirstWithPasskey : COPY.payFirstYear)(
+                      formatCcd(year.dueMicroCcd),
+                      formatCcd(year.setupFeeMicroCcd),
+                      formatCcd(year.yearlyFeeMicroCcd),
+                    )}
               </button>
             </>
           )}

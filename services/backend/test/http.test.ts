@@ -24,7 +24,7 @@ async function start(over: Partial<AppDeps> = {}) {
     sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
     heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
     reads: {
-      config: () => ({ network: "testnet", executor: OWNER, moduleRef: "ab".repeat(32), yearlyFeeMicroCcd: "1500000000", notesPublicKeyHex: "04" + "00".repeat(64) }),
+      config: () => ({ network: "testnet", executor: OWNER, moduleRef: "ab".repeat(32), setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000", notesPublicKeyHex: "04" + "00".repeat(64) }),
       estate: async (e) => (e.index === 7001n ? ({ owner: OWNER } as never) : undefined),
       tx: async () => ({ status: "pending" }),
     },
@@ -32,7 +32,7 @@ async function start(over: Partial<AppDeps> = {}) {
     nominees: {} as never,
     notes: {} as never,
     year: {
-      status: () => ({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1500000000" }),
+      status: () => ({ paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" }),
       pay: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     },
     log: (l) => logs.push(l),
@@ -139,7 +139,7 @@ describe("http api", () => {
     const seen: (string | undefined)[] = [];
     const { base } = await start({
       year: {
-        status: () => ({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1" }),
+        status: () => ({ paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" }),
         pay: async (_a, h) => (seen.push(h), h ? paid : unpaid),
       },
     });
@@ -154,7 +154,7 @@ describe("http api", () => {
     await fetch(url, { method: "POST", headers: { "PAYMENT-SIGNATURE": "e30x" } });
     expect(seen).toEqual([undefined, "e30=", "e30x"]);
     expect((await fetch(base + "/api/owners/x/year", { method: "POST" })).status).toBe(400);
-    expect(await (await fetch(url)).json()).toEqual({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1" });
+    expect(await (await fetch(url)).json()).toEqual({ paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" });
   });
 
   it("links a passkey with the paid transfer's memo, and keeps the year paid if linking fails", async () => {
@@ -166,7 +166,7 @@ describe("http api", () => {
         return { account: OWNER, token: "cd".repeat(32) };
       },
     } as never;
-    const { base } = await start({ auth, year: { status: () => ({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1" }), pay: async (_a, h) => (h ? paid : unpaid) } });
+    const { base } = await start({ auth, year: { status: () => ({ paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" }), pay: async (_a, h) => (h ? paid : unpaid) } });
     const send = (id: string, header = true) =>
       fetch(`${base}/api/owners/${OWNER}/year`, {
         method: "POST",
@@ -219,7 +219,7 @@ describe("http api", () => {
 
   it("serves public reads: config, estate view (404 for other contracts) and transaction status", async () => {
     const { base } = await start();
-    expect(await (await fetch(base + "/api/config")).json()).toMatchObject({ network: "testnet", yearlyFeeMicroCcd: "1500000000" });
+    expect(await (await fetch(base + "/api/config")).json()).toMatchObject({ network: "testnet", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" });
     expect((await fetch(base + "/api/estates/7001/0")).status).toBe(200);
     expect((await fetch(base + "/api/estates/1/0")).status).toBe(404);
     expect(await (await fetch(base + "/api/tx/" + "ab".repeat(32))).json()).toEqual({ status: "pending" });

@@ -24,6 +24,8 @@ const schema = z.object({
   BALCON_EXECUTOR_KEY: hex64,
   BALCON_SPONSOR_ACCOUNT: base58Account,
   BALCON_SPONSOR_KEY: hex64,
+  /** One-time fee per owner account, paid with the first year. Must be above zero so a first payment and a renewal never cost the same. */
+  BALCON_SETUP_FEE_MICROCCD: u64.refine((v) => v > 0n, "must be above zero"),
   BALCON_YEARLY_FEE_MICROCCD: u64,
   /** Most the sponsor account may pay in fees per UTC day, across all users. */
   BALCON_SPONSOR_DAILY_CAP_MICROCCD: u64,

@@ -62,6 +62,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       CREATE TABLE IF NOT EXISTS year_payment (
         tx_hash TEXT PRIMARY KEY,
         account TEXT NOT NULL,
+        amount_micro_ccd TEXT NOT NULL,
         paid_at INTEGER NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS owner_year (
@@ -123,18 +124,28 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
     return row?.paid_until;
   }
 
-  /** Counts a payment once and extends the account by a year, in one transaction. */
-  claimYear(txHash: string, account: string, now: number): { paidUntil: number; fresh: boolean } | undefined {
+  payment(txHash: string): { account: string; amountMicroCcd: bigint } | undefined {
+    const r = this.db.prepare("SELECT account, amount_micro_ccd FROM year_payment WHERE tx_hash = ?").get(txHash.toLowerCase()) as { account: string; amount_micro_ccd: string } | undefined;
+    return r ? { account: r.account, amountMicroCcd: BigInt(r.amount_micro_ccd) } : undefined;
+  }
+
+  /** Counts a payment once and extends the account by a year, in one transaction, so two first payments cannot both count as first. */
+  claimYear(txHash: string, account: string, amountMicroCcd: bigint, due: (first: boolean) => bigint, now: number): { paidUntil: number; fresh: boolean } | { refused: "already-used" | "wrong-amount" } {
     const key = txHash.toLowerCase();
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      const used = this.db.prepare("SELECT account FROM year_payment WHERE tx_hash = ?").get(key) as { account: string } | undefined;
+      const used = this.payment(key);
       if (used) {
         this.db.exec("ROLLBACK");
-        return used.account === account ? { paidUntil: this.paidUntil(account)!, fresh: false } : undefined;
+        return used.account === account ? { paidUntil: this.paidUntil(account)!, fresh: false } : { refused: "already-used" };
       }
-      const next = addYear(Math.max(now, this.paidUntil(account) ?? 0));
-      this.db.prepare("INSERT INTO year_payment VALUES (?, ?, ?)").run(key, account, now);
+      const current = this.paidUntil(account);
+      if (amountMicroCcd !== due(current === undefined)) {
+        this.db.exec("ROLLBACK");
+        return { refused: "wrong-amount" };
+      }
+      const next = addYear(Math.max(now, current ?? 0));
+      this.db.prepare("INSERT INTO year_payment VALUES (?, ?, ?, ?)").run(key, account, amountMicroCcd.toString(), now);
       this.db.prepare("INSERT INTO owner_year VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET paid_until = excluded.paid_until").run(account, next);
       this.db.exec("COMMIT");
       return { paidUntil: next, fresh: true };

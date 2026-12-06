@@ -25,8 +25,10 @@ export const COPY = {
   switchSet: "Switch",
   notOwner: "This wallet did not set up these valuables.",
   yearTitle: "Your year",
-  payYear: (fee: string) => `Pay ${fee} for one year`,
-  payYearWithPasskey: (fee: string) => `Pay ${fee} for one year (your wallet confirms once; this also sets up your passkey login)`,
+  payFirstYear: (total: string, setup: string, year: string) => `Pay ${total}: ${setup} setup, once, and ${year} for the first year`,
+  payFirstWithPasskey: (total: string, setup: string, year: string) =>
+    `Pay ${total}: ${setup} setup, once, and ${year} for the first year (your wallet confirms once; this also sets up your passkey login)`,
+  pricing: (setup: string, year: string) => `${setup} once to set up, then ${year} a year.`,
   protectedUntil: (date: string) => `Protected until ${date}.`,
   renew: (fee: string) => `Renew for one year (${fee})`,
   renewHelp: "Renewing adds a year from your end date, so nothing is lost by renewing early.",

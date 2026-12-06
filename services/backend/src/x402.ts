@@ -10,10 +10,10 @@
  * a year. Shapes are @x402/core's PaymentRequired, PaymentPayload and
  * SettleResponse (x402Version 2).
  */
-import { AccountAddress, CcdAmount } from "@concordium/web-sdk";
+import { AccountAddress } from "@concordium/web-sdk";
 import type { PaymentPayload, PaymentRequired, PaymentRequirements, SettleResponse } from "@x402/core/types";
 import { z } from "zod";
-import { RENEW_WINDOW_MS, grantYear, type ChainReader, type FeeRefusal, type YearLedger } from "./yearFee.js";
+import { RENEW_WINDOW_MS, amountDue, grantYear, type ChainReader, type FeeRefusal, type FeeSchedule, type YearLedger } from "./yearFee.js";
 
 /** CAIP-2 id of Concordium testnet, as @x402/concordium defines it. */
 export const CONCORDIUM_TESTNET_CAIP2 = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
@@ -33,24 +33,38 @@ export const PAYMENT_HEADERS = ["payment-signature", "x-payment"] as const;
 export interface YearFeeTerms {
   appOrigin: string;
   executor: AccountAddress.Type;
-  feeMicroCcd: bigint;
+  fees: FeeSchedule;
 }
 
-export function requirementsFor(account: string, terms: YearFeeTerms): { required: PaymentRequired; accepts: PaymentRequirements } {
+/** What each part of the price pays for, stated in every 402. */
+export const FEE_COVERS = {
+  setupFee: "Once per owner account: the executor's setup and the on-chain fees it pays for your heirs' claims, attestations and releases.",
+  yearlyFee: "Each year: Balcon pays the fees for your edits and check-ins, and the executor watches your check-ins.",
+} as const;
+
+/** The payment due from `account`: setup fee plus the first year if `first`, else one year. */
+export function requirementsFor(account: string, terms: YearFeeTerms, first: boolean): { required: PaymentRequired; accepts: PaymentRequirements } {
   const accepts: PaymentRequirements = {
     scheme: SCHEME,
     network: CONCORDIUM_TESTNET_CAIP2,
     asset: "CCD",
-    amount: terms.feeMicroCcd.toString(),
+    amount: amountDue(terms.fees, first).toString(),
     payTo: AccountAddress.toBase58(terms.executor),
     maxTimeoutSeconds: MAX_TIMEOUT_SECONDS,
-    extra: {},
+    extra: {
+      setupFeeMicroCcd: terms.fees.setupMicroCcd.toString(),
+      yearlyFeeMicroCcd: terms.fees.yearMicroCcd.toString(),
+      includesSetupFee: first,
+      covers: FEE_COVERS,
+    },
   };
   const required: PaymentRequired = {
     x402Version: X402_VERSION,
     resource: {
       url: `${terms.appOrigin}/api/owners/${account}/year`,
-      description: "Balcon yearly fee: one year of sponsored edits and executor service for this owner account",
+      description: first
+        ? "Balcon setup fee (once per owner account) plus the first yearly fee"
+        : "Balcon yearly fee: one more year for this owner account",
       mimeType: "application/json",
     },
     accepts: [accepts],
@@ -95,7 +109,7 @@ export function decodePayment(header: string): z.infer<typeof YearPaymentPayload
 }
 
 const sameRequirement = (a: PaymentRequirements, b: z.infer<typeof Requirement>) =>
-  a.scheme === b.scheme && a.network === b.network && a.asset === b.asset && a.amount === b.amount && a.payTo === b.payTo && a.maxTimeoutSeconds === b.maxTimeoutSeconds && Object.keys(b.extra).length === 0;
+  a.scheme === b.scheme && a.network === b.network && a.asset === b.asset && a.amount === b.amount && a.payTo === b.payTo && a.maxTimeoutSeconds === b.maxTimeoutSeconds && JSON.stringify(a.extra) === JSON.stringify(b.extra);
 
 export type YearOutcome =
   | { status: 200; body: { paidUntil: string; txHash: string }; memoHex: string | undefined; paymentResponse: SettleResponse }
@@ -116,10 +130,13 @@ export interface YearFeeDeps {
  */
 export async function handleYearFee(deps: YearFeeDeps, account: AccountAddress.Type, paymentHeader: string | undefined): Promise<YearOutcome> {
   const key = AccountAddress.toBase58(account);
-  const { required, accepts } = requirementsFor(key, deps.terms);
+  const payment = paymentHeader ? decodePayment(paymentHeader) : undefined;
+  // A retry of a payment already counted is judged by what it was due when it counted.
+  const prior = payment ? deps.ledger.payment(payment.payload.txHash) : undefined;
+  const first = prior && prior.account === key ? prior.amountMicroCcd === amountDue(deps.terms.fees, true) : deps.ledger.paidUntil(key) === undefined;
+  const { required, accepts } = requirementsFor(key, deps.terms, first);
   const unpaid = (error: string): YearOutcome => ({ status: 402, body: { ...required, error } });
   if (!paymentHeader) return unpaid("payment-required");
-  const payment = decodePayment(paymentHeader);
   if (!payment) return unpaid("invalid-payload");
   if (!sameRequirement(accepts, payment.accepted)) return unpaid("requirements-mismatch");
 
@@ -127,7 +144,8 @@ export async function handleYearFee(deps: YearFeeDeps, account: AccountAddress.T
     chain: deps.chain,
     txHash: payment.payload.txHash,
     payer: account,
-    terms: { payTo: deps.terms.executor, amount: CcdAmount.fromMicroCcd(deps.terms.feeMicroCcd) },
+    payTo: deps.terms.executor,
+    fees: deps.terms.fees,
     ledger: deps.ledger,
     now: deps.now(),
   });
@@ -140,13 +158,16 @@ export async function handleYearFee(deps: YearFeeDeps, account: AccountAddress.T
   };
 }
 
-/** What the dashboard shows: paid-until, whether editing runs, and whether renewal is offered yet. */
-export function yearStatus(ledger: YearLedger, account: AccountAddress.Type, now: number, feeMicroCcd: bigint) {
+/** What the dashboard shows: paid-until, whether editing runs, whether renewal is offered yet, and what is due. */
+export function yearStatus(ledger: YearLedger, account: AccountAddress.Type, now: number, fees: FeeSchedule) {
   const until = ledger.paidUntil(AccountAddress.toBase58(account));
   return {
     paidUntil: until === undefined ? null : new Date(until).toISOString(),
     active: until !== undefined && until > now,
     renewOpen: until === undefined || until - now <= RENEW_WINDOW_MS,
-    feeMicroCcd: feeMicroCcd.toString(),
+    includesSetupFee: until === undefined,
+    dueMicroCcd: amountDue(fees, until === undefined).toString(),
+    setupFeeMicroCcd: fees.setupMicroCcd.toString(),
+    yearlyFeeMicroCcd: fees.yearMicroCcd.toString(),
   };
 }

@@ -43,7 +43,7 @@ export interface AppDeps {
     submit(req: HeartbeatRequest): Promise<string>;
   };
   reads: {
-    config(): { network: "testnet"; executor: string; moduleRef: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string };
+    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string };
     estate(estate: { index: bigint; subindex: bigint }): Promise<EstateJson | undefined>;
     tx(hashHex: string): Promise<TxJson>;
   };

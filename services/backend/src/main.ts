@@ -44,10 +44,11 @@ async function main(): Promise<void> {
 
   const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
+  const fees = { setupMicroCcd: config.BALCON_SETUP_FEE_MICROCCD, yearMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD };
   const yearFeeDeps = {
     chain: grpc,
     ledger: store,
-    terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD },
+    terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, fees },
     now: Date.now,
   };
   // Read only by sponsored edits, new estates, and heir or note uploads. Never by
@@ -99,6 +100,7 @@ async function main(): Promise<void> {
         network: "testnet" as const,
         executor: AccountAddress.toBase58(executor.address),
         moduleRef: config.BALCON_MODULE_REF,
+        setupFeeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD.toString(),
         yearlyFeeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD.toString(),
         notesPublicKeyHex,
       }),
@@ -112,7 +114,7 @@ async function main(): Promise<void> {
     nominees,
     notes,
     year: {
-      status: (account) => yearStatus(store, account, Date.now(), config.BALCON_YEARLY_FEE_MICROCCD),
+      status: (account) => yearStatus(store, account, Date.now(), fees),
       pay: (account, header) => handleYearFee(yearFeeDeps, account, header),
     },
     ...(idtest ? { idtest } : {}),
