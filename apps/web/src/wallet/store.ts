@@ -5,7 +5,7 @@
  * follows the wallet's account and chain changes, and refuses to send anything
  * unless the wallet is on Concordium testnet with an account selected.
  */
-import { AccountAddress, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import { AccountAddress, AccountTransactionType, CcdAmount, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
 import type { WalletConnection, WalletConnectionDelegate, WalletConnector } from "@concordium/wallet-connectors";
 
 export type WalletKind = "browser" | "walletconnect" | "idapp";
@@ -116,10 +116,30 @@ export class WalletStore implements WalletConnectionDelegate {
     return { connection: this.connection, account: s.account };
   }
 
+  /** The connected account, once the wallet is ready to sign on testnet. */
+  account(): string {
+    return this.ready().account;
+  }
+
   /** Signs a transaction the sponsor already co-signed, and submits it. Returns the transaction hash. */
   async sendSponsored(transaction: Transaction.Signable): Promise<string> {
     const { connection, account } = this.ready();
     return connection.signAndSendSponsoredTransaction(AccountAddress.fromBase58(account), transaction);
+  }
+
+  /** Sends a plain CCD transfer from the connected account (the wallet pays its own fee). Returns the hash. */
+  async sendTransfer(toAddress: string, microCcd: bigint): Promise<string> {
+    const { connection, account } = this.ready();
+    return connection.signAndSendTransaction(account, AccountTransactionType.Transfer, {
+      amount: CcdAmount.fromMicroCcd(microCcd),
+      toAddress: AccountAddress.fromBase58(toAddress),
+    });
+  }
+
+  /** Signs a text message with the connected account (never a transaction). */
+  async signMessage(message: string): Promise<AccountTransactionSignature> {
+    const { connection, account } = this.ready();
+    return connection.signMessage(account, { type: "StringMessage", value: message });
   }
 
   /** Asks the wallet for a zero-knowledge presentation for a challenge from the backend. */
