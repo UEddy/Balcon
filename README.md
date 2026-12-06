@@ -1,12 +1,92 @@
 # Balcon
 
-Balcon is an estate vault on Concordium testnet. This README is a working draft; the full version comes with the end-to-end demo.
+Balcon keeps a sealed map of your valuables and watches for your check-ins. If they stop, the one person you named proves who they are with Concordium ID, and Balcon's executor agent hands them what you left: CCD held by the contract, and for everything else, your note, a handover plan and letters ready to send. Concordium testnet only.
 
-## Limits
+Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges
 
-- Concordium ID proofs travel over WalletConnect. `@walletconnect/sign-client`, pulled in by Concordium's `@concordium/wallet-connectors`, is under the WalletConnect Community License from Reown, Inc. It is royalty-free for development and non-commercial use; Reown may require a paid commercial licence above usage thresholds it sets.
-- `@walletconnect/modal` is deprecated by its publisher in favour of Reown AppKit. Balcon does not depend on it directly: it comes in through Concordium's `@concordium/wallet-connectors` 0.10.0.
-- An heir's Concordium credential must be valid beyond the current month. The Concordium SDK treats a credential as expired from the start of its expiry month, so a claim made during that month is refused.
+## How it works
+
+1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
+2. **Write the map.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
+3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
+4. **Claims open.** If the owner misses the deadline, anyone can open claims (`openChallenge`). The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
+5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
+
+## Concordium components
+
+| Component | Where |
+| --- | --- |
+| Smart contract (Rust, concordium-std), verifiable build | `contracts/balcon_estate`: check-ins, claims, waiting period, release |
+| Concordium ID, verifiable presentations V1 | Heir proof from the Concordium ID app over WalletConnect (`apps/web/src/heir`, `services/backend/src/node.ts`) |
+| Verification audit records | Each proof request and each checked proof is anchored before a claim is accepted |
+| Sponsored transactions | Setup, saving the map, one-tap check-ins (`services/backend/src/sponsor.ts`) |
+| Ed25519 signature checks in the contract | One-tap check-ins |
+| `register_data` | Handover plan log entries |
+| x402 payments in CCD with a memo | Setup and yearly fee (`services/backend/src/x402.ts`) |
+| Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the ID app |
+| Agent Registry (CIS-8004) and Agent Card | `apps/web/public/.well-known/agent-card.json`, registration in `docs/agent-registration.md` |
+
+## Verify the contract
+
+Module `ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f`, deployed on testnet in transaction `f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da`, from release `contract-27e6696`.
+
+1. **Read-back:** the deploy tool (`services/backend/src/deployModule.ts`) reads the module back from a testnet node and compares it byte for byte with the released file.
+2. **Hash:** the module reference is the SHA-256 of the whole `module.wasm.v1` file: `sha256sum module.wasm.v1` prints it.
+3. **Rebuild:** `cargo concordium verify-build --module module.wasm.v1` (cargo-concordium 5.0.0, Docker) rebuilds from the source archive linked in the module.
+
+The full recorded run is in `docs/testnet-run.md`.
+
+## The executor agent
+
+The agent never decides who is paid: the contract and a deterministic proof check do. Around that it works like a human executor.
+
+- **Liveness watch:** dashboard warnings as the deadline nears.
+- **Handover plan, paperwork drafts and heir chat:** for a released valuable only, for the heir it was released to. The model (`openai/gpt-oss-120b` on Groq, Zero Data Retention on) gets the kind of valuable and, for the chat, the heir's question after redaction; it never sees notes, names, document numbers, salts, commitments or addresses. Placeholders are filled on the droplet. Without a key, fixed templates answer. The model has no tools, and everything it receives or returns is treated as data. Paperwork drafts never contain the owner's note. Heir questions lose identifiers and anything repeating the note before they leave, the heir sees exactly what was sent, answers are rate-limited per account, and each answer's SHA-256 goes into a hash-chained action log. Tests in `services/backend/test/handover.test.ts` fail if any forbidden data reaches a request.
+- **Pays its own way:** earns the fees over x402 and spends them on attestation, release and anchoring fees, so heirs pay nothing.
+
+## Pricing
+
+1,000 CCD once to set up, then 500 CCD a year, paid in CCD over x402 on testnet. On mainnet, fees and valuables move to a stablecoin.
+
+## Honest limits
+
+- The executor is trusted for the off-chain proof check: it verifies the heir's proof, then attests the claim on-chain.
+- The droplet can technically decrypt sealed notes and the commitment salts.
+- Testnet identities are not real identity documents.
+- Valuables held by the contract are CCD only, until stablecoin support.
+- Balcon releases the map, not the gold: anything held elsewhere is still collected by the heir.
+- An heir's credential must be valid beyond the current month (the SDK treats a credential as expired from the start of its expiry month).
+- Concordium ID proofs travel over WalletConnect. `@walletconnect/sign-client`, pulled in by `@concordium/wallet-connectors`, is under the WalletConnect Community License from Reown, Inc., royalty-free for development and non-commercial use; a paid licence may apply above usage thresholds. `@walletconnect/modal` is deprecated by its publisher and comes in through `@concordium/wallet-connectors` 0.10.0.
+- The Concordium Wallet is not yet an heir path: see `docs/concordium-wallet.md`.
+
+## Path to mainnet
+
+- Stablecoin valuables and fees.
+- A security audit of the contract and the executor.
+- Key custody: the executor key, the notes key and the salts split or moved to hardware; notes and salts in separate custody.
+- Email and backup-contact outreach before a deadline.
+- Non-custodial onboarding through the Concordium ID app SDK.
+- Professional executor licences for notaries, lawyers and wealth managers.
+
+## Repository
+
+- `contracts/balcon_estate`: the contract and its tests, with deliberate-break checks (`scripts/mutation_check.py`).
+- `services/backend`: the executor (claims, sponsor, x402, notes, agent tasks), deployed to a droplet as release `backend-<commit>`.
+- `apps/web`: the site on Vercel.
+- `docs`: the end-to-end runbook, the run record, agent registration, the Concordium Wallet investigation, the video script and slides, screenshots.
+
+## Fonts
+
+Self-hosted in `apps/web/public/fonts`, each under the SIL Open Font License 1.1 (licence files alongside).
+
+| File | Source | SHA-256 |
+| --- | --- | --- |
+| `InstrumentSerif-Regular.woff2` | https://raw.githubusercontent.com/Instrument/instrument-serif/65c0ef225f386a3c7e87570a4aa9cc0262c2fd81/fonts/webfonts/InstrumentSerif-Regular.woff2 | `ca21b99b0d6b88a0dc34cebfe48104611e5c7f8f92746bed26c37aa470174322` |
+| `InstrumentSerif-Italic.woff2` | https://raw.githubusercontent.com/Instrument/instrument-serif/65c0ef225f386a3c7e87570a4aa9cc0262c2fd81/fonts/webfonts/InstrumentSerif-Italic.woff2 | `4f7aacc18d491dea8778bbc591db87b9455625899ed5f913957e7fd82604c294` |
+| `Geist-Variable.woff2` | https://raw.githubusercontent.com/vercel/geist-font/ef2597cfc42f4797676df105517ccc0a1cfa6569/packages/next/dist/fonts/geist-sans/Geist-Variable.woff2 | `2ffebe993e969069a9789d15164b7715d42491b5835516c5e3b935d5f81b05f1` |
+| `GeistMono-Variable.woff2` | https://raw.githubusercontent.com/vercel/geist-font/ef2597cfc42f4797676df105517ccc0a1cfa6569/packages/next/dist/fonts/geist-mono/GeistMono-Variable.woff2 | `afaacc4c5fbba89d2ebf7a02dc4070208540874592a5504d57175782fe893101` |
+| `OFL-InstrumentSerif.txt` | https://raw.githubusercontent.com/Instrument/instrument-serif/65c0ef225f386a3c7e87570a4aa9cc0262c2fd81/OFL.txt | licence |
+| `OFL-Geist.txt` | https://raw.githubusercontent.com/vercel/geist-font/ef2597cfc42f4797676df105517ccc0a1cfa6569/OFL.txt | licence |
 
 ## Sealed notes
 
@@ -40,6 +120,6 @@ The owner pays over x402 in CCD, following Concordium's x402 integration flow.
 
 **Passkey in the same step.** With the browser wallet, the dashboard creates the passkey first and the fee transfer carries a memo: the CBOR text `balcon-passkey:` followed by SHA-256 of the passkey's registration challenge. The backend links the passkey only if the finalized transfer came from that account with exactly that memo, so paying also proves the account and logs in. The mobile wallet cannot send a transfer with a memo over WalletConnect (its handler accepts plain transfers, contract calls and token updates only), so mobile owners pay with a plain transfer and link the passkey with one wallet message signature.
 
-**What a lapsed year changes.** Only sponsored edits (`editItems`, `addItem`, `updateItem`, `deposit`), new estates, and new heir or note uploads pause until renewal. Check-ins (wallet or one-tap), withdraw, setting the heartbeat key, heir claims, attest and release never read the year and keep working; `services/backend/test/lapsed.test.ts` runs each of them for a lapsed owner.
+**What a lapsed year changes.** Only sponsored edits (`editItems`, `addItem`, `updateItem`, `deposit`), new setups, and new heir or note uploads pause until renewal. Check-ins (wallet or one-tap), withdraw, setting the heartbeat key, heir claims, attest and release never read the year and keep working; `services/backend/test/lapsed.test.ts` runs each of them for a lapsed owner.
 
 **Owner setup: three wallet moments, then none.** (1) Pay the setup fee and the first year in one transfer; with the browser wallet this also links the passkey. (2) Set up, which also sets this device's one-tap check-in key in the same signature. (3) Save all valuables, with their sealed notes and heirs, in one `editItems` call. After that the owner logs in with the passkey and checks in with one tap. The heir never touches a wallet.
