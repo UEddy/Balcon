@@ -109,7 +109,7 @@ The bar is a product a top-tier VC would fund: calm, precise and trustworthy lik
 
 **Identity (options; Eddy picks)**
 
-- **Core motif: the threshold.** A balcony is the edge between inside and outside, like the handover between generations. Decided 6 Dec: the brand leads with the wordmark "Balcon" in Instrument Serif; no door or keyhole anywhere. Favicon and app icon: decided 6 Dec, option (k) "the thread": an ink line that loops once and carries on in brass (docs/brand/option-k-thread.svg, served as apps/web/public/favicon.svg).
+- **Core motif: the threshold.** A balcony is the edge between inside and outside, like the handover between generations. Decided 6 Dec: the brand leads with the wordmark "Balcon" in Instrument Serif; no door or keyhole anywhere. Favicon and app icon: decided 6 Dec, option (k) "the thread": an ink line that makes one round loop and carries on in brass, the brass tail clearly longer than the ink lead-in so it reads as passed on from left to right; the wordmark stays the main brand (docs/brand/option-k-thread.svg, served as apps/web/public/favicon.svg).
 - **Palette:** near-black ink, warm paper cream, and one accent, heirloom brass. Brass appears only where value moves (release, payout, the agent's badge), so colour carries meaning.
 - **Type:** an editorial serif for headlines (Fraunces or Instrument Serif, both open licence) with a clean sans for UI and a mono for on-chain data (addresses, hashes, timestamps). Fonts bundled, not loaded from a CDN.
 - **Mood references (thinking, not visuals):** A24 film atmosphere for restraint and silence, Saul Bass for bold shape storytelling.
