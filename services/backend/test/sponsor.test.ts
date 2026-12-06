@@ -105,15 +105,20 @@ describe("heartbeat", () => {
   });
 
   it("accepts a correctly signed heartbeat that meets every contract rule", async () => {
-    expect(await checkHeartbeat(signed(3n, EXP), hdeps())).toEqual({ ok: true });
+    expect(await checkHeartbeat(signed(3n, EXP), hdeps(), b58(OWNER))).toEqual({ ok: true });
+  });
+
+  it("needs the owner's passkey session", async () => {
+    expect(await checkHeartbeat(signed(3n, EXP), hdeps(), undefined)).toEqual({ ok: false, reason: "not-logged-in" });
+    expect(await checkHeartbeat(signed(3n, EXP), hdeps(), b58(STRANGER))).toEqual({ ok: false, reason: "not-owner" });
   });
 
   it("refuses a signature by another key, or over another estate", async () => {
     const other = generateKeyPairSync("ed25519");
     const req = { ...signed(3n, EXP), signatureHex: sign(null, heartbeatMessage(ESTATE, 3n, EXP), other.privateKey).toString("hex") };
-    expect(await checkHeartbeat(req, hdeps())).toEqual({ ok: false, reason: "bad-signature" });
+    expect(await checkHeartbeat(req, hdeps(), b58(OWNER))).toEqual({ ok: false, reason: "bad-signature" });
     const otherEstate = { ...signed(3n, EXP, { index: 7002n, subindex: 0n }), estate: ESTATE };
-    expect(await checkHeartbeat(otherEstate, hdeps())).toEqual({ ok: false, reason: "bad-signature" });
+    expect(await checkHeartbeat(otherEstate, hdeps(), b58(OWNER))).toEqual({ ok: false, reason: "bad-signature" });
   });
 
   it("refuses each state the contract would reject", async () => {
@@ -127,7 +132,7 @@ describe("heartbeat", () => {
       [view({ heartbeatStreak: 2 }), 3n, EXP, "streak-cap"],
     ];
     for (const [v, nonce, exp, reason] of cases) {
-      expect(await checkHeartbeat(signed(nonce, exp), hdeps(v)), reason).toEqual({ ok: false, reason });
+      expect(await checkHeartbeat(signed(nonce, exp), hdeps(v), b58(OWNER)), reason).toEqual({ ok: false, reason });
     }
   });
 

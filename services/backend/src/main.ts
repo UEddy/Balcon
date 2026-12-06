@@ -96,7 +96,7 @@ function main() {
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),
     },
     heartbeat: {
-      check: (req) => checkHeartbeat(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, limiter: heartbeatLimiter, now: Date.now }),
+      check: (req, account) => checkHeartbeat(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, limiter: heartbeatLimiter, now: Date.now }, account),
       submit: (req) => sponsor.submitHeartbeat(req.estate, req.nonce, req.expiryMs, new Uint8Array(Buffer.from(req.signatureHex, "hex"))),
     },
   });

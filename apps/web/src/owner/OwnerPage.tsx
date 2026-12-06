@@ -4,17 +4,22 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { checkIn, createEstate, loginPasskey, paySetupFee, realWaiter, registerPasskey, saveMap, sessionAccount, type AppConfig, type EstateRef, type FlowWallet } from "../estate/flows";
+import { createEstate, loginPasskey, paySetupFee, realWaiter, registerPasskey, saveMap, sessionAccount, type AppConfig, type EstateRef, type FlowWallet } from "../estate/flows";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
+import { CheckInPanel } from "./CheckInPanel";
 
-interface EstateJson {
+export interface EstateJson {
   owner: string;
   status: { kind: string; since?: string };
   lastCheckin: string;
   checkinIntervalMs: string;
   challengePeriodMs: string;
   items: { id: number; kind: string; amountMicroCcd: string; attestation: unknown; released: boolean }[];
+  heartbeatKeyHex: string | null;
+  heartbeatNonce: string;
+  heartbeatStreak: number;
+  maxHeartbeatStreak: number;
 }
 
 const DAY_MS = 86_400_000n;
@@ -208,9 +213,17 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
               )}
 
               <h3>{COPY.checkInTitle}</h3>
-              <button disabled={!!busy || view?.status.kind !== "Active"} onClick={() => void run("checkin", async () => { const tx = await checkIn(fetchApi, flowWallet, estate, realWaiter); await refresh(estate); return `Checked in (${tx}).`; })}>
-                {COPY.checkIn}
-              </button>
+              {view && (
+                <CheckInPanel
+                  estate={estate}
+                  view={view}
+                  loggedIn={!!session}
+                  busy={!!busy}
+                  run={run}
+                  flowWallet={flowWallet}
+                  refresh={() => refresh(estate)}
+                />
+              )}
             </>
           )}
         </section>
