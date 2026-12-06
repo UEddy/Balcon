@@ -130,7 +130,7 @@ describe("owner flows", () => {
 describe("heir flow", () => {
   it("anchors, asks the ID app, then completes the claim with the app's answer", async () => {
     const { claimItem } = await import("../src/estate/flows");
-    const { readClaimLink } = await import("../src/heir/HeirPage");
+    const { readClaimLink, claimLinkPath } = await import("../src/heir/claimLink");
     const { api, calls } = fakeApi((_m, path) =>
       path === "/api/claims/start" ? res(200, { claimId: "c-1", request: { r: 1 } }) : res(200, { heir: OWNER, requestAnchorTx: "a", auditAnchorTx: "b", attestTx: "c" }),
     );
@@ -139,7 +139,9 @@ describe("heir flow", () => {
     expect(r.heir).toBe(OWNER);
     expect(steps).toEqual(["anchoring", "waiting-for-app", "checking"]);
     expect(calls.map((c) => c.body)).toEqual([{ estate: ESTATE, itemId: 2, connectionId: "topic" }, { claimId: "c-1", presentation: { answer: { r: 1 } } }]);
-    expect(readClaimLink("?estate=7001&item=3")).toEqual({ estate: ESTATE, itemId: 3 });
-    expect(readClaimLink("?estate=x")).toEqual({});
+    expect(readClaimLink("?v=7001&i=3")).toEqual({ estate: ESTATE, itemId: 3 });
+    expect(claimLinkPath(ESTATE, 3)).toBe("/heir?v=7001&i=3");
+    expect(readClaimLink("?v=x")).toEqual({});
+    expect(readClaimLink("?estate=7001&item=3")).toEqual({});
   });
 });
