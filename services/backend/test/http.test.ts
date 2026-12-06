@@ -37,7 +37,9 @@ async function start(over: Partial<AppDeps> = {}) {
     },
     openClaims: async (e) => (e.index === 7001n ? { opened: true, tx: "66".repeat(32) } : e.index === 7002n ? { refused: "rate-limited" } : { refused: "not-a-balcon-estate" }),
     registrySchema: async () => "AAEC",
-    handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null } } : { ok: false, reason: "bad-token" }),
+    handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null, documents: ["completion-notice"] } } : { ok: false, reason: "bad-token" }),
+    paperwork: async (token, document) => (token === "ab".repeat(32) ? (document === "completion-notice" ? { ok: true, draft: { document, title: "t", body: "b", wording: "template", model: null, templateHash: "00", logHead: "11" } } : { ok: false, reason: "document-not-for-this-valuable" }) : { ok: false, reason: "not-released" }),
+    heirChat: async (token, question) => (token === "ab".repeat(32) ? { ok: true, answer: { answer: "a", questionSent: question, redacted: false, wording: "template", model: null, answerHash: "22", logHead: "33" } } : token === "ee".repeat(32) ? { ok: false, reason: "rate-limited" } : { ok: false, reason: "not-released" }),
     log: (l) => logs.push(l),
     ...over,
   };
@@ -59,6 +61,20 @@ describe("http api", () => {
     expect(await post("/api/estates/7001/0/open-claims", {})).toEqual({ status: 200, body: { opened: true, tx: "66".repeat(32) } });
     expect((await post("/api/estates/7002/0/open-claims", {})).status).toBe(429);
     expect(await post("/api/estates/9/0/open-claims", {})).toEqual({ status: 404, body: { error: "not-a-balcon-estate" } });
+  });
+
+  it("serves paperwork drafts and heir chat answers only through a token in the body", async () => {
+    const { post, base } = await start();
+    expect((await post("/api/paperwork", { token: "ab".repeat(32), document: "completion-notice" })).body).toMatchObject({ title: "t", logHead: "11" });
+    expect(await post("/api/paperwork", { token: "ab".repeat(32), document: "custodian-letter" })).toEqual({ status: 403, body: { error: "document-not-for-this-valuable" } });
+    expect(await post("/api/paperwork", { token: "cd".repeat(32), document: "completion-notice" })).toEqual({ status: 403, body: { error: "not-released" } });
+    expect((await post("/api/paperwork", { token: "ab".repeat(32), document: "anything" })).status).toBe(400);
+    expect((await post("/api/heir-chat", { token: "ab".repeat(32), question: "How do I collect it?" })).body).toMatchObject({ answer: "a", answerHash: "22" });
+    expect(await post("/api/heir-chat", { token: "cd".repeat(32), question: "q" })).toEqual({ status: 403, body: { error: "not-released" } });
+    expect(await post("/api/heir-chat", { token: "ee".repeat(32), question: "q" })).toEqual({ status: 429, body: { error: "rate-limited" } });
+    expect((await post("/api/heir-chat", { token: "ab".repeat(32), question: "x".repeat(601) })).status).toBe(400);
+    expect((await post("/api/heir-chat", { token: "ab".repeat(32), question: "q", extra: 1 })).status).toBe(400);
+    expect((await fetch(`${base}/api/heir-chat`)).status).toBe(404);
   });
 
   it("serves the handover plan for a token in the body only", async () => {

@@ -3,7 +3,18 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { claimItem, handoverPlan, type ClaimResult, type EstateRef, type HandoverPlan } from "../estate/flows";
+import {
+  QUESTION_MAX,
+  askHeirGuide,
+  claimItem,
+  handoverPlan,
+  paperworkDraft,
+  type ClaimResult,
+  type EstateRef,
+  type HandoverPlan,
+  type HeirAnswer,
+  type PaperworkDraft,
+} from "../estate/flows";
 import { handoverToken, saveHandoverToken } from "./handoverToken";
 import { COPY, errorText } from "../copy";
 import { IdAppPairing } from "../wallet/IdAppPairing";
@@ -29,6 +40,11 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [result, setResult] = useState<ClaimResult>();
   const [plan, setPlan] = useState<HandoverPlan>();
   const [planLoading, setPlanLoading] = useState(false);
+  const [planToken, setPlanToken] = useState<string>();
+  const [draft, setDraft] = useState<PaperworkDraft>();
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<HeirAnswer>();
+  const [agentBusy, setAgentBusy] = useState(false);
   const [opening, setOpening] = useState(false);
   const [openTx, setOpenTx] = useState<string>();
   const [error, setError] = useState("");
@@ -78,6 +94,9 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const openPlan = async (token: string) => {
     setError("");
     setPlan(undefined);
+    setDraft(undefined);
+    setAnswer(undefined);
+    setPlanToken(token);
     setPlanLoading(true);
     try {
       setPlan(await handoverPlan(fetchApi, token));
@@ -85,6 +104,33 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       setError(errorText(e));
     } finally {
       setPlanLoading(false);
+    }
+  };
+
+  const openDraft = async (document: PaperworkDraft["document"]) => {
+    if (!planToken) return;
+    setError("");
+    setAgentBusy(true);
+    try {
+      setDraft(await paperworkDraft(fetchApi, planToken, document));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setAgentBusy(false);
+    }
+  };
+
+  const ask = async () => {
+    if (!planToken) return;
+    setError("");
+    setAgentBusy(true);
+    try {
+      setAnswer(await askHeirGuide(fetchApi, planToken, question));
+      setQuestion("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setAgentBusy(false);
     }
   };
 
@@ -199,6 +245,62 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                 {COPY.planLogged} <code>{plan.actionLogTx}</code>
               </small>
             </p>
+          )}
+          {plan.documents.length > 0 && (
+            <>
+              <h3>{COPY.paperwork.title}</h3>
+              <p>{COPY.paperwork.intro}</p>
+              <p>
+                {plan.documents.map((d) => (
+                  <button key={d} disabled={agentBusy} onClick={() => void openDraft(d)}>
+                    {COPY.paperwork.documents[d]}
+                  </button>
+                ))}
+              </p>
+              {draft && (
+                <>
+                  <p>
+                    <strong>{draft.title}</strong>
+                  </p>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{draft.body}</p>
+                  <p>{COPY.planCheck}</p>
+                  <p>
+                    <small>
+                      {draft.wording === "model" && draft.model ? COPY.paperwork.wordingModel(draft.model) : COPY.paperwork.wordingTemplate} {COPY.paperwork.logged}{" "}
+                      <code>{draft.logHead}</code>
+                    </small>
+                  </p>
+                </>
+              )}
+            </>
+          )}
+          <h3>{COPY.guide.title}</h3>
+          <p>{COPY.guide.intro}</p>
+          <label>
+            {COPY.guide.label}
+            <textarea value={question} maxLength={QUESTION_MAX} rows={3} onChange={(e) => setQuestion(e.target.value)} />
+          </label>
+          <p>
+            <small>{COPY.guide.left(QUESTION_MAX - question.length)}</small>{" "}
+            <button disabled={agentBusy || !question.trim()} onClick={() => void ask()}>
+              {agentBusy ? COPY.guide.asking : COPY.guide.ask}
+            </button>
+          </p>
+          {answer && (
+            <div aria-live="polite">
+              <p style={{ whiteSpace: "pre-wrap" }}>{answer.answer}</p>
+              <p>
+                <small>
+                  {COPY.guide.sent} "{answer.questionSent}". {answer.redacted ? COPY.guide.redacted : ""}
+                </small>
+              </p>
+              <p>
+                <small>
+                  {answer.wording === "model" && answer.model ? COPY.guide.wordingModel(answer.model) : COPY.guide.wordingTemplate} {COPY.guide.answerHash}{" "}
+                  <code>{answer.answerHash}</code>
+                </small>
+              </p>
+            </div>
           )}
         </section>
       )}

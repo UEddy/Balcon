@@ -15,6 +15,9 @@ import { NoteBody, uploadNote, type NoteDeps } from "./notes.js";
 import type { EstateJson, TxJson } from "./reads.js";
 import { PAYMENT_HEADERS, encodeHeader, type YearOutcome, type yearStatus } from "./x402.js";
 import type { HandoverPlan, HandoverRefusal } from "./handover.js";
+import type { PaperworkDraft } from "./paperwork.js";
+import type { ChatAnswer } from "./heirChat.js";
+import { PAPERWORK_DOCUMENTS } from "./groq.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
@@ -60,9 +63,15 @@ export interface AppDeps {
   /** The testnet Agent Registry module's embedded schema, base64, for the owner's registry page. */
   registrySchema(): Promise<string | undefined>;
   handover(token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }>;
+  paperwork(token: string, document: (typeof PAPERWORK_DOCUMENTS)[number]): Promise<{ ok: true; draft: PaperworkDraft } | { ok: false; reason: HandoverRefusal | "document-not-for-this-valuable" }>;
+  heirChat(token: string, question: string): Promise<{ ok: true; answer: ChatAnswer } | { ok: false; reason: HandoverRefusal | "rate-limited" | "bad-question" }>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
+}
+
+function heirStatus(reason: string): number {
+  return reason === "bad-token" || reason === "token-expired" ? 401 : reason === "item-not-found" ? 404 : 403;
 }
 
 class HttpError extends Error {
@@ -139,8 +148,26 @@ export function createApp(deps: AppDeps) {
     const { token } = parse(z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), req.body);
     const r = await deps.handover(token);
     res.set("Cache-Control", "no-store");
-    if (!r.ok) throw new HttpError(r.reason === "bad-token" || r.reason === "token-expired" ? 401 : r.reason === "item-not-found" ? 404 : 403, r.reason);
+    if (!r.ok) throw new HttpError(heirStatus(r.reason), r.reason);
     res.json(r.plan);
+  });
+
+  // Agent task (b): one paperwork draft for a released valuable.
+  app.post("/api/paperwork", async (req, res) => {
+    const { token, document } = parse(z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), document: z.enum(PAPERWORK_DOCUMENTS) }).strict(), req.body);
+    const r = await deps.paperwork(token, document);
+    res.set("Cache-Control", "no-store");
+    if (!r.ok) throw new HttpError(heirStatus(r.reason), r.reason);
+    res.json(r.draft);
+  });
+
+  // Agent task (c): the heir chat, only for the heir a valuable was released to.
+  app.post("/api/heir-chat", async (req, res) => {
+    const { token, question } = parse(z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), question: z.string().min(1).max(600) }).strict(), req.body);
+    const r = await deps.heirChat(token, question);
+    res.set("Cache-Control", "no-store");
+    if (!r.ok) throw new HttpError(r.reason === "rate-limited" ? 429 : r.reason === "bad-question" ? 400 : heirStatus(r.reason), r.reason);
+    res.json(r.answer);
   });
 
   app.post("/api/sponsor", async (req, res) => {

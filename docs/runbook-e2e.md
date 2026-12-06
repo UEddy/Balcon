@@ -90,6 +90,8 @@ journalctl -u balcon-backend --since "30 min ago" --no-pager | grep -E "released
 | --- | --- | --- | --- |
 | PC browser (the same browser that claimed) | none | Next to **Demo gold** press **Open handover plan**. | "Handover plan: Valuable 2 of 2": steps that start with your fake note, a letter draft with blanks like [your full name], who wrote the wording, and "Logged on-chain: <hash>". Record as **R9a**. |
 | PC browser | none | Same for **Demo CCD**. | A plan saying 10 CCD was paid to your account in the release transaction. Record as **R9b**. |
+| PC browser | none | Open **Demo gold**'s plan again. Under **Paperwork** press **Letter to the bank or custodian**. | A letter with your release transaction and blanks like [your full name], and no words from your note. "Recorded in the agent's log: <hash>". |
+| PC browser | none | Under **Ask about this valuable** type `How do I collect it from Example Bank?` and press **Ask**. | An answer, then "What the assistant received:" with Example Bank shown as [removed], and an answer fingerprint. |
 
 ## Transaction record
 

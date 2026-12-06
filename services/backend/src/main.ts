@@ -20,6 +20,8 @@ import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
 import { handoverPlan, issueAccess } from "./handover.js";
+import { paperworkDraft } from "./paperwork.js";
+import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 
 const RELEASE_EVERY_MS = 30_000;
@@ -107,6 +109,8 @@ async function main(): Promise<void> {
 
   // The model writes wording with placeholders only; without a key, fixed templates are used.
   const model = config.GROQ_API_KEY ? new GroqModel(config.GROQ_API_KEY) : undefined;
+  // Per heir account (the token's payout account), never per IP or forwarded header.
+  const chatLimiter = new RateLimiter(10, 200, 3_600_000);
   const handoverDeps = {
     access: (h: string) => store.access(h),
     readEstate: (e: { index: bigint; subindex: bigint }) => chain.readEstate(e),
@@ -124,6 +128,8 @@ async function main(): Promise<void> {
   const app = createApp({
     claims,
     handover: (token) => handoverPlan(handoverDeps, token),
+    paperwork: (token, document) => paperworkDraft({ ...handoverDeps, logAction: (e) => store.logAction(e) }, token, document),
+    heirChat: (token, question) => heirChat({ ...handoverDeps, logAction: (e) => store.logAction(e), limit: (heir) => chatLimiter.take(heir) }, token, question),
     registrySchema: async () => {
       registrySchema ??= grpc
         .getEmbeddedSchema(ModuleReference.fromHexString(TESTNET_REGISTRY_MODULE))
