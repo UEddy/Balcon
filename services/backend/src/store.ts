@@ -1,19 +1,19 @@
 /**
  * Backend storage on Node's built-in SQLite. Holds nominee salts, sealed
  * notes (encrypted; the notes key is never stored here), and which
- * payments have bought a setup, the sponsor's spend per day, passkey
+ * payments have bought a year for which owner account, the sponsor's spend per day, passkey
  * public keys and session token hashes. No keys,
  * no personal data.
  */
 import { DatabaseSync } from "node:sqlite";
 import type { EstateRef, NomineeSecret, SecretStore } from "./claims.js";
 import { COMMITTED_ATTRIBUTES, type CommittedAttribute } from "./commitment.js";
-import type { FeeLedger } from "./setupFee.js";
+import { addYear, type YearLedger } from "./yearFee.js";
 import type { SpendLedger } from "./spendCap.js";
 import type { PasskeyStore } from "./auth.js";
 import type { WebAuthnCredential } from "@simplewebauthn/server";
 
-export class Store implements SecretStore, FeeLedger, SpendLedger, PasskeyStore {
+export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore {
   private readonly db: DatabaseSync;
 
   constructor(path: string) {
@@ -59,9 +59,14 @@ export class Store implements SecretStore, FeeLedger, SpendLedger, PasskeyStore 
         day TEXT PRIMARY KEY,
         micro_ccd TEXT NOT NULL
       ) STRICT;
-      CREATE TABLE IF NOT EXISTS fee_payment (
+      CREATE TABLE IF NOT EXISTS year_payment (
         tx_hash TEXT PRIMARY KEY,
-        estate_ref TEXT NOT NULL UNIQUE
+        account TEXT NOT NULL,
+        paid_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS owner_year (
+        account TEXT PRIMARY KEY,
+        paid_until INTEGER NOT NULL
       ) STRICT;
     `);
   }
@@ -113,16 +118,30 @@ export class Store implements SecretStore, FeeLedger, SpendLedger, PasskeyStore 
     this.db.prepare("DELETE FROM session WHERE token_hash = ?").run(tokenHash);
   }
 
-  /** The payment that bought this estate's setup, if any. */
-  paidTx(estateRef: string): string | undefined {
-    const row = this.db.prepare("SELECT tx_hash FROM fee_payment WHERE estate_ref = ?").get(estateRef) as { tx_hash: string } | undefined;
-    return row?.tx_hash;
+  paidUntil(account: string): number | undefined {
+    const row = this.db.prepare("SELECT paid_until FROM owner_year WHERE account = ?").get(account) as { paid_until: number } | undefined;
+    return row?.paid_until;
   }
 
-  /** Records a payment once; refused if the payment or the estate was already used. */
-  claim(txHash: string, estateRef: string): boolean {
-    const r = this.db.prepare("INSERT OR IGNORE INTO fee_payment VALUES (?, ?)").run(txHash.toLowerCase(), estateRef);
-    return r.changes === 1;
+  /** Counts a payment once and extends the account by a year, in one transaction. */
+  claimYear(txHash: string, account: string, now: number): { paidUntil: number; fresh: boolean } | undefined {
+    const key = txHash.toLowerCase();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const used = this.db.prepare("SELECT account FROM year_payment WHERE tx_hash = ?").get(key) as { account: string } | undefined;
+      if (used) {
+        this.db.exec("ROLLBACK");
+        return used.account === account ? { paidUntil: this.paidUntil(account)!, fresh: false } : undefined;
+      }
+      const next = addYear(Math.max(now, this.paidUntil(account) ?? 0));
+      this.db.prepare("INSERT INTO year_payment VALUES (?, ?, ?)").run(key, account, now);
+      this.db.prepare("INSERT INTO owner_year VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET paid_until = excluded.paid_until").run(account, next);
+      this.db.exec("COMMIT");
+      return { paidUntil: next, fresh: true };
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
 
   add(day: string, amountMicroCcd: bigint, capMicroCcd: bigint): { ok: boolean; spentMicroCcd: bigint } {

@@ -10,6 +10,7 @@ import { ApiError, base64Json, errorCode, ok, type Api } from "./api";
 import { CHECK_IN_PARAMETER_HEX, editItemsParameterHex, initParameterHex, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
 import type { CommittedAttribute } from "../commitment";
 import { fromHex, looksSecret, sealNote } from "../notes/seal";
+import { adoptPendingKey, newPendingKey, publicKeyHex, type KeyStore } from "../heartbeat/deviceKey";
 
 export const TESTNET_CAIP2 = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
 export const SCHEME = "exact-txhash";
@@ -23,7 +24,8 @@ export interface AppConfig {
   network: "testnet";
   executor: string;
   moduleRef: string;
-  setupFeeMicroCcd: string;
+  /** The yearly fee per owner account, in microCCD. */
+  yearlyFeeMicroCcd: string;
   /** Executor's P-256 public key that notes are sealed to (65 bytes, hex). */
   notesPublicKeyHex: string;
 }
@@ -33,6 +35,9 @@ export interface FlowWallet {
   account(): string;
   sendSponsored(tx: Transaction.Signable): Promise<string>;
   sendTransfer(to: string, microCcd: bigint): Promise<string>;
+  /** True if this wallet can send a transfer with a memo (the browser wallet). */
+  canSendMemo(): boolean;
+  sendTransferWithMemo(to: string, microCcd: bigint, memo: Uint8Array): Promise<string>;
   signMessage(message: string): Promise<AccountTransactionSignature>;
 }
 
@@ -81,6 +86,26 @@ export async function createEstate(api: Api, wallet: FlowWallet, settings: Omit<
   return { estate: contract, tx: hash };
 }
 
+/**
+ * Creates the estate and, if this browser can keep a device key, sets that
+ * key for one-tap check-ins in the same wallet signature. The key is made
+ * first under the owner's account and filed under the new contract once init
+ * finalizes.
+ */
+export async function createWithDeviceKey(
+  api: Api,
+  wallet: FlowWallet,
+  settings: Omit<InitSettings, "executor" | "heartbeatKeyHex">,
+  keys: { store: KeyStore; supported: boolean },
+  w: Waiter,
+): Promise<{ estate: EstateRef; tx: string; oneTap: boolean }> {
+  const account = wallet.account();
+  const heartbeatKeyHex = keys.supported ? await publicKeyHex(await newPendingKey(keys.store, "testnet", account)) : null;
+  const r = await createEstate(api, wallet, { ...settings, heartbeatKeyHex }, w);
+  const oneTap = heartbeatKeyHex !== null && (await adoptPendingKey(keys.store, "testnet", account, r.estate));
+  return { ...r, oneTap };
+}
+
 export interface PaymentRequirements {
   scheme: string;
   network: string;
@@ -91,16 +116,48 @@ export interface PaymentRequirements {
   extra: Record<string, unknown>;
 }
 
+export interface YearStatus {
+  paidUntil: string | null;
+  active: boolean;
+  /** True from 30 days before expiry, and whenever the year is not paid. */
+  renewOpen: boolean;
+  feeMicroCcd: string;
+}
+
+export async function yearStatus(api: Api, account: string): Promise<YearStatus> {
+  return ok<YearStatus>(await api.get(`/api/owners/${account}/year`));
+}
+
 /**
- * Pays the setup fee over x402: read the 402 requirements, check they are
- * the ones this app expects, send the transfer from the owner's wallet, then
- * retry with the Payment Payload in PAYMENT-SIGNATURE until the backend sees
- * it finalized.
+ * The memo that links a passkey to the paying account: CBOR text
+ * "balcon-passkey:" and SHA-256 of the registration challenge in hex. Same
+ * bytes as services/backend/src/auth.ts passkeyMemo.
  */
-export async function paySetupFee(api: Api, wallet: FlowWallet, estate: EstateRef, w: Waiter): Promise<{ txHash: string; alreadyPaid: boolean }> {
-  const path = `/api/estates/${estate.index}/${estate.subindex}/setup`;
+export async function passkeyMemo(challenge: string, subtle: SubtleCrypto = crypto.subtle): Promise<Uint8Array> {
+  const digest = new Uint8Array(await subtle.digest("SHA-256", new TextEncoder().encode(challenge)));
+  const text = new TextEncoder().encode("balcon-passkey:" + Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join(""));
+  const out = new Uint8Array(2 + text.length);
+  out.set([0x78, text.length]);
+  out.set(text, 2);
+  return out;
+}
+
+/** "linked": the payment's memo linked a new passkey and logged in. "not-asked": no passkey went with it. Otherwise the refusal code. */
+export type PasskeyLink = "linked" | "not-asked" | string;
+
+/**
+ * Pays one year of the fee over x402: read the 402 requirements, check they
+ * are the ones this app expects, send the transfer from the owner's wallet,
+ * then retry with the Payment Payload in PAYMENT-SIGNATURE until the backend
+ * sees it finalized. With `webauthn` and a wallet that can send a memo, a
+ * passkey is created first and the transfer's memo links it to the account,
+ * so paying also logs in. Without memo support the caller adds the passkey
+ * with a wallet message signature afterwards.
+ */
+export async function payYear(api: Api, wallet: FlowWallet, webauthn: BrowserWebAuthn | undefined, w: Waiter): Promise<{ paidUntil: string; txHash: string; passkey: PasskeyLink }> {
+  const account = wallet.account();
+  const path = `/api/owners/${account}/year`;
   const first = await api.post(path, {});
-  if (first.status === 200) return { txHash: (first.body as { txHash: string }).txHash, alreadyPaid: true };
   if (first.status !== 402) throw new ApiError(first.status, errorCode(first.body));
   const config = ok<AppConfig>(await api.get("/api/config"));
   const accepted = (first.body as { accepts: PaymentRequirements[] }).accepts?.[0];
@@ -110,15 +167,29 @@ export async function paySetupFee(api: Api, wallet: FlowWallet, estate: EstateRe
     accepted.network !== TESTNET_CAIP2 ||
     accepted.asset !== "CCD" ||
     accepted.payTo !== config.executor ||
-    accepted.amount !== config.setupFeeMicroCcd
+    accepted.amount !== config.yearlyFeeMicroCcd
   ) {
     throw new FlowError("unexpected-payment-requirements");
   }
-  const txHash = await wallet.sendTransfer(accepted.payTo, BigInt(accepted.amount));
+
+  let txHash: string;
+  let body: Record<string, unknown> = {};
+  if (webauthn && wallet.canSendMemo()) {
+    const { options } = ok<{ options: PublicKeyCredentialCreationOptionsJSON }>(await api.post("/api/auth/register/options", { account }));
+    const passkey = await webauthn.startRegistration({ optionsJSON: options });
+    txHash = await wallet.sendTransferWithMemo(accepted.payTo, BigInt(accepted.amount), await passkeyMemo(options.challenge));
+    body = { passkey };
+  } else {
+    txHash = await wallet.sendTransfer(accepted.payTo, BigInt(accepted.amount));
+  }
+
   const header = { "PAYMENT-SIGNATURE": base64Json({ x402Version: 2, accepted, payload: { txHash } }) };
   for (let i = 0; i < w.tries; i++) {
-    const r = await api.post(path, {}, header);
-    if (r.status === 200) return { txHash, alreadyPaid: false };
+    const r = await api.post(path, body, header);
+    if (r.status === 200) {
+      const b = r.body as { paidUntil: string; passkey?: string };
+      return { paidUntil: b.paidUntil, txHash, passkey: b.passkey ?? "not-asked" };
+    }
     const code = errorCode(r.body);
     if (r.status !== 402 || code !== "not-finalized") throw new FlowError(`payment-refused: ${code}`);
     await w.sleep(w.intervalMs);

@@ -13,7 +13,7 @@ function deps(over: Partial<NomineeDeps> = {}) {
   const store = new Store(":memory:");
   const d: NomineeDeps = {
     estateOwner: async (e) => (e.index === 7001n ? OWNER : undefined),
-    setupPaid: () => true,
+    yearActive: () => true,
     putSecret: store.putSecret.bind(store),
     limit: () => true,
     randomSalt: () => SALT,
@@ -39,13 +39,13 @@ describe("owner salt creation", () => {
     expect(a.ok && b.ok && a.commitmentHex !== b.commitmentHex).toBe(true);
   });
 
-  it("refuses without a session, for someone else's estate, before the setup fee, and for an empty value", async () => {
+  it("refuses without a session, for someone else's estate, while the year has lapsed, and for an empty value", async () => {
     const { d } = deps();
     const owner = AccountAddress.toBase58(OWNER);
     expect(await createNominee(d, undefined, ESTATE, { attribute: "idDocNo", value: "A" })).toEqual({ ok: false, reason: "not-logged-in" });
     expect(await createNominee(d, OTHER, ESTATE, { attribute: "idDocNo", value: "A" })).toEqual({ ok: false, reason: "not-owner" });
     expect(await createNominee(d, owner, { index: 1n, subindex: 0n }, { attribute: "idDocNo", value: "A" })).toEqual({ ok: false, reason: "not-a-balcon-estate" });
-    expect(await createNominee(deps({ setupPaid: () => false }).d, owner, ESTATE, { attribute: "idDocNo", value: "A" })).toEqual({ ok: false, reason: "setup-not-paid" });
+    expect(await createNominee(deps({ yearActive: () => false }).d, owner, ESTATE, { attribute: "idDocNo", value: "A" })).toEqual({ ok: false, reason: "year-lapsed" });
     expect(await createNominee(d, owner, ESTATE, { attribute: "idDocNo", value: " ‐ " })).toEqual({ ok: false, reason: "empty-value" });
     expect(await createNominee(deps({ limit: () => false }).d, owner, ESTATE, { attribute: "idDocNo", value: "A" })).toEqual({ ok: false, reason: "rate-limited" });
   });

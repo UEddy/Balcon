@@ -13,12 +13,13 @@ import { COMMITTED_ATTRIBUTES, nomineeCommitment, normaliseValue } from "./commi
 
 export const NomineeBody = z.object({ attribute: z.enum(COMMITTED_ATTRIBUTES), value: z.string().min(1).max(256) }).strict();
 
-export type NomineeRefusal = "not-logged-in" | "not-owner" | "setup-not-paid" | "empty-value" | "rate-limited" | "not-a-balcon-estate";
+export type NomineeRefusal = "not-logged-in" | "not-owner" | "year-lapsed" | "empty-value" | "rate-limited" | "not-a-balcon-estate";
 
 export interface NomineeDeps {
   /** Owner of a Balcon estate of our module, or undefined. */
   estateOwner(estate: EstateRef): Promise<AccountAddress.Type | undefined>;
-  setupPaid(estate: EstateRef): boolean;
+  /** True while the owner account's paid year runs. */
+  yearActive(owner: AccountAddress.Type): boolean;
   putSecret(estate: EstateRef, commitment: Uint8Array, secret: NomineeSecret): void;
   limit(key: string): boolean;
   randomSalt?: () => Uint8Array;
@@ -34,7 +35,7 @@ export async function createNominee(
   const owner = await deps.estateOwner(estate);
   if (!owner) return { ok: false, reason: "not-a-balcon-estate" };
   if (!AccountAddress.equals(owner, AccountAddress.fromBase58(sessionAccount))) return { ok: false, reason: "not-owner" };
-  if (!deps.setupPaid(estate)) return { ok: false, reason: "setup-not-paid" };
+  if (!deps.yearActive(owner)) return { ok: false, reason: "year-lapsed" };
   const normalised = normaliseValue(body.value);
   if (normalised.length === 0) return { ok: false, reason: "empty-value" };
   if (!deps.limit(`nominee:${sessionAccount}`)) return { ok: false, reason: "rate-limited" };

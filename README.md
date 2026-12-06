@@ -18,12 +18,20 @@ Each valuable can carry a note for the heir: where it is, who holds it, what to 
 - **Honest limit:** the droplet holds the notes key (`BALCON_NOTES_KEY`), so it can technically decrypt any stored note. The release check is enforced in code, not by cryptography. Splitting that key or moving it to hardware is on the path to mainnet in PLAN.md.
 - **No secrets:** the dashboard blocks notes that write out a seed phrase, private key, password or PIN. Saying where they are kept is fine. The owner can replace a note but cannot read it back. Demo notes are fake data only.
 
-## Setup fee: x402 on Concordium
+## Yearly fee: x402 on Concordium
 
-The owner pays the executor's setup fee over x402 in CCD, following Concordium's x402 integration flow.
+Pricing is one price: 1,500 CCD a year per owner account (about $5 at the time of writing; the CCD amount is re-set as CCD moves). Mainnet will charge in a stablecoin. The first year is paid at setup; renewing adds one year from the later of today or the current end date. The amount is `BALCON_YEARLY_FEE_MICROCCD` on the backend.
 
-1. `POST /api/estates/<index>/<subindex>/setup` without payment answers `402` with the payment requirements (x402 version 2), in the JSON body and base64 in the `PAYMENT-REQUIRED` header: scheme `exact-txhash`, network `ccd:4221332d34e1694168c2a0c0b3fd0f27` (Concordium testnet), asset `CCD`, the fee in microCCD, and the executor account as `payTo`.
+The owner pays over x402 in CCD, following Concordium's x402 integration flow.
+
+1. `POST /api/owners/<account>/year` without payment answers `402` with the payment requirements (x402 version 2), in the JSON body and base64 in the `PAYMENT-REQUIRED` header: scheme `exact-txhash`, network `ccd:4221332d34e1694168c2a0c0b3fd0f27` (Concordium testnet), asset `CCD`, the fee in microCCD, and the executor account as `payTo`.
 2. The owner's wallet submits the CCD transfer and gets its transaction hash.
 3. The client retries with a base64 Payment Payload in the `PAYMENT-SIGNATURE` header, as x402 version 2 defines (the backend also reads `X-PAYMENT`, the name in Concordium's guide): `{ "x402Version": 2, "accepted": <the requirements>, "payload": { "txHash": "<hash>" } }`.
    The scheme is named `exact-txhash` because its payload is the hash of a transfer the client already submitted; it is distinct from `@x402/concordium`'s `exact` scheme, whose payload is a signed transaction for the facilitator to submit.
-4. The backend reads the transaction from the node and grants the setup only when it is finalized, succeeded, is a transfer of exactly the fee to the executor, was sent by the estate's owner, and has not paid for anything before. The answer carries a base64 `PAYMENT-RESPONSE` settlement.
+4. The backend reads the transaction from the node and adds a year only when it is finalized, succeeded, is a transfer of exactly the fee to the executor, was sent by that owner account, and has not been counted before. Showing the same payment again changes nothing, so retries are safe. The answer carries a base64 `PAYMENT-RESPONSE` settlement. `GET /api/owners/<account>/year` reports the end date.
+
+**Passkey in the same step.** With the browser wallet, the dashboard creates the passkey first and the fee transfer carries a memo: the CBOR text `balcon-passkey:` followed by SHA-256 of the passkey's registration challenge. The backend links the passkey only if the finalized transfer came from that account with exactly that memo, so paying also proves the account and logs in. The mobile wallet cannot send a transfer with a memo over WalletConnect (its handler accepts plain transfers, contract calls and token updates only), so mobile owners pay with a plain transfer and link the passkey with one wallet message signature.
+
+**What a lapsed year changes.** Only sponsored edits (`editItems`, `addItem`, `updateItem`, `deposit`), new estates, and new heir or note uploads pause until renewal. Check-ins (wallet or one-tap), withdraw, setting the heartbeat key, heir claims, attest and release never read the year and keep working; `services/backend/test/lapsed.test.ts` runs each of them for a lapsed owner.
+
+**Owner setup: three wallet moments, then none.** (1) Pay the first year; with the browser wallet this also links the passkey. (2) Set up, which also sets this device's one-tap check-in key in the same signature. (3) Save all valuables, with their sealed notes and heirs, in one `editItems` call. After that the owner logs in with the passkey and checks in with one tap. The heir never touches a wallet.

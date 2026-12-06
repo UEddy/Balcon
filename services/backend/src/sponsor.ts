@@ -27,6 +27,12 @@ export const SPONSORED_ENTRYPOINTS = {
   checkIn: 30_000n,
 } as const;
 export type SponsoredEntrypoint = keyof typeof SPONSORED_ENTRYPOINTS;
+/**
+ * Edits that need a paid year. Everything else the sponsor pays for (check-in,
+ * withdraw, the heartbeat key) keeps working after a lapse, as do heartbeats,
+ * heir claims, attest and release, which never read the year at all.
+ */
+export const PAID_YEAR_ENTRYPOINTS: readonly SponsoredEntrypoint[] = ["editItems", "addItem", "updateItem", "deposit"];
 export const INIT_ENERGY = 30_000n;
 export const HEARTBEAT_ENERGY = 30_000n;
 /** Largest parameter the protocol accepts (protocol 5 and later). */
@@ -67,6 +73,7 @@ export type SponsorRefusal =
   | "not-owner"
   | "wrong-executor"
   | "amount-not-allowed"
+  | "year-lapsed"
   | "rate-limited";
 
 export type HeartbeatRefusal =
@@ -127,8 +134,16 @@ const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.e
 /** Decides whether the sponsor pays for a request. Reads the chain; signs nothing. */
 export async function planSponsorship(
   req: SponsorRequest,
-  deps: { chain: SponsorChain; moduleRef: string; executor: AccountAddress.Type; limiter: RateLimiter },
+  deps: {
+    chain: SponsorChain;
+    moduleRef: string;
+    executor: AccountAddress.Type;
+    limiter: RateLimiter;
+    /** True while the owner account's paid year runs. */
+    yearActive(account: AccountAddress.Type): boolean;
+  },
 ): Promise<SponsorPlan> {
+  const sender = AccountAddress.fromBase58(req.sender);
   const parameter = new Uint8Array(Buffer.from(req.parameterHex, "hex"));
   if (req.kind === "init") {
     // InitParams starts with the executor's 32-byte address: only estates
@@ -136,6 +151,7 @@ export async function planSponsorship(
     if (parameter.length < 32 || !sameBytes(parameter.subarray(0, 32), new Uint8Array(AccountAddress.toBuffer(deps.executor)))) {
       return { ok: false, reason: "wrong-executor" };
     }
+    if (!deps.yearActive(sender)) return { ok: false, reason: "year-lapsed" };
     if (!deps.limiter.take(req.sender)) return { ok: false, reason: "rate-limited" };
     return { ok: true, kind: "init", parameter, energy: INIT_ENERGY };
   }
@@ -143,7 +159,8 @@ export async function planSponsorship(
   const moduleRef = await deps.chain.instanceModule(req.estate);
   if (moduleRef !== deps.moduleRef) return { ok: false, reason: "not-balcon-estate" };
   const view = await deps.chain.readEstate(req.estate);
-  if (!AccountAddress.equals(view.owner, AccountAddress.fromBase58(req.sender))) return { ok: false, reason: "not-owner" };
+  if (!AccountAddress.equals(view.owner, sender)) return { ok: false, reason: "not-owner" };
+  if (PAID_YEAR_ENTRYPOINTS.includes(req.entrypoint) && !deps.yearActive(sender)) return { ok: false, reason: "year-lapsed" };
   const payable = req.entrypoint === "deposit" || req.entrypoint === "editItems" || req.entrypoint === "addItem";
   if (!payable && req.amountMicroCcd !== 0n) return { ok: false, reason: "amount-not-allowed" };
   if (!deps.limiter.take(req.sender)) return { ok: false, reason: "rate-limited" };

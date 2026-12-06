@@ -35,7 +35,7 @@ const chain = (v: EstateView = view(), module: string | undefined = MODULE): Spo
   readEstate: async () => v,
 });
 const limiter = () => new RateLimiter(5, 100, 3_600_000, () => NOW);
-const deps = (over: Partial<Parameters<typeof planSponsorship>[1]> = {}) => ({ chain: chain(), moduleRef: MODULE, executor: addr(EXECUTOR), limiter: limiter(), ...over });
+const deps = (over: Partial<Parameters<typeof planSponsorship>[1]> = {}) => ({ chain: chain(), moduleRef: MODULE, executor: addr(EXECUTOR), limiter: limiter(), yearActive: () => true, ...over });
 const update = (over: Record<string, unknown> = {}) =>
   SponsorRequest.parse({ kind: "update", sender: b58(OWNER), estate: { index: "7001", subindex: "0" }, entrypoint: "checkIn", parameterHex: "", ...over });
 

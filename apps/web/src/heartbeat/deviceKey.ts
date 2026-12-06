@@ -48,6 +48,27 @@ export async function getOrCreateKey(store: KeyStore, network: Network, estate: 
   return pair;
 }
 
+/** Where a key waits while its estate is being created: the estate's number is not known until init finalizes. */
+export const pendingKeyId = (network: Network, account: string) => `${network}:pending:${account}`;
+
+/** A fresh device key for valuables not yet set up, kept under the owner's account. Replaces any earlier pending key. */
+export async function newPendingKey(store: KeyStore, network: Network, account: string, subtle: SubtleCrypto = crypto.subtle): Promise<CryptoKeyPair> {
+  const pair = (await subtle.generateKey(ED25519, false, ["sign", "verify"])) as CryptoKeyPair;
+  if (pair.privateKey.extractable) throw new Error("device key must not be extractable");
+  await store.put(pendingKeyId(network, account), pair);
+  return pair;
+}
+
+/** Files the pending key under the estate that was just created with it. */
+export async function adoptPendingKey(store: KeyStore, network: Network, account: string, estate: EstateRef): Promise<boolean> {
+  const id = pendingKeyId(network, account);
+  const pair = await store.get(id);
+  if (!pair) return false;
+  await store.put(keyId(network, estate), pair);
+  await store.delete(id);
+  return true;
+}
+
 const DOMAIN = new TextEncoder().encode("balcon:heartbeat:v1");
 
 /** Same bytes as the contract's heartbeat message: domain, then index, subindex, nonce, expiry millis (u64 LE). */

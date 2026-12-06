@@ -1,20 +1,19 @@
 /**
- * x402 on Concordium: the executor's setup fee.
+ * x402 on Concordium: the owner's yearly fee.
  *
  * Follows Concordium's x402 integration flow. The server answers an unpaid
  * request with 402 and the payment requirements. The client submits the CCD
  * transfer itself from the owner's wallet, gets the transaction hash, and
  * retries with a base64 Payment Payload carrying that hash. The server checks
  * the transaction on-chain (finalized, succeeded, exact amount, right
- * recipient, sent by the estate owner, used once) and only then grants the
- * setup. Shapes are @x402/core's PaymentRequired, PaymentPayload and
+ * recipient, sent by the paying owner account, used once) and only then adds
+ * a year. Shapes are @x402/core's PaymentRequired, PaymentPayload and
  * SettleResponse (x402Version 2).
  */
 import { AccountAddress, CcdAmount } from "@concordium/web-sdk";
 import type { PaymentPayload, PaymentRequired, PaymentRequirements, SettleResponse } from "@x402/core/types";
 import { z } from "zod";
-import type { EstateRef } from "./claims.js";
-import { grantSetupFee, type ChainReader, type FeeLedger, type FeeRefusal } from "./setupFee.js";
+import { RENEW_WINDOW_MS, grantYear, type ChainReader, type FeeRefusal, type YearLedger } from "./yearFee.js";
 
 /** CAIP-2 id of Concordium testnet, as @x402/concordium defines it. */
 export const CONCORDIUM_TESTNET_CAIP2 = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
@@ -31,13 +30,13 @@ export const SCHEME = "exact-txhash";
 /** Request headers that may carry the payment: x402 v2's name, and the name in Concordium's guide. */
 export const PAYMENT_HEADERS = ["payment-signature", "x-payment"] as const;
 
-export interface SetupFeeTerms {
+export interface YearFeeTerms {
   appOrigin: string;
   executor: AccountAddress.Type;
   feeMicroCcd: bigint;
 }
 
-export function requirementsFor(estate: EstateRef, terms: SetupFeeTerms): { required: PaymentRequired; accepts: PaymentRequirements } {
+export function requirementsFor(account: string, terms: YearFeeTerms): { required: PaymentRequired; accepts: PaymentRequirements } {
   const accepts: PaymentRequirements = {
     scheme: SCHEME,
     network: CONCORDIUM_TESTNET_CAIP2,
@@ -50,8 +49,8 @@ export function requirementsFor(estate: EstateRef, terms: SetupFeeTerms): { requ
   const required: PaymentRequired = {
     x402Version: X402_VERSION,
     resource: {
-      url: `${terms.appOrigin}/api/estates/${estate.index}/${estate.subindex}/setup`,
-      description: "Balcon executor setup fee: pays the attestClaim, release and anchor fees for this estate",
+      url: `${terms.appOrigin}/api/owners/${account}/year`,
+      description: "Balcon yearly fee: one year of sponsored edits and executor service for this owner account",
       mimeType: "application/json",
     },
     accepts: [accepts],
@@ -72,7 +71,7 @@ const Requirement = z
   .strict();
 
 /** The Payment Payload this route accepts. */
-export const SetupPaymentPayload = z
+export const YearPaymentPayload = z
   .object({
     x402Version: z.literal(X402_VERSION),
     resource: z.object({ url: z.string() }).passthrough().optional(),
@@ -85,10 +84,10 @@ export const SetupPaymentPayload = z
 export const encodeHeader = (v: unknown) => Buffer.from(JSON.stringify(v), "utf8").toString("base64");
 
 /** Decodes a base64 Payment Payload header; undefined if it is not one this route accepts. */
-export function decodePayment(header: string): z.infer<typeof SetupPaymentPayload> | undefined {
+export function decodePayment(header: string): z.infer<typeof YearPaymentPayload> | undefined {
   if (header.length > 8192 || !/^[A-Za-z0-9+/]+={0,2}$/.test(header)) return undefined;
   try {
-    const r = SetupPaymentPayload.safeParse(JSON.parse(Buffer.from(header, "base64").toString("utf8")));
+    const r = YearPaymentPayload.safeParse(JSON.parse(Buffer.from(header, "base64").toString("utf8")));
     return r.success ? r.data : undefined;
   } catch {
     return undefined;
@@ -98,46 +97,56 @@ export function decodePayment(header: string): z.infer<typeof SetupPaymentPayloa
 const sameRequirement = (a: PaymentRequirements, b: z.infer<typeof Requirement>) =>
   a.scheme === b.scheme && a.network === b.network && a.asset === b.asset && a.amount === b.amount && a.payTo === b.payTo && a.maxTimeoutSeconds === b.maxTimeoutSeconds && Object.keys(b.extra).length === 0;
 
-export type SetupOutcome =
-  | { status: 200; body: { setup: "paid"; txHash: string }; paymentResponse?: SettleResponse }
-  | { status: 402; body: PaymentRequired }
-  | { status: 403 | 404; body: { error: string } };
+export type YearOutcome =
+  | { status: 200; body: { paidUntil: string; txHash: string }; memoHex: string | undefined; paymentResponse: SettleResponse }
+  | { status: 402; body: PaymentRequired };
 
-export interface SetupFeeDeps {
+export interface YearFeeDeps {
   chain: ChainReader;
-  ledger: FeeLedger & { paidTx(estateRef: string): string | undefined };
-  /** The estate's owner and executor, or undefined if it is not a Balcon estate of our module. */
-  estateParties(estate: EstateRef): Promise<{ owner: AccountAddress.Type; executor: AccountAddress.Type } | undefined>;
-  terms: SetupFeeTerms;
+  ledger: YearLedger;
+  terms: YearFeeTerms;
+  now(): number;
 }
 
-export async function handleSetupFee(deps: SetupFeeDeps, estate: EstateRef, paymentHeader: string | undefined): Promise<SetupOutcome> {
-  const parties = await deps.estateParties(estate);
-  if (!parties) return { status: 404, body: { error: "not-a-balcon-estate" } };
-  if (!AccountAddress.equals(parties.executor, deps.terms.executor)) return { status: 403, body: { error: "other-executor" } };
-
-  const estateRef = `${estate.index},${estate.subindex}`;
-  const paid = deps.ledger.paidTx(estateRef);
-  if (paid) return { status: 200, body: { setup: "paid", txHash: paid } };
-
-  const { required, accepts } = requirementsFor(estate, deps.terms);
-  const unpaid = (error: string): SetupOutcome => ({ status: 402, body: { ...required, error } });
+/**
+ * Buys one year for `account` with a transfer that account sent. Without a
+ * payment, or with one that does not check out, answers 402 with the terms.
+ * Showing the same payment again changes nothing and answers 200, so a client
+ * can retry safely.
+ */
+export async function handleYearFee(deps: YearFeeDeps, account: AccountAddress.Type, paymentHeader: string | undefined): Promise<YearOutcome> {
+  const key = AccountAddress.toBase58(account);
+  const { required, accepts } = requirementsFor(key, deps.terms);
+  const unpaid = (error: string): YearOutcome => ({ status: 402, body: { ...required, error } });
   if (!paymentHeader) return unpaid("payment-required");
   const payment = decodePayment(paymentHeader);
   if (!payment) return unpaid("invalid-payload");
   if (!sameRequirement(accepts, payment.accepted)) return unpaid("requirements-mismatch");
 
-  const decision = await grantSetupFee({
-    settle: { success: true, transaction: payment.payload.txHash, payer: AccountAddress.toBase58(parties.owner) },
+  const r = await grantYear({
     chain: deps.chain,
+    txHash: payment.payload.txHash,
+    payer: account,
     terms: { payTo: deps.terms.executor, amount: CcdAmount.fromMicroCcd(deps.terms.feeMicroCcd) },
     ledger: deps.ledger,
-    estateRef,
+    now: deps.now(),
   });
-  if (!decision.granted) return unpaid(decision.reason satisfies FeeRefusal);
+  if (!r.granted) return unpaid(r.reason satisfies FeeRefusal);
   return {
     status: 200,
-    body: { setup: "paid", txHash: decision.txHash },
-    paymentResponse: { success: true, transaction: decision.txHash, network: CONCORDIUM_TESTNET_CAIP2, payer: decision.payer },
+    body: { paidUntil: new Date(r.paidUntil).toISOString(), txHash: r.txHash },
+    memoHex: r.memoHex,
+    paymentResponse: { success: true, transaction: r.txHash, network: CONCORDIUM_TESTNET_CAIP2, payer: r.payer },
+  };
+}
+
+/** What the dashboard shows: paid-until, whether editing runs, and whether renewal is offered yet. */
+export function yearStatus(ledger: YearLedger, account: AccountAddress.Type, now: number, feeMicroCcd: bigint) {
+  const until = ledger.paidUntil(AccountAddress.toBase58(account));
+  return {
+    paidUntil: until === undefined ? null : new Date(until).toISOString(),
+    active: until !== undefined && until > now,
+    renewOpen: until === undefined || until - now <= RENEW_WINDOW_MS,
+    feeMicroCcd: feeMicroCcd.toString(),
   };
 }

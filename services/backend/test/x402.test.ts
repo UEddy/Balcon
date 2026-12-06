@@ -12,18 +12,22 @@ import {
   type BlockItemStatus,
   type BlockItemSummary,
 } from "@concordium/web-sdk";
-import { MemoryFeeLedger } from "../src/setupFee.js";
-import { CONCORDIUM_TESTNET_CAIP2, decodePayment, encodeHeader, handleSetupFee, requirementsFor, type SetupFeeDeps } from "../src/x402.js";
+import { MemoryYearLedger } from "../src/yearFee.js";
+import { CONCORDIUM_TESTNET_CAIP2, decodePayment, encodeHeader, handleYearFee, requirementsFor, yearStatus, type YearFeeDeps } from "../src/x402.js";
 
 const addr = (n: number) => AccountAddress.fromBuffer(new Uint8Array(32).fill(n).buffer);
 const EXECUTOR = addr(1);
 const OWNER = addr(2);
 const STRANGER = addr(3);
 const HASH = "ab".repeat(32);
-const ESTATE = { index: 7001n, subindex: 0n };
-const TERMS = { appOrigin: "https://trybalcon.vercel.app", executor: EXECUTOR, feeMicroCcd: 5_000_000n };
+const NOW = Date.UTC(2026, 11, 6);
+const DAY = 24 * 3_600_000;
+const FEE = 1_500_000_000n;
+const TERMS = { appOrigin: "https://trybalcon.vercel.app", executor: EXECUTOR, feeMicroCcd: FEE };
+const OWNER58 = AccountAddress.toBase58(OWNER);
+const MEMO = "78" + "61".repeat(4);
 
-const transferFrom = (sender: AccountAddress.Type, amount = 5_000_000n): BlockItemSummary =>
+const transferFrom = (sender: AccountAddress.Type, amount = FEE, memo?: string): BlockItemSummary =>
   ({
     index: 0n,
     energyCost: Energy.create(501n),
@@ -31,81 +35,89 @@ const transferFrom = (sender: AccountAddress.Type, amount = 5_000_000n): BlockIt
     type: TransactionSummaryType.AccountTransaction,
     cost: 1000n,
     sender,
-    transactionType: TransactionKindString.Transfer,
+    transactionType: memo ? TransactionKindString.TransferWithMemo : TransactionKindString.Transfer,
     transfer: { tag: TransactionEventTag.Transferred, amount: CcdAmount.fromMicroCcd(amount), to: EXECUTOR },
+    ...(memo ? { memo: { tag: TransactionEventTag.TransferMemo, memo } } : {}),
   }) as BlockItemSummary;
 const finalized = (s: BlockItemSummary): BlockItemStatus =>
   ({ status: TransactionStatusEnum.Finalized, outcome: { blockHash: BlockHash.fromHexString("cd".repeat(32)), summary: s } }) as BlockItemStatus;
 const received = { status: TransactionStatusEnum.Received } as BlockItemStatus;
 
-function deps(...statuses: BlockItemStatus[]): SetupFeeDeps & { ledger: MemoryFeeLedger } {
+function deps(...statuses: BlockItemStatus[]): YearFeeDeps & { ledger: MemoryYearLedger } {
   let i = 0;
   return {
     chain: { getBlockItemStatus: async () => statuses[Math.min(i++, statuses.length - 1)]! },
-    ledger: new MemoryFeeLedger(),
-    estateParties: async (e) => (e.index === 7001n || e.index === 7002n ? { owner: OWNER, executor: EXECUTOR } : e.index === 9n ? { owner: OWNER, executor: STRANGER } : undefined),
+    ledger: new MemoryYearLedger(),
     terms: TERMS,
+    now: () => NOW,
   };
 }
 
-const { accepts } = requirementsFor(ESTATE, TERMS);
+const { accepts } = requirementsFor(OWNER58, TERMS);
 const payment = (over: Record<string, unknown> = {}) => encodeHeader({ x402Version: 2, accepted: accepts, payload: { txHash: HASH }, ...over });
 
-describe("x402 setup fee", () => {
-  it("asks for exactly the setup fee in CCD on testnet, payable to the executor", async () => {
-    const r = await handleSetupFee(deps(received), ESTATE, undefined);
+describe("x402 yearly fee", () => {
+  it("asks for exactly the yearly fee in CCD on testnet, payable to the executor", async () => {
+    const r = await handleYearFee(deps(received), OWNER, undefined);
     expect(r).toEqual({
       status: 402,
       body: {
         x402Version: 2,
         error: "payment-required",
         resource: {
-          url: "https://trybalcon.vercel.app/api/estates/7001/0/setup",
-          description: "Balcon executor setup fee: pays the attestClaim, release and anchor fees for this estate",
+          url: `https://trybalcon.vercel.app/api/owners/${OWNER58}/year`,
+          description: "Balcon yearly fee: one year of sponsored edits and executor service for this owner account",
           mimeType: "application/json",
         },
-        accepts: [{ scheme: "exact-txhash", network: CONCORDIUM_TESTNET_CAIP2, asset: "CCD", amount: "5000000", payTo: AccountAddress.toBase58(EXECUTOR), maxTimeoutSeconds: 600, extra: {} }],
+        accepts: [{ scheme: "exact-txhash", network: CONCORDIUM_TESTNET_CAIP2, asset: "CCD", amount: "1500000000", payTo: AccountAddress.toBase58(EXECUTOR), maxTimeoutSeconds: 600, extra: {} }],
       },
     });
   });
 
-  it("grants only once the owner's transfer is finalized, then remembers it", async () => {
+  it("grants a year only once the owner's transfer is finalized, and a retry changes nothing", async () => {
     const d = deps(received, finalized(transferFrom(OWNER)));
-    expect(await handleSetupFee(d, ESTATE, payment())).toMatchObject({ status: 402, body: { error: "not-finalized" } });
-    expect(await handleSetupFee(d, ESTATE, payment())).toEqual({
+    expect(await handleYearFee(d, OWNER, payment())).toMatchObject({ status: 402, body: { error: "not-finalized" } });
+    expect(d.ledger.paidUntil(OWNER58)).toBeUndefined();
+    const ok = {
       status: 200,
-      body: { setup: "paid", txHash: HASH },
-      paymentResponse: { success: true, transaction: HASH, network: CONCORDIUM_TESTNET_CAIP2, payer: AccountAddress.toBase58(OWNER) },
-    });
-    expect(await handleSetupFee(d, ESTATE, undefined)).toEqual({ status: 200, body: { setup: "paid", txHash: HASH } });
+      body: { paidUntil: new Date(Date.UTC(2027, 11, 6)).toISOString(), txHash: HASH },
+      memoHex: undefined,
+      paymentResponse: { success: true, transaction: HASH, network: CONCORDIUM_TESTNET_CAIP2, payer: OWNER58 },
+    };
+    expect(await handleYearFee(d, OWNER, payment())).toEqual(ok);
+    expect(await handleYearFee(d, OWNER, payment())).toEqual(ok);
+    expect(d.ledger.paidUntil(OWNER58)).toBe(Date.UTC(2027, 11, 6));
   });
 
-  it("refuses the same payment for a second estate", async () => {
-    const d = deps(finalized(transferFrom(OWNER)));
-    expect((await handleSetupFee(d, ESTATE, payment())).status).toBe(200);
-    const other = { index: 7002n, subindex: 0n };
-    const r = await handleSetupFee(d, other, encodeHeader({ x402Version: 2, accepted: requirementsFor(other, TERMS).accepts, payload: { txHash: HASH } }));
-    expect(r).toMatchObject({ status: 402, body: { error: "already-used" } });
+  it("hands back the transfer's memo for passkey linking", async () => {
+    const r = await handleYearFee(deps(finalized(transferFrom(OWNER, FEE, MEMO))), OWNER, payment());
+    expect(r).toMatchObject({ status: 200, memoHex: MEMO });
   });
 
-  it("refuses a transfer sent by someone other than the estate owner, or for less", async () => {
-    expect(await handleSetupFee(deps(finalized(transferFrom(STRANGER))), ESTATE, payment())).toMatchObject({ status: 402, body: { error: "wrong-payer" } });
-    expect(await handleSetupFee(deps(finalized(transferFrom(OWNER, 4_999_999n))), ESTATE, payment())).toMatchObject({ status: 402, body: { error: "wrong-amount" } });
+  it("refuses a transfer sent by another account, or for another amount", async () => {
+    expect(await handleYearFee(deps(finalized(transferFrom(STRANGER))), OWNER, payment())).toMatchObject({ status: 402, body: { error: "wrong-payer" } });
+    expect(await handleYearFee(deps(finalized(transferFrom(OWNER, FEE - 1n))), OWNER, payment())).toMatchObject({ status: 402, body: { error: "wrong-amount" } });
   });
 
   it("refuses payloads that change the terms or carry anything unexpected", async () => {
     const d = deps(finalized(transferFrom(OWNER)));
-    expect(await handleSetupFee(d, ESTATE, payment({ accepted: { ...accepts, amount: "1" } }))).toMatchObject({ status: 402, body: { error: "requirements-mismatch" } });
-    expect(await handleSetupFee(d, ESTATE, payment({ accepted: { ...accepts, payTo: AccountAddress.toBase58(STRANGER) } }))).toMatchObject({ body: { error: "requirements-mismatch" } });
-    expect(await handleSetupFee(d, ESTATE, payment({ accepted: { ...accepts, scheme: "exact" } }))).toMatchObject({ body: { error: "invalid-payload" } });
-    expect(await handleSetupFee(d, ESTATE, payment({ x402Version: 1 }))).toMatchObject({ body: { error: "invalid-payload" } });
-    expect(await handleSetupFee(d, ESTATE, payment({ payload: { txHash: HASH, payer: "x" } }))).toMatchObject({ body: { error: "invalid-payload" } });
-    expect(await handleSetupFee(d, ESTATE, "not base64!")).toMatchObject({ body: { error: "invalid-payload" } });
+    expect(await handleYearFee(d, OWNER, payment({ accepted: { ...accepts, amount: "1" } }))).toMatchObject({ status: 402, body: { error: "requirements-mismatch" } });
+    expect(await handleYearFee(d, OWNER, payment({ accepted: { ...accepts, payTo: AccountAddress.toBase58(STRANGER) } }))).toMatchObject({ body: { error: "requirements-mismatch" } });
+    expect(await handleYearFee(d, OWNER, payment({ accepted: { ...accepts, scheme: "exact" } }))).toMatchObject({ body: { error: "invalid-payload" } });
+    expect(await handleYearFee(d, OWNER, payment({ x402Version: 1 }))).toMatchObject({ body: { error: "invalid-payload" } });
+    expect(await handleYearFee(d, OWNER, payment({ payload: { txHash: HASH, payer: "x" } }))).toMatchObject({ body: { error: "invalid-payload" } });
+    expect(await handleYearFee(d, OWNER, "not base64!")).toMatchObject({ body: { error: "invalid-payload" } });
     expect(decodePayment(payment())).toBeDefined();
   });
 
-  it("serves only Balcon estates run by this executor", async () => {
-    expect(await handleSetupFee(deps(received), { index: 1n, subindex: 0n }, undefined)).toEqual({ status: 404, body: { error: "not-a-balcon-estate" } });
-    expect(await handleSetupFee(deps(received), { index: 9n, subindex: 0n }, undefined)).toEqual({ status: 403, body: { error: "other-executor" } });
+  it("reports paid-until, whether the year runs, and opens renewal 30 days before expiry", () => {
+    const l = new MemoryYearLedger();
+    expect(yearStatus(l, OWNER, NOW, FEE)).toEqual({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1500000000" });
+    l.set(OWNER58, NOW + 31 * DAY);
+    expect(yearStatus(l, OWNER, NOW, FEE)).toMatchObject({ active: true, renewOpen: false });
+    l.set(OWNER58, NOW + 30 * DAY);
+    expect(yearStatus(l, OWNER, NOW, FEE)).toMatchObject({ active: true, renewOpen: true });
+    l.set(OWNER58, NOW);
+    expect(yearStatus(l, OWNER, NOW, FEE)).toEqual({ paidUntil: new Date(NOW).toISOString(), active: false, renewOpen: true, feeMicroCcd: "1500000000" });
   });
 });
