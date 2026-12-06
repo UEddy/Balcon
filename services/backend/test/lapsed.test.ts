@@ -34,7 +34,7 @@ const RAW_PUB = new Uint8Array(Buffer.from(publicKey.export({ format: "jwk" }).x
 /** A store holding an owner who paid one year, which ended a week before NOW. */
 function lapsedStore() {
   const store = new Store(":memory:");
-  store.claimYear("ab".repeat(32), O58, Date.UTC(2027, 0, 3));
+  store.claimYear("ab".repeat(32), O58, 1500n, (f) => (f ? 1500n : 500n), Date.UTC(2027, 0, 3));
   expect(store.paidUntil(O58)).toBe(Date.UTC(2028, 0, 3));
   expect(yearActive(store, O58, NOW)).toBe(false);
   store.putSecret(ESTATE, COMMIT, { salt: SALT, attribute: "idDocNo" });
@@ -70,7 +70,7 @@ describe("a lapsed owner", () => {
     expect(await planSponsorship(init, deps)).toEqual({ ok: false, reason: "year-lapsed" });
 
     // Renewing lifts the pause at once.
-    store.claimYear("cd".repeat(32), O58, NOW);
+    store.claimYear("cd".repeat(32), O58, 500n, (f) => (f ? 1500n : 500n), NOW);
     expect(await update("editItems")).toMatchObject({ ok: true });
     expect(await planSponsorship(init, deps)).toMatchObject({ ok: true, kind: "init" });
   });

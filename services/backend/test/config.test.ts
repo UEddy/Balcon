@@ -15,7 +15,8 @@ const env = {
   BALCON_EXECUTOR_KEY: KEY_A,
   BALCON_SPONSOR_ACCOUNT: ACCOUNT,
   BALCON_SPONSOR_KEY: KEY_B,
-  BALCON_YEARLY_FEE_MICROCCD: "1500000000",
+  BALCON_SETUP_FEE_MICROCCD: "1000000000",
+  BALCON_YEARLY_FEE_MICROCCD: "500000000",
   BALCON_SPONSOR_DAILY_CAP_MICROCCD: "200000000",
   // Generated per run: no key material in the repository.
   BALCON_NOTES_KEY: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
@@ -27,7 +28,8 @@ describe("config", () => {
     expect(c.BALCON_NETWORK).toBe("testnet");
     expect(c.BALCON_NODE_HOST).toBe("grpc.testnet.concordium.com");
     expect(c.BALCON_MODULE_REF).toBe("ab".repeat(32));
-    expect(c.BALCON_YEARLY_FEE_MICROCCD).toBe(1_500_000_000n);
+    expect(c.BALCON_SETUP_FEE_MICROCCD).toBe(1_000_000_000n);
+    expect(c.BALCON_YEARLY_FEE_MICROCCD).toBe(500_000_000n);
   });
 
   it("refuses any network other than testnet", () => {

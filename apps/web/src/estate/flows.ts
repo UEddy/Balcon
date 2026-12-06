@@ -24,6 +24,8 @@ export interface AppConfig {
   network: "testnet";
   executor: string;
   moduleRef: string;
+  /** One-time fee per owner account, paid with the first year, in microCCD. */
+  setupFeeMicroCcd: string;
   /** The yearly fee per owner account, in microCCD. */
   yearlyFeeMicroCcd: string;
   /** Executor's P-256 public key that notes are sealed to (65 bytes, hex). */
@@ -113,7 +115,7 @@ export interface PaymentRequirements {
   amount: string;
   payTo: string;
   maxTimeoutSeconds: number;
-  extra: Record<string, unknown>;
+  extra: { setupFeeMicroCcd?: string; yearlyFeeMicroCcd?: string; includesSetupFee?: boolean; [k: string]: unknown };
 }
 
 export interface YearStatus {
@@ -121,7 +123,11 @@ export interface YearStatus {
   active: boolean;
   /** True from 30 days before expiry, and whenever the year is not paid. */
   renewOpen: boolean;
-  feeMicroCcd: string;
+  /** True until the account's first payment: that payment is the setup fee plus one year. */
+  includesSetupFee: boolean;
+  dueMicroCcd: string;
+  setupFeeMicroCcd: string;
+  yearlyFeeMicroCcd: string;
 }
 
 export async function yearStatus(api: Api, account: string): Promise<YearStatus> {
@@ -146,7 +152,7 @@ export async function passkeyMemo(challenge: string, subtle: SubtleCrypto = cryp
 export type PasskeyLink = "linked" | "not-asked" | string;
 
 /**
- * Pays one year of the fee over x402: read the 402 requirements, check they
+ * Pays over x402: the setup fee plus the first year for a new owner, else one year. read the 402 requirements, check they
  * are the ones this app expects, send the transfer from the owner's wallet,
  * then retry with the Payment Payload in PAYMENT-SIGNATURE until the backend
  * sees it finalized. With `webauthn` and a wallet that can send a memo, a
@@ -160,14 +166,20 @@ export async function payYear(api: Api, wallet: FlowWallet, webauthn: BrowserWeb
   const first = await api.post(path, {});
   if (first.status !== 402) throw new ApiError(first.status, errorCode(first.body));
   const config = ok<AppConfig>(await api.get("/api/config"));
+  const status = await yearStatus(api, account);
   const accepted = (first.body as { accepts: PaymentRequirements[] }).accepts?.[0];
+  // The first payment is the setup fee plus one year; every later one is one year.
+  const due = status.includesSetupFee ? BigInt(config.setupFeeMicroCcd) + BigInt(config.yearlyFeeMicroCcd) : BigInt(config.yearlyFeeMicroCcd);
   if (
     !accepted ||
     accepted.scheme !== SCHEME ||
     accepted.network !== TESTNET_CAIP2 ||
     accepted.asset !== "CCD" ||
     accepted.payTo !== config.executor ||
-    accepted.amount !== config.yearlyFeeMicroCcd
+    accepted.amount !== due.toString() ||
+    accepted.extra?.setupFeeMicroCcd !== config.setupFeeMicroCcd ||
+    accepted.extra?.yearlyFeeMicroCcd !== config.yearlyFeeMicroCcd ||
+    accepted.extra?.includesSetupFee !== status.includesSetupFee
   ) {
     throw new FlowError("unexpected-payment-requirements");
   }
