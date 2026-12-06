@@ -86,9 +86,9 @@ export function CheckInPanel(props: {
   const tap = () =>
     run("heartbeat", async () => {
       const pair = await getOrCreateKey(keyStore, NETWORK, estate);
-      await sendHeartbeat(fetchApi, estate, BigInt(view.heartbeatNonce), (nonce, expiryMs) => signHeartbeat(pair, estate, nonce, expiryMs), Date.now, realWaiter);
+      const tx = await sendHeartbeat(fetchApi, estate, BigInt(view.heartbeatNonce), (nonce, expiryMs) => signHeartbeat(pair, estate, nonce, expiryMs), Date.now, realWaiter);
       await refresh();
-      return COPY.oneTap.checkedIn;
+      return `${COPY.oneTap.checkedIn} (${tx})`;
     });
 
   const walletCheckIn = () =>
