@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,8 @@ const env = {
   BALCON_SPONSOR_KEY: KEY_B,
   BALCON_SETUP_FEE_MICROCCD: "5000000",
   BALCON_SPONSOR_DAILY_CAP_MICROCCD: "200000000",
+  // Generated per run: no key material in the repository.
+  BALCON_NOTES_KEY: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
 };
 
 describe("config", () => {

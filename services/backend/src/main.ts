@@ -16,10 +16,12 @@ import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { SpendCap } from "./spendCap.js";
 import { Store } from "./store.js";
+import { loadNotesKey, pruneNotes } from "./notes.js";
 
 const RELEASE_EVERY_MS = 30_000;
+const PRUNE_NOTES_EVERY_MS = 3_600_000;
 
-function main() {
+async function main(): Promise<void> {
   let config;
   try {
     config = loadConfig();
@@ -65,11 +67,22 @@ function main() {
     // Registration is limited per Concordium account; login, before any account is known, only globally.
     limit: (key) => authLimiter.take(key),
   });
+  // Loaded now so a bad key stops startup; used to open notes only after release.
+  const notesKey = await loadNotesKey(config.BALCON_NOTES_KEY);
+  const notesPublicKeyHex = Buffer.from(notesKey.publicRaw).toString("hex");
+  const noteLimiter = new RateLimiter(60, 2000, 3_600_000);
   const nominees = {
     estateOwner: async (estate: { index: bigint; subindex: bigint }) => (await setupFeeDeps.estateParties(estate))?.owner,
     setupPaid: (estate: { index: bigint; subindex: bigint }) => store.paidTx(`${estate.index},${estate.subindex}`) !== undefined,
     putSecret: store.putSecret.bind(store),
     limit: (key: string) => nomineeLimiter.take(key),
+  };
+  const notes = {
+    estateOwner: nominees.estateOwner,
+    setupPaid: nominees.setupPaid,
+    knowsCommitment: (estate: { index: bigint; subindex: bigint }, commitment: Uint8Array) => store.get(estate, commitment) !== undefined,
+    putNote: (estate: { index: bigint; subindex: bigint }, h: Uint8Array, c: Uint8Array, sealed: Uint8Array) => store.putNote(estate, h, c, sealed),
+    limit: (key: string) => noteLimiter.take(key),
   };
 
   const app = createApp({
@@ -80,6 +93,7 @@ function main() {
         executor: AccountAddress.toBase58(executor.address),
         moduleRef: config.BALCON_MODULE_REF,
         setupFeeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD.toString(),
+        notesPublicKeyHex,
       }),
       estate: async (estate) => {
         if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
@@ -89,6 +103,7 @@ function main() {
     },
     auth,
     nominees,
+    notes,
     setupFee: (estate, header) => handleSetupFee(setupFeeDeps, estate, header),
     ...(idtest ? { idtest } : {}),
     sponsor: {
@@ -113,9 +128,19 @@ function main() {
     }
   }, RELEASE_EVERY_MS);
 
+  const pruneLoop = setInterval(async () => {
+    try {
+      const n = await pruneNotes({ notesBefore: (t) => store.notesBefore(t), deleteNote: (e, h) => store.deleteNote(e, h), readEstate: (e) => chain.readEstate(e) }, Date.now());
+      if (n > 0) console.log(`pruned ${n} unsaved sealed note(s)`);
+    } catch (e) {
+      console.error(`note pruning failed: ${(e as Error).message}`);
+    }
+  }, PRUNE_NOTES_EVERY_MS);
+
   const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
   const stop = () => {
     clearInterval(releaseLoop);
+    clearInterval(pruneLoop);
     server.close(() => {
       store.close();
       process.exit(0);
@@ -125,4 +150,4 @@ function main() {
   process.on("SIGINT", stop);
 }
 
-main();
+void main();

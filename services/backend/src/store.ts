@@ -1,5 +1,6 @@
 /**
- * Backend storage on Node's built-in SQLite. Holds nominee salts and which
+ * Backend storage on Node's built-in SQLite. Holds nominee salts, sealed
+ * notes (encrypted; the notes key is never stored here), and which
  * payments have bought a setup, the sponsor's spend per day, passkey
  * public keys and session token hashes. No keys,
  * no personal data.
@@ -26,6 +27,15 @@ export class Store implements SecretStore, FeeLedger, SpendLedger, PasskeyStore 
         salt BLOB NOT NULL CHECK (length(salt) = 32),
         attribute TEXT NOT NULL,
         PRIMARY KEY (estate_index, estate_subindex, commitment)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS sealed_note (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        sealed_hash BLOB NOT NULL CHECK (length(sealed_hash) = 32),
+        commitment BLOB NOT NULL CHECK (length(commitment) = 32),
+        sealed BLOB NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex, sealed_hash)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS passkey (
         id TEXT PRIMARY KEY,
@@ -132,6 +142,34 @@ export class Store implements SecretStore, FeeLedger, SpendLedger, PasskeyStore 
       this.db.exec("ROLLBACK");
       throw e;
     }
+  }
+
+  /** Stores a sealed note under its hash. The same note uploaded twice is kept once. */
+  putNote(estate: EstateRef, sealedHash: Uint8Array, commitment: Uint8Array, sealed: Uint8Array, now = Date.now()): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO sealed_note VALUES (?, ?, ?, ?, ?, ?)")
+      .run(String(estate.index), String(estate.subindex), sealedHash, commitment, sealed, now);
+  }
+
+  getNote(estate: EstateRef, sealedHash: Uint8Array): Uint8Array | undefined {
+    const row = this.db
+      .prepare("SELECT sealed FROM sealed_note WHERE estate_index = ? AND estate_subindex = ? AND sealed_hash = ?")
+      .get(String(estate.index), String(estate.subindex), sealedHash) as { sealed: Uint8Array } | undefined;
+    return row ? new Uint8Array(row.sealed) : undefined;
+  }
+
+  /** Notes stored before `before` (ms), to check against the chain for pruning. */
+  notesBefore(before: number): { estate: EstateRef; sealedHash: Uint8Array }[] {
+    const rows = this.db.prepare("SELECT estate_index, estate_subindex, sealed_hash FROM sealed_note WHERE created_at < ?").all(before) as {
+      estate_index: string;
+      estate_subindex: string;
+      sealed_hash: Uint8Array;
+    }[];
+    return rows.map((r) => ({ estate: { index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }, sealedHash: new Uint8Array(r.sealed_hash) }));
+  }
+
+  deleteNote(estate: EstateRef, sealedHash: Uint8Array): void {
+    this.db.prepare("DELETE FROM sealed_note WHERE estate_index = ? AND estate_subindex = ? AND sealed_hash = ?").run(String(estate.index), String(estate.subindex), sealedHash);
   }
 
   /** Estates with an attestation this backend made, until they settle. */

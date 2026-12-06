@@ -9,6 +9,7 @@ import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON
 import { ApiError, base64Json, errorCode, ok, type Api } from "./api";
 import { CHECK_IN_PARAMETER_HEX, editItemsParameterHex, initParameterHex, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
 import type { CommittedAttribute } from "../commitment";
+import { fromHex, looksSecret, sealNote } from "../notes/seal";
 
 export const TESTNET_CAIP2 = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
 export const SCHEME = "exact-txhash";
@@ -23,6 +24,8 @@ export interface AppConfig {
   executor: string;
   moduleRef: string;
   setupFeeMicroCcd: string;
+  /** Executor's P-256 public key that notes are sealed to (65 bytes, hex). */
+  notesPublicKeyHex: string;
 }
 
 /** The wallet operations the flows use (WalletStore provides them). */
@@ -154,8 +157,30 @@ export async function commitNominee(api: Api, estate: EstateRef, attribute: Comm
   return ok(await api.post(`/api/estates/${estate.index}/${estate.subindex}/nominees`, { attribute, value }));
 }
 
-/** No sealed note yet: 32 zero bytes. Sealed-note encryption is a later step. */
+/** A valuable without a note: 32 zero bytes as its sealed hash. */
 export const NO_SEALED_NOTE = "00".repeat(32);
+
+/**
+ * Seals the owner's note in the browser to the executor's notes key, bound to
+ * this network, contract and heir commitment, and stores the sealed bytes on
+ * the backend. Returns the hash that goes on-chain. Plaintext never leaves
+ * the browser.
+ */
+export async function sealAndStoreNote(api: Api, notesPublicKeyHex: string, estate: EstateRef, commitmentHex: string, text: string): Promise<string> {
+  const reason = looksSecret(text);
+  if (reason) throw new FlowError(`note-${reason}`);
+  const { sealed, hashHex } = await sealNote(text, notesPublicKeyHex, {
+    network: TESTNET_CAIP2,
+    index: BigInt(estate.index),
+    subindex: BigInt(estate.subindex),
+    commitment: fromHex(commitmentHex),
+  });
+  let bin = "";
+  for (const b of sealed) bin += String.fromCharCode(b);
+  const r = ok<{ sealedHashHex: string }>(await api.post(`/api/estates/${estate.index}/${estate.subindex}/notes`, { commitmentHex, sealedBase64: btoa(bin) }));
+  if (r.sealedHashHex !== hashHex) throw new FlowError("note-hash-mismatch");
+  return hashHex;
+}
 
 /** Saves the whole map with one editItems call carrying the sum of all CCD amounts. */
 export async function saveMap(api: Api, wallet: FlowWallet, estate: EstateRef, items: NewItem[], w: Waiter): Promise<string> {

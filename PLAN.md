@@ -12,6 +12,7 @@ As of Dec 5, 2026. Owner: Eddy (UEddy). Updated Dec 5 with verified versions and
 - **Copy:** no em or en dashes in code, README or site copy; a CI grep fails the build if one appears.
 - **Scope:** everything in this plan ships; nothing is cut. Anything not in this plan waits for the grant phase.
 - **Build order:** riskiest first. (1) Contract and tests. (2) Full end-to-end flow on testnet with plain screens. (3) AI agent tasks. (4) Design polish on every screen, /judges and the landing page. Polish waits until the end-to-end run works, but it is not optional.
+- **Explorer links:** always ccdscan.io with its Testnet selector, in docs, /judges and scripts. No testnet subdomain is hardcoded unless an official Concordium page gives one.
 - **Testnet access:** everything that touches testnet (deploy, setup, end-to-end run, agent, sponsor) runs on Eddy's droplet, one command per script. Artifacts are built in CI, never on the droplet.
 - **Credits:** the README, video and submission credit no other project or person.
 
@@ -41,7 +42,9 @@ Every building block Balcon needs exists today on Concordium. Items marked **Rec
 | Fact | What it means for Balcon | Source |
 | --- | --- | --- |
 | CIS-8004 agents are CIS-2 NFTs; Agent Card JSON is hosted at agent_uri with its SHA-256 anchored on-chain. Mainnet registry 10082, CIS-8 key registry 10081. | The Balcon executor is registered as an agent with a hashed card describing its duties. | [Agent Registry docs](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/index.html), [Agent Card](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/agent-card.html) |
-| A testnet registry UI runs at testnet-agent-registry.concordium.com. Testnet CIS-8004 registry <12802,0> and CIS-8 key registry <12801,0>, confirmed Dec 5 from the registry UI's own config. | Register the executor there. | [Testnet registry](https://testnet-agent-registry.concordium.com/) |
+| A testnet registry UI runs at testnet-agent-registry.concordium.com. Testnet CIS-8004 registry <12802,0> and CIS-8 key registry <12801,0>, confirmed Dec 5 from the registry UI's own config. | Eddy registers the agent from his own testnet wallet, so the NFT owner is a person; the executor account is set as the agent's wallet. | [Testnet registry](https://testnet-agent-registry.concordium.com/) |
+| CIS-8004 (draft, May 2026): `setAgentURI(token_id, agent_uri, metadata_hash)` is owner-only and replaces both fields (an absent field clears it); `setAgentWallet` is owner-only and needs a signature from the new wallet account over a 162-byte message tagged "CIS-8004/v1/setAgentWallet"; `register` mints to the sender and sets the sender as agent wallet. The spec does not define how metadata_hash is computed; the Agent Card page says SHA-256 of the served bytes. | After registering, Eddy's wallet calls setAgentURI with the card that lists the agentId and its new hash; the executor signs the setAgentWallet message on the droplet. | [CIS-8004](https://proposals.concordium.com/CIS/cis-8004.html), [Agent Card](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/agent-card.html) |
+| Every Concordium account is created from an identity issued by an identity provider; on testnet identities come from the Test IDP. | Wording everywhere: the agent is "registered and owned by an identity-verified Concordium account" (testnet: Test IDP identity). | Stated by Eddy, Dec 6; cite the official Concordium page before /judges ships |
 | Verifiers request ZK proofs from the Concordium ID app; statements include reveal, range and set membership. The Verify and Access tutorial shows revealing a national ID number. | Heir proof = reveal nationalIdNo (or idDocNo) to the executor backend only. | [Create proofs](https://docs.concordium.com/en/mainnet/how-to/web3-id/create-proofs.html), [Verify and Access extra steps](https://docs.concordium.com/en/mainnet/tutorials/verify-access/additional-steps.html) |
 | The V1 verification request is created and anchored on-chain (`VerificationRequestV1.createAndAnchor`). | Each heir claim leaves an on-chain anchor without personal data. | [web-sdk verifiable presentations](https://docs.concordium.com/concordium-node-sdk-js/12.0.0/pages/verifiable-presentations.html) |
 | Protocol-level sponsored transactions need @concordium/web-sdk 12.0.0 or later (`Transaction.sponsor`); pinned 12.1.0. The sponsor key stays on a backend. | The owner signs wallet transactions; the Balcon sponsor pays the fee. The heir signs nothing. | [Sponsored transactions tutorial](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/index.html), [Sponsor service](https://docs.concordium.com/en/mainnet/tutorials/protocol-level-sponsored-transactions/set-up-a-sponsor-service.html) |
@@ -59,7 +62,7 @@ Every building block Balcon needs exists today on Concordium. Items marked **Rec
 flowchart TB
   owner["Owner<br/>family map, sealed notes<br/>deposits CCD, checks in"]
   heir["Heir<br/>proves ID in Concordium ID<br/>needs no CCD"]
-  exec["Executor agent<br/>CIS-8004 agent, Verified badge<br/>AI guide, attests by proof"]
+  exec["Executor agent<br/>CIS-8004 agent, owned by an identity-verified account<br/>AI guide, attests by proof"]
   sponsor["Sponsor service<br/>pays the owner's tx fees<br/>Balcon contract only"]
   subgraph testnet["Concordium testnet"]
     contract["balcon_estate contract<br/>holds CCD, pays attested heir"]
@@ -84,7 +87,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 
 | Task | When | Output |
 | --- | --- | --- |
-| Liveness watch | Before the check-in deadline | Escalating reminders to the owner, then a question to a named backup contact; opens the challenge only after both go unanswered |
+| Liveness watch | Before the check-in deadline | Warnings in the owner dashboard as the deadline nears, and one heartbeat before the streak cap. No email and no backup-contact outreach on testnet (path to mainnet) |
 | Handover plan | After on-chain release | Turns the owner's loose notes ("gold is in the bank box in Uyo, my brother has the key") into a plan for each item: where to go, who to contact, what to bring |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
@@ -120,7 +123,7 @@ mobbin.com for patterns (how Mercury, Ramp, Stripe and Wise design verification,
 1. **Hero, the before.** "When someone dies, the map dies with them." One line on gold in a bank box nobody knew about. Primary button: see a live estate on testnet.
 2. **The shift.** Balcon in one sentence, with the arch animation opening on a family map.
 3. **The after.** The heir's view: proof on a phone, CCD received with no wallet funding, and the agent's handover plan with drafted letters.
-4. **Live proof strip** (where other sites put logos): contract address, executor's Agent Registry entry and Verified badge, last on-chain anchor time, all read live from testnet.
+4. **Live proof strip** (where other sites put logos): contract address, executor's Agent Registry entry (registered and owned by an identity-verified Concordium account) and its Verified by Concordium badge, last on-chain anchor time, all read live from testnet.
 5. **Why it is safe:** the owner always wins; the AI never decides who gets paid; nothing personal on-chain.
 6. **For judges:** link to the judges' path.
 
@@ -132,7 +135,7 @@ One motion rule: motion explains something (the arch opening, value moving, a ch
 | --- | --- | --- |
 | Family map | Owner | Every item as an arch-framed card: type, nominee (masked), sealed-note status, CCD held |
 | Item editor and sealed note | Owner | Plain-language notes with a live warning if text looks like a seed phrase or key, blocking save |
-| Heartbeat | Owner | Next check-in, one-tap check in, backup contact, cancel |
+| Heartbeat | Owner | Next check-in, one-tap check in, wallet check-in fallback, cancel |
 | Claim | Heir | Concordium ID QR proof, nothing to sign, fees covered, clear status at each step |
 | Handover plan | Heir | Per-item steps, drafted letters, chat with the agent, item status from released to collected |
 | Agent ledger | Anyone | Every agent action with its on-chain anchor link, Agent Card hash check, badge status |
@@ -192,7 +195,7 @@ A judge must see the whole story work on testnet in under 3 minutes without inst
 2. **The impostor:** a recorded claim with the wrong document number, refused, with the anchor link.
 3. **The real heir:** a completed claim with the proof request anchor, attestation, challenge window and release, each step linked to CCDExplorer.
 4. **The owner wins:** a second estate where a check-in during the challenge voided the claim, linked on-chain.
-5. **The agent's record:** its Agent Registry entry, Verified badge, Agent Card hash matched live against the on-chain hash, and its action ledger.
+5. **The agent's record:** its Agent Registry entry, registered and owned by an identity-verified Concordium account, its Verified by Concordium badge, Agent Card hash matched live against the on-chain hash, and its action ledger.
 6. **Try it yourself (optional):** a fresh estate in one click for judges who have the Concordium ID app with a testnet identity, with the exact steps.
 
 Every number and status on the page is read live from testnet, not typed.
@@ -347,10 +350,10 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 
 | Threat | Control |
 | --- | --- |
-| Executor attests the wrong heir | Challenge period plus owner check-in voids it; the executor can revoke its own mistake in public before release; the executor cannot pay itself; its Verified badge ties it to an accountable human; every attestation is on-chain |
+| Executor attests the wrong heir | Challenge period plus owner check-in voids it; the executor can revoke its own mistake in public before release; the executor cannot pay itself; the agent is registered and owned by an identity-verified Concordium account; every attestation is on-chain |
 | Impostor heir | Must produce a Concordium ID proof revealing a document number that hashes to the owner's commitment; the request is anchored on-chain |
 | Owner is alive but busy | Long default interval, reminders before the deadline, one-tap check-in, owner cancel at any point before release |
-| Leak of sealed instructions | Encrypted at rest with a per-item key held by the executor backend; released only after on-chain release; never contains seeds or keys |
+| Leak of sealed instructions | Sealed in the owner's browser to the executor's P-256 notes key (ECDH, HKDF-SHA256, AES-256-GCM with network, contract index, subindex and nominee commitment as additional data); only the SHA-256 goes on-chain. The droplet holds the notes key, so it can technically decrypt any note: opening only after on-chain release, for the attested heir, is enforced in code (see path to mainnet). The browser blocks notes that write out a seed phrase, key or password |
 | Stolen heartbeat key | It can only extend the check-in: at most max_heartbeat_streak times checkin_interval of delay, never in Challenge, never moving funds or changing settings; the owner's wallet clears or replaces the key, and nonces never reset |
 | Sponsor key abuse | Sponsor service signs only Balcon contract calls on the testnet contract address, with a per-account rate limit |
 | Personal data on-chain | Only salted hashes and anchors on-chain; the revealed document number is checked in memory and not stored |
@@ -383,6 +386,16 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 - **Nightly backup:** `deploy/backup.mjs`, run by `balcon-backup.timer`, takes an online SQLite snapshot, checks its integrity, encrypts it with AES-256-GCM under `BALCON_BACKUP_KEY` (an environment variable on the droplet, never in git) and writes it to `BALCON_BACKUP_DIR`, a location off the droplet that is still to be chosen. `deploy/restore-backup.mjs` decrypts a backup and refuses altered files or a wrong key. A copy of the key must be kept off the droplet.
 - **Before mainnet:** choose the off-droplet backup location, rehearse a restore, keep the backup key in a separate custody from the droplet, and decide whether salts move to a hardware-backed key store or are split between custodians, so no single machine or person holds every salt.
 
+**Path to mainnet: sealed-note key custody**
+
+- **Today (testnet):** notes are sealed in the browser to the executor's P-256 notes key, `BALCON_NOTES_KEY`, an environment variable on the droplet. The droplet can technically decrypt every stored note; the rule that a note opens only after its item's on-chain release, for the attested heir, and only if the stored bytes match the on-chain sealed_hash, is enforced in code (`openReleasedNote`), not by cryptography. Demo notes are fake data only.
+- **Before mainnet:** split the notes key between the executor and an independent custodian (for example a notary) so neither can open a note alone, or hold it in a hardware-backed key store that releases a note only against the on-chain release event; keep a copy of the key off the droplet in separate custody, like the backup key.
+
+**Path to mainnet: liveness outreach**
+
+- **Today (testnet):** liveness warnings show in the owner dashboard only.
+- **Before mainnet:** email reminders to the owner before the deadline, and outreach to a named backup contact before a challenge opens.
+
 ## Milestones (UTC)
 
 | When | Work |
@@ -402,11 +415,11 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 
 | Item | Contents | Check |
 | --- | --- | --- |
-| Description | Problem, the one flow, Concordium components used (CIS-8004 agent with Verified badge, Concordium ID reveal proof, sponsored transactions, x402 in CCD, register_data anchors, Rust estate contract) | Every component named is visible in the demo |
+| Description | Problem, the one flow, Concordium components used (CIS-8004 agent registered and owned by an identity-verified Concordium account, with its Verified by Concordium badge, Concordium ID reveal proof, sponsored transactions, x402 in CCD, register_data anchors, Rust estate contract) | Every component named is visible in the demo |
 | Public repo | `UEddy/Balcon`: contract, tests, executor backend, sponsor service, web app, README with setup and honest limits | Opens logged out; no secrets (gitleaks clean); no tool attribution; no dashes |
 | Demo video (max 3:00) | Before: a family can't find the gold. Shift: Balcon. After: owner goes quiet, heir proves identity with no CCD, gets paid, receives the map. Made in Remotion with an ElevenLabs voiceover | Under 3:00, public link, opens logged out |
 | CCDExplorer link | The testnet contract instance, showing deposit, challenge, attestation and release events | Opens logged out, shows the full run |
-| Path to production | Mainnet registry 10082, real Concordium ID, salt custody and backup, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
+| Path to production | Mainnet registry 10082, real Concordium ID, salt custody and backup, sealed-note key custody, email and backup-contact outreach, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
 
 ## Login and signing (decided)
 

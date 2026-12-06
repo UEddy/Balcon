@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress, CcdAmount, ContractAddress, ContractName, Energy, EntrypointName, Parameter, ReceiveName, SequenceNumber, TransactionExpiry } from "@concordium/web-sdk";
 import { Transaction } from "@concordium/web-sdk/transactions";
@@ -149,6 +150,35 @@ describe("owner flows", () => {
     await expect(waitForTx(rejected.api, "aa".repeat(32), W)).rejects.toThrow("transaction-rejected: RejectedReceive");
     const pending = fakeApi(() => res(200, { status: "pending" }));
     await expect(waitForTx(pending.api, "aa".repeat(32), W)).rejects.toBeInstanceOf(FlowError);
+  });
+});
+
+describe("sealed note flow", () => {
+  it("seals in the browser, sends only sealed bytes, and checks the stored hash", async () => {
+    const { sealAndStoreNote } = await import("../src/estate/flows");
+    const { toNewItems } = await import("../src/owner/MapEditor");
+    const { generateKeyPairSync } = await import("node:crypto");
+    const { loadNotesKey } = await import("../../../services/backend/src/notes");
+    const key = await loadNotesKey(generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"));
+    const pub = Buffer.from(key.publicRaw).toString("hex");
+    let sent: { commitmentHex: string; sealedBase64: string } | undefined;
+    const { api, calls } = fakeApi((_m, _p, body) => {
+      sent = body as typeof sent;
+      const h = createHash("sha256").update(Buffer.from(sent!.sealedBase64, "base64")).digest("hex");
+      return res(200, { sealedHashHex: h });
+    });
+    const hash = await sealAndStoreNote(api, pub, ESTATE, "09".repeat(32), "Fake demo note: deed at the lawyer's office.");
+    expect(calls[0]!.path).toBe("/api/estates/7001/0/notes");
+    expect(Buffer.from(sent!.sealedBase64, "base64").toString("utf8")).not.toContain("deed");
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    const items = toNewItems([{ label: "Deed", kind: "OffChain", amountMicroCcd: 0n, attribute: "idDocNo", normalised: "A1", commitmentHex: "09".repeat(32), sealedHashHex: hash }]);
+    expect(items[0]!.sealedHashHex).toBe(hash);
+
+    const before = calls.length;
+    await expect(sealAndStoreNote(api, pub, ESTATE, "09".repeat(32), "password: hunter2")).rejects.toThrow("note-secret-words");
+    expect(calls.length).toBe(before);
+    const liar = fakeApi(() => res(200, { sealedHashHex: "00".repeat(32) }));
+    await expect(sealAndStoreNote(liar.api, pub, ESTATE, "09".repeat(32), "x")).rejects.toThrow("note-hash-mismatch");
   });
 });
 

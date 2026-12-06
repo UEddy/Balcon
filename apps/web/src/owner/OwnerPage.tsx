@@ -195,7 +195,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                 <p>{COPY.needFeeAndPasskey}</p>
               ) : (
                 <>
-                  <MapEditor api={fetchApi} estate={estate} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
+                  <MapEditor api={fetchApi} estate={estate} notesPublicKeyHex={config?.notesPublicKeyHex ?? ""} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
                   <button
                     disabled={!!busy || draft.length === 0 || view?.status.kind !== "Active"}
                     onClick={() =>
