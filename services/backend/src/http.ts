@@ -38,7 +38,7 @@ export interface AppDeps {
     sign(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<unknown>;
   };
   heartbeat: {
-    check(req: HeartbeatRequest): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
+    check(req: HeartbeatRequest, sessionAccount: string | undefined): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
     submit(req: HeartbeatRequest): Promise<string>;
   };
   reads: {
@@ -70,7 +70,7 @@ const parse = <T>(schema: z.ZodType<T>, body: unknown): T => {
 const wire = (v: unknown) =>
   JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? (x <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(x) : x.toString()) : x)));
 
-const refusalStatus = (reason: SponsorRefusal | HeartbeatRefusal) => (reason === "rate-limited" ? 429 : 403);
+const refusalStatus = (reason: SponsorRefusal | HeartbeatRefusal) => (reason === "rate-limited" ? 429 : reason === "not-logged-in" ? 401 : 403);
 
 export function createApp(deps: AppDeps) {
   const app = express();
@@ -118,7 +118,8 @@ export function createApp(deps: AppDeps) {
 
   app.post("/api/heartbeat", async (req, res) => {
     const body = parse(HeartbeatRequest, req.body);
-    const check = await deps.heartbeat.check(body);
+    const account = deps.auth.sessionAccount(readSessionCookie(req.get("cookie")));
+    const check = await deps.heartbeat.check(body, account);
     if (!check.ok) throw new HttpError(refusalStatus(check.reason), check.reason);
     res.json({ tx: await deps.heartbeat.submit(body) });
   });

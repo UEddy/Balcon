@@ -103,6 +103,31 @@ describe("owner flows", () => {
     expect(calls.filter((c) => c.path === "/api/sponsor").at(-1)!.body).toMatchObject({ entrypoint: "checkIn", parameterHex: "" });
   });
 
+  it("sets the heartbeat key with one sponsored wallet call, and clears it with None", async () => {
+    const { setHeartbeatKey } = await import("../src/estate/flows");
+    const { api, calls } = fakeApi((_m, path) => (path === "/api/sponsor" ? res(200, { transaction: signable() }) : res(200, { status: "finalized", success: true, contract: null })));
+    const wallet = fakeWallet();
+    await setHeartbeatKey(api, wallet, ESTATE, "ab".repeat(32), W);
+    await setHeartbeatKey(api, wallet, ESTATE, null, W);
+    const bodies = calls.filter((c) => c.path === "/api/sponsor").map((c) => c.body);
+    expect(bodies).toMatchObject([
+      { kind: "update", entrypoint: "setHeartbeatKey", parameterHex: "01" + "ab".repeat(32), estate: ESTATE },
+      { kind: "update", entrypoint: "setHeartbeatKey", parameterHex: "00", estate: ESTATE },
+    ]);
+    expect(wallet.log).toEqual(["sponsored", "sponsored"]);
+  });
+
+  it("one-tap check-in signs nonce and expiry, posts to /api/heartbeat and waits, with no wallet", async () => {
+    const { sendHeartbeat, HEARTBEAT_EXPIRY_MS } = await import("../src/estate/flows");
+    const { api, calls } = fakeApi((_m, path) => (path === "/api/heartbeat" ? res(200, { tx: "ee".repeat(32) }) : res(200, { status: "finalized", success: true, contract: null })));
+    const signed: [bigint, bigint][] = [];
+    const tx = await sendHeartbeat(api, ESTATE, 4n, async (n, e) => (signed.push([n, e]), "11".repeat(64)), () => 1_000, W);
+    expect(tx).toBe("ee".repeat(32));
+    expect(signed).toEqual([[4n, BigInt(1_000 + HEARTBEAT_EXPIRY_MS)]]);
+    expect(calls[0]).toMatchObject({ path: "/api/heartbeat", body: { estate: ESTATE, nonce: "4", expiryMs: String(1_000 + HEARTBEAT_EXPIRY_MS), signatureHex: "11".repeat(64) } });
+    expect(calls[1]!.path).toBe(`/api/tx/${"ee".repeat(32)}`);
+  });
+
   it("registers a passkey with the ceremony first, then the wallet signing the exact binding message", async () => {
     const { api, calls } = fakeApi((_m, path) =>
       path === "/api/auth/register/options" ? res(200, { options: { challenge: "c1" }, walletMessage: "Balcon: add a passkey" }) : res(200, { account: OWNER }),

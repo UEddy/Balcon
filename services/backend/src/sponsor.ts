@@ -70,6 +70,8 @@ export type SponsorRefusal =
   | "rate-limited";
 
 export type HeartbeatRefusal =
+  | "not-logged-in"
+  | "not-owner"
   | "not-balcon-estate"
   | "not-active"
   | "no-heartbeat-key"
@@ -181,15 +183,19 @@ export function verifyEd25519(publicKey: Uint8Array, message: Uint8Array, signat
 
 /**
  * Checks a heartbeat against every rule heartbeatCheckIn enforces, so the
- * sponsor never pays for a call the contract would reject.
+ * sponsor never pays for a call the contract would reject. One-tap check-ins
+ * also need the owner's passkey session: the device key alone is not enough.
  */
 export async function checkHeartbeat(
   req: HeartbeatRequest,
   deps: { chain: SponsorChain; moduleRef: string; limiter: RateLimiter; now: () => number },
+  sessionAccount: string | undefined,
 ): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }> {
   const refuse = (reason: HeartbeatRefusal) => ({ ok: false as const, reason });
+  if (!sessionAccount) return refuse("not-logged-in");
   if ((await deps.chain.instanceModule(req.estate)) !== deps.moduleRef) return refuse("not-balcon-estate");
   const v = await deps.chain.readEstate(req.estate);
+  if (AccountAddress.toBase58(v.owner) !== sessionAccount) return refuse("not-owner");
   const now = BigInt(deps.now());
   if (v.status.kind !== "Active") return refuse("not-active");
   if (!v.heartbeatKey) return refuse("no-heartbeat-key");

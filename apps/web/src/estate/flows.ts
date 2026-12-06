@@ -7,7 +7,7 @@ import { Transaction } from "@concordium/web-sdk/transactions";
 import type { AccountTransactionSignature } from "@concordium/web-sdk";
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { ApiError, base64Json, errorCode, ok, type Api } from "./api";
-import { CHECK_IN_PARAMETER_HEX, editItemsParameterHex, initParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
+import { CHECK_IN_PARAMETER_HEX, editItemsParameterHex, initParameterHex, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
 import type { CommittedAttribute } from "../commitment";
 
 export const TESTNET_CAIP2 = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
@@ -171,6 +171,34 @@ export async function saveMap(api: Api, wallet: FlowWallet, estate: EstateRef, i
 
 export async function checkIn(api: Api, wallet: FlowWallet, estate: EstateRef, w: Waiter): Promise<string> {
   return (await sponsored(api, wallet, { kind: "update", estate, entrypoint: "checkIn", parameterHex: CHECK_IN_PARAMETER_HEX }, w)).hash;
+}
+
+/** Owner's wallet sets (or, with null, clears) the device key allowed to send heartbeats. Sponsored. */
+export async function setHeartbeatKey(api: Api, wallet: FlowWallet, estate: EstateRef, publicKeyHex: string | null, w: Waiter): Promise<string> {
+  const parameterHex = setHeartbeatKeyParameterHex(publicKeyHex);
+  return (await sponsored(api, wallet, { kind: "update", estate, entrypoint: "setHeartbeatKey", parameterHex }, w)).hash;
+}
+
+/** How far ahead a heartbeat signature expires. The backend accepts at most 10 minutes. */
+export const HEARTBEAT_EXPIRY_MS = 5 * 60_000;
+
+/**
+ * One-tap check-in: the device key signs the contract's heartbeat message and
+ * the backend submits it (after a passkey login). No wallet involved.
+ */
+export async function sendHeartbeat(
+  api: Api,
+  estate: EstateRef,
+  nonce: bigint,
+  sign: (nonce: bigint, expiryMs: bigint) => Promise<string>,
+  now: () => number,
+  w: Waiter,
+): Promise<string> {
+  const expiryMs = BigInt(now() + HEARTBEAT_EXPIRY_MS);
+  const signatureHex = await sign(nonce, expiryMs);
+  const { tx } = ok<{ tx: string }>(await api.post("/api/heartbeat", { estate, nonce: nonce.toString(), expiryMs: expiryMs.toString(), signatureHex }));
+  await waitForTx(api, tx, w);
+  return tx;
 }
 
 /** Heir: the ID app answers the anchored request; the backend checks it and attests on-chain. */

@@ -71,3 +71,11 @@ export const CHECK_IN_PARAMETER_HEX = "";
 
 /** The CCD the editItems call must carry: the sum of every item's amount. */
 export const totalMicroCcd = (items: NewItem[]) => items.reduce((n, i) => n + i.amountMicroCcd, 0n);
+
+/** setHeartbeatKey(Option<PublicKeyEd25519>): a 32-byte key as hex, or null to clear it. */
+export function setHeartbeatKeyParameterHex(publicKeyHex: string | null): string {
+  if (publicKeyHex !== null && !/^[0-9a-f]{64}$/.test(publicKeyHex)) throw new Error("heartbeat key must be 32 bytes of hex");
+  const value = publicKeyHex === null ? { None: [] } : { Some: [publicKeyHex] };
+  const p = serializeUpdateContractParameters(CONTRACT_NAME, EntrypointName.fromString("setHeartbeatKey"), value, SCHEMA);
+  return toHex(p.buffer);
+}

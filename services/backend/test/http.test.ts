@@ -27,7 +27,7 @@ async function start(over: Partial<AppDeps> = {}) {
       estate: async (e) => (e.index === 7001n ? ({ owner: OWNER } as never) : undefined),
       tx: async () => ({ status: "pending" }),
     },
-    auth: {} as never,
+    auth: { sessionAccount: () => undefined } as never,
     nominees: {} as never,
     setupFee: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     log: (l) => logs.push(l),
@@ -71,6 +71,16 @@ describe("http api", () => {
       server!.close();
     }
     expect(signed).toBe(0);
+  });
+
+  it("passes the session account to the heartbeat check and answers 401 when logged out", async () => {
+    const seen: (string | undefined)[] = [];
+    const { post } = await start({
+      auth: { sessionAccount: (t: string | undefined) => (t ? OWNER : undefined) } as never,
+      heartbeat: { check: async (_r, account) => (seen.push(account), { ok: false, reason: "not-logged-in" }), submit: async () => "tx" },
+    });
+    expect(await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) })).toEqual({ status: 401, body: { error: "not-logged-in" } });
+    expect(seen).toEqual([undefined]);
   });
 
   it("does not submit a heartbeat that fails the checks", async () => {
