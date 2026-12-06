@@ -28,6 +28,8 @@ export interface InitSettings {
   checkinIntervalMs: bigint;
   challengePeriodMs: bigint;
   maxHeartbeatStreak: number;
+  /** One-tap device key set at creation (32-byte hex), or null. */
+  heartbeatKeyHex: string | null;
 }
 
 export function initParameterHex(s: InitSettings): string {
@@ -38,6 +40,7 @@ export function initParameterHex(s: InitSettings): string {
       checkin_interval: `${s.checkinIntervalMs}ms`,
       challenge_period: `${s.challengePeriodMs}ms`,
       max_heartbeat_streak: s.maxHeartbeatStreak,
+      heartbeat_key: s.heartbeatKeyHex === null ? { None: [] } : { Some: [s.heartbeatKeyHex] },
     },
     SCHEMA,
   );

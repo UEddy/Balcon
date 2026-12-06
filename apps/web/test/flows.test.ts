@@ -79,7 +79,7 @@ describe("owner flows", () => {
       if (path === "/api/sponsor") return res(200, { transaction: signable() });
       return res(200, { status: "finalized", success: true, contract: ESTATE });
     });
-    const r = await createEstate(api, fakeWallet(), { checkinIntervalMs: 60_000n, challengePeriodMs: 120_000n, maxHeartbeatStreak: 3 }, W);
+    const r = await createEstate(api, fakeWallet(), { checkinIntervalMs: 60_000n, challengePeriodMs: 120_000n, maxHeartbeatStreak: 3, heartbeatKeyHex: null }, W);
     expect(r.estate).toEqual(ESTATE);
     const sponsor = calls.find((c) => c.path === "/api/sponsor")!.body as { kind: string; sender: string; parameterHex: string };
     expect(sponsor.kind).toBe("init");

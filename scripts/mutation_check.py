@@ -42,6 +42,11 @@ MUTATIONS = [
         "",
     ),
     (
+        "init ignores the heartbeat key",
+        "        heartbeat_key: params.heartbeat_key,\n",
+        "        heartbeat_key: None,\n",
+    ),
+    (
         "release does not pay the heir",
         "        host.invoke_transfer(&heir, amount)?;\n",
         "        let _ = (&heir, amount);\n",
