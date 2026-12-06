@@ -88,6 +88,13 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         tx_hash TEXT NOT NULL,
         PRIMARY KEY (estate_index, estate_subindex, item_id, kind)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS agent_log_anchor (
+        day TEXT PRIMARY KEY,
+        seq INTEGER NOT NULL,
+        chain_hash TEXT NOT NULL,
+        tx_hash TEXT NOT NULL,
+        at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS agent_log (
         seq INTEGER PRIMARY KEY,
         at INTEGER NOT NULL,
@@ -300,6 +307,24 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         .run(e.at, String(e.estate.index), String(e.estate.subindex), e.itemId, e.action, e.outputHash, e.wording, e.model, recordHash, chain);
       return chain;
     }
+  }
+
+  /** The latest row of the action log, if any. */
+  agentLogHead(): { seq: number; chainHash: string } | undefined {
+    const r = this.db.prepare("SELECT seq, chain_hash FROM agent_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; chain_hash: string } | undefined;
+    return r && { seq: r.seq, chainHash: r.chain_hash };
+  }
+
+  /** The most recent on-chain anchor of the log head. */
+  lastLogAnchor(): { day: string; seq: number; chainHash: string; txHash: string; at: number } | undefined {
+    const r = this.db.prepare("SELECT * FROM agent_log_anchor ORDER BY at DESC LIMIT 1").get() as
+      | { day: string; seq: number; chain_hash: string; tx_hash: string; at: number }
+      | undefined;
+    return r && { day: r.day, seq: r.seq, chainHash: r.chain_hash, txHash: r.tx_hash, at: r.at };
+  }
+
+  setLogAnchor(a: { day: string; seq: number; chainHash: string; txHash: string; at: number }): void {
+    this.db.prepare("INSERT OR REPLACE INTO agent_log_anchor VALUES (?, ?, ?, ?, ?)").run(a.day, a.seq, a.chainHash, a.txHash, a.at);
   }
 
   agentLog(): { seq: number; action: string; outputHash: string; recordHash: string; chainHash: string }[] {

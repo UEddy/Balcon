@@ -112,7 +112,7 @@ const SYSTEM_PAPERWORK = [
   "You know nothing about the people involved. Never invent names, places, institutions, amounts, account numbers or dates.",
   `Where a specific detail belongs, write one of these placeholders exactly: ${PAPERWORK_PLACEHOLDERS.join(", ")}. For anything else the heir must fill in, write a short description in square brackets, such as [your full name] or [what the owner's note says about it].`,
   "document custodian-letter: a letter to the bank, custodian or institution holding the valuable, asking what they need to hand it over. key-holder-note: a short, warm note to the person who holds a key, code or papers for the valuable, asking to arrange a handover. completion-notice: a notice that the valuable has been received, for the heir's records or for others who should know.",
-  "The draft is polite and plain. It says the executor confirmed the heir's identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}. It never claims legal authority it does not have.",
+  "The draft is polite and plain. It says Balcon confirmed the heir's identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}. It never claims legal authority it does not have.",
   "Plain text only: no markdown, no links, no HTML.",
 ].join(" ");
 

@@ -37,7 +37,7 @@ async function start(over: Partial<AppDeps> = {}) {
     },
     openClaims: async (e) => (e.index === 7001n ? { opened: true, tx: "66".repeat(32) } : e.index === 7002n ? { refused: "rate-limited" } : { refused: "not-a-balcon-estate" }),
     registrySchema: async () => "AAEC",
-    handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null, documents: ["completion-notice"] } } : { ok: false, reason: "bad-token" }),
+    handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null, kind: "ccd-kept-by-contract", documents: ["completion-notice"] } } : { ok: false, reason: "bad-token" }),
     paperwork: async (token, document) => (token === "ab".repeat(32) ? (document === "completion-notice" ? { ok: true, draft: { document, title: "t", body: "b", wording: "template", model: null, templateHash: "00", logHead: "11" } } : { ok: false, reason: "document-not-for-this-valuable" }) : { ok: false, reason: "not-released" }),
     heirChat: async (token, question) => (token === "ab".repeat(32) ? { ok: true, answer: { answer: "a", questionSent: question, redacted: false, wording: "template", model: null, answerHash: "22", logHead: "33" } } : token === "ee".repeat(32) ? { ok: false, reason: "rate-limited" } : { ok: false, reason: "not-released" }),
     log: (l) => logs.push(l),

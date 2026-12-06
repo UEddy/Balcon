@@ -16,6 +16,7 @@ import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { SpendCap } from "./spendCap.js";
+import { LOG_ANCHOR_CHECK_MS, anchorLogHead } from "./logAnchor.js";
 import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
@@ -42,7 +43,9 @@ async function main(): Promise<void> {
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
   const chain = new NodeChain(grpc, executor);
-  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD));
+  // One daily cap for everything Balcon pays: sponsored transactions and the daily agent log anchor.
+  const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
+  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
   const claims = new ClaimService(
     chain,
     store,
@@ -203,10 +206,22 @@ async function main(): Promise<void> {
     }
   }, PRUNE_NOTES_EVERY_MS);
 
+  const logAnchorDeps = {
+    head: () => store.agentLogHead(),
+    last: () => store.lastLogAnchor(),
+    anchor: (hash: Uint8Array, reserve: (fee: bigint) => void) => chain.anchorData(hash, reserve),
+    reserve: (fee: bigint, what: string) => spendCap.reserve(fee, what),
+    record: (a: { day: string; seq: number; chainHash: string; txHash: string; at: number }) => store.setLogAnchor(a),
+    now: Date.now,
+    log: (line: string) => console.log(line),
+  };
+  const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
+
   const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
   const stop = () => {
     clearInterval(releaseLoop);
     clearInterval(pruneLoop);
+    clearInterval(logAnchorLoop);
     server.close(() => {
       store.close();
       process.exit(0);

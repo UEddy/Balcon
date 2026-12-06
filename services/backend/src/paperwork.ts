@@ -46,14 +46,14 @@ export function templatePaperwork(input: PaperworkInput): PaperworkOutput {
       return {
         title: "Request to collect an inherited valuable",
         body:
-          "To [name of the bank, custodian or institution]:\n\nI am the named heir of {{VALUABLE}}, which I understand you hold: [what it is, as the owner's note describes it]. The owner's executor on Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}.\n\nPlease tell me which documents you need from me to hand it over, and how to arrange it." +
+          "To [name of the bank, custodian or institution]:\n\nI am the named heir of {{VALUABLE}}, which I understand you hold: [what it is, as the owner's note describes it]. Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}.\n\nPlease tell me which documents you need from me to hand it over, and how to arrange it." +
           SIGN,
       };
     case "key-holder-note":
       return {
         title: "About the key you hold",
         body:
-          "Dear [name of the person holding the key, code or papers],\n\nI am the named heir of {{VALUABLE}}. The owner's executor on Balcon confirmed my identity and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}. I understand you hold [the key, code or papers] for it.\n\nCould we arrange a time to meet so I can collect it? I am happy to show my identity document." +
+          "Dear [name of the person holding the key, code or papers],\n\nI am the named heir of {{VALUABLE}}. Balcon confirmed my identity and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}. I understand you hold [the key, code or papers] for it.\n\nCould we arrange a time to meet so I can collect it? I am happy to show my identity document." +
           SIGN,
       };
     case "completion-notice":
@@ -61,13 +61,13 @@ export function templatePaperwork(input: PaperworkInput): PaperworkOutput {
         ? {
             title: "Notice of a completed handover",
             body:
-              "To [name of the person or office]:\n\nThis is to record that {{VALUABLE}}, {{AMOUNT_CCD}}, has been handed over to me as the named heir. It was paid to my Concordium account {{PAYOUT_ACCOUNT}} in transaction {{RELEASE_TX}}, after the owner's executor on Balcon confirmed my identity with Concordium ID." +
+              "To [name of the person or office]:\n\nThis is to record that {{VALUABLE}}, {{AMOUNT_CCD}}, has been handed over to me as the named heir. It was paid to my Concordium account {{PAYOUT_ACCOUNT}} in transaction {{RELEASE_TX}}, after Balcon confirmed my identity with Concordium ID." +
               SIGN,
           }
         : {
             title: "Notice of a completed handover",
             body:
-              "To [name of the person or office]:\n\nThis is to record that I, the named heir, have received {{VALUABLE}}: [what it is]. The owner's executor on Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}. I collected it on [date] from [who held it]." +
+              "To [name of the person or office]:\n\nThis is to record that I, the named heir, have received {{VALUABLE}}: [what it is]. Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}. I collected it on [date] from [who held it]." +
               SIGN,
           };
   }

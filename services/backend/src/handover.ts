@@ -61,7 +61,7 @@ export function templatePlan(input: ModelInput): ModelOutput {
       ],
       letter_title: "Notice of a completed handover",
       letter_body:
-        "To [name of the person or office]:\n\nI am [your full name], the named heir of {{VALUABLE}} left through Balcon. The executor confirmed my identity with Concordium ID and released it to my account in transaction {{RELEASE_TX}}.\n\n[your full name]",
+        "To [name of the person or office]:\n\nI am [your full name], the named heir of {{VALUABLE}} left through Balcon. Balcon confirmed my identity with Concordium ID and released it to my account in transaction {{RELEASE_TX}}.\n\n[your full name]",
     };
   }
   return {
@@ -73,7 +73,7 @@ export function templatePlan(input: ModelInput): ModelOutput {
     ],
     letter_title: "Request to collect an inherited valuable",
     letter_body:
-      "To [name of the person or institution holding it]:\n\nI am [your full name], the named heir of {{VALUABLE}}. The owner's executor on Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}.\n\nPlease tell me what you need from me to collect it.\n\n[your full name]\n[your contact details]",
+      "To [name of the person or institution holding it]:\n\nI am [your full name], the named heir of {{VALUABLE}}. Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}.\n\nPlease tell me what you need from me to collect it.\n\n[your full name]\n[your contact details]",
   };
 }
 
@@ -107,6 +107,8 @@ export interface HandoverPlan {
   wording: "model" | "template";
   model: string | null;
   actionLogTx: string | null;
+  /** The kind of valuable, for the heir page's suggested questions. */
+  kind: "ccd-kept-by-contract" | "held-elsewhere";
   /** The paperwork drafts that fit this valuable. */
   documents: ("custodian-letter" | "key-holder-note" | "completion-notice")[];
 }
@@ -228,6 +230,7 @@ export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{
       wording,
       model: wording === "model" ? (deps.model?.name ?? null) : null,
       actionLogTx,
+      kind: valuableKindOf(item),
       documents: item.kind === "Ccd" ? ["completion-notice"] : ["custodian-letter", "key-holder-note", "completion-notice"],
     },
   };
