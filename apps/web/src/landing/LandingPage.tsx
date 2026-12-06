@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { COPY } from "../copy";
 import { GetStarted } from "../ui/GetStarted";
-import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
+import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloPassOn, IlloSeal } from "../ui/Illustrations";
 import { HeroAnimation } from "./HeroAnimation";
 import { startScrollMotion } from "./scrollMotion";
 
@@ -12,7 +12,7 @@ function Chapter({ num, title, art, children }: { num: string; title: string; ar
     <section className="chapter" aria-label={title}>
       <div className="aside reveal">
         <div className="num">{num}</div>
-        {art}
+        {art && <div className="disc">{art}</div>}
       </div>
       <div className="reveal">
         <SplitHeading text={title} />
@@ -176,6 +176,10 @@ export function LandingPage() {
 
         <Chapter num={L.before.num} title={L.before.title} art={<IlloMind />}>
           <p className="lede">{L.before.body}</p>
+        </Chapter>
+
+        <Chapter num={L.why.num} title={L.why.title} art={<IlloPassOn />}>
+          <p className="lede">{L.why.body}</p>
         </Chapter>
 
         <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />}>

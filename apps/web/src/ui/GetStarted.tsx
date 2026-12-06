@@ -3,6 +3,14 @@ import { COPY } from "../copy";
 import { IlloLeftToMe, IlloProtect } from "./Illustrations";
 
 const C = COPY.chooser;
+
+function Arrow() {
+  return (
+    <svg className="choice-arrow" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M4 10 H15 M10.5 5.5 L15 10 L10.5 14.5" />
+    </svg>
+  );
+}
 const CLOSE_MS = 200;
 
 /**
@@ -63,6 +71,7 @@ export function GetStarted({ className = "button" }: { className?: string }) {
         }}
       >
         <div className="chooser-panel">
+          <span className="chooser-grip" aria-hidden="true" />
           <div className="chooser-head">
             <h2 id={titleId}>{C.title}</h2>
             <button type="button" className="chooser-close" aria-label={C.close} onClick={close}>
@@ -73,14 +82,26 @@ export function GetStarted({ className = "button" }: { className?: string }) {
           </div>
           <div className="choices">
             <a className="choice" href="/app">
-              <IlloProtect />
-              <span className="choice-title">{C.owner.title}</span>
-              <span className="choice-body">{C.owner.body}</span>
+              <span className="choice-art">
+                <IlloProtect />
+              </span>
+              <span className="choice-text">
+                <span className="choice-tag">{C.owner.tag}</span>
+                <span className="choice-title">{C.owner.title}</span>
+                <span className="choice-body">{C.owner.body}</span>
+              </span>
+              <Arrow />
             </a>
             <a className="choice" href="/heir">
-              <IlloLeftToMe />
-              <span className="choice-title">{C.heir.title}</span>
-              <span className="choice-body">{C.heir.body}</span>
+              <span className="choice-art">
+                <IlloLeftToMe />
+              </span>
+              <span className="choice-text">
+                <span className="choice-tag">{C.heir.tag}</span>
+                <span className="choice-title">{C.heir.title}</span>
+                <span className="choice-body">{C.heir.body}</span>
+              </span>
+              <Arrow />
             </a>
           </div>
         </div>

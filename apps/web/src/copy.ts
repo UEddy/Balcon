@@ -262,8 +262,8 @@ export const COPY = {
     open: "Get started",
     title: "Where do you want to start?",
     close: "Close",
-    owner: { title: "Protect my valuables", body: "Choose who receives what, and check in." },
-    heir: { title: "Something was left to me", body: "Prove it's you and receive it." },
+    owner: { tag: "For owners", title: "Protect my valuables", body: "Choose who receives what, and check in." },
+    heir: { tag: "For heirs", title: "Something was left to me", body: "Prove it's you and receive it." },
   },
   footer: {
     testnet: "Concordium testnet only. The CCD and identities are test ones, and the demo notes are made up.",
@@ -279,8 +279,13 @@ export const COPY = {
       title: "Most of what we own lives in our heads.",
       body: "Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone.",
     },
+    why: {
+      num: "02 Why it matters",
+      title: "What we own should reach the people we love.",
+      body: "Without a plan, savings can sit frozen in a bank for years, and crypto can stay locked in a wallet nobody can open. It was meant for someone close to you. Naming that person, and telling them where to look, is how it reaches them.",
+    },
     shift: {
-      num: "02 The shift",
+      num: "03 The shift",
       title: "You check in. If the check-ins stop, Balcon starts the handover.",
       steps: [
         { k: "Choose", title: "Name who receives it", body: "Add each valuable, the person it is for, and a note sealed in your browser: where it is, who holds the key. CCD can wait in a contract that pays only your heir." },
@@ -289,13 +294,13 @@ export const COPY = {
       ],
     },
     after: {
-      num: "03 After",
+      num: "04 After",
       title: "Your heir receives the valuable and your note on where to find it.",
       handover: "A valuable moves from you to your heir.",
       body: "When the waiting period passes, the contract hands each valuable to the heir who proved their identity. They get your note, a step-by-step handover plan, letters ready to send, and answers to their questions. Each claim and each handover is recorded on the Concordium blockchain.",
     },
     trust: {
-      num: "04 Trust",
+      num: "05 Trust",
       title: "What Balcon will and will not do.",
       facts: [
         { b: "It never chooses who is paid.", t: "The contract pays only the heir whose identity proof matched your record, and only after the waiting period." },
@@ -305,7 +310,7 @@ export const COPY = {
       ],
     },
     pricing: {
-      num: "05 Pricing",
+      num: "06 Pricing",
       title: "Two small fees. Never a percentage.",
       setup: "1,000 CCD",
       setupNote: "once, to set up",
@@ -314,7 +319,7 @@ export const COPY = {
       body: "Paid in test CCD on testnet. On mainnet, fees and valuables move to a stablecoin. Balcon pays the network fees for your check-ins and your heirs' claims.",
     },
     pros: {
-      num: "06 For professionals",
+      num: "07 For professionals",
       title: "For professionals who handle inheritances.",
       body: "Professional executor licences are on the path to mainnet: run Balcon for your clients, with your name on the handover. They are not offered on testnet.",
     },

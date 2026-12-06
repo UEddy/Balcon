@@ -61,6 +61,10 @@
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --btn-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --scrim: rgba(20, 17, 15, 0.5);
+  /* The round window behind each drawing; follows the theme through --brass and --paper. */
+  --disc: color-mix(in srgb, var(--brass) 20%, var(--paper));
+  --disc-hi: color-mix(in srgb, var(--brass) 9%, var(--paper));
+  --disc-ring: color-mix(in srgb, var(--brass) 30%, transparent);
   color-scheme: light;
 }
 /* Dark: warm black, cream text, a brighter brass so accents keep their contrast. */
@@ -1465,13 +1469,36 @@ button:not(.secondary):not(.chip):not(.copy):not(.theme-toggle) {
 .illo .dash {
   stroke-dasharray: 8 10;
 }
-.chapter .aside .illo {
-  width: 132px;
-  margin: 14px 0 6px;
+.illo .bl {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* Each section's drawing sits in a round brass-tinted window, cut off at the
+   bottom like a medallion; on entry it rises inside the window. */
+.chapter .aside .disc {
+  --cut: var(--disc);
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 136px;
+  aspect-ratio: 1;
+  margin: 16px 0 8px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, var(--disc-hi), var(--disc) 70%);
+  box-shadow: inset 0 0 0 1px var(--disc-ring);
+  isolation: isolate;
+}
+.chapter .aside .disc .illo {
+  width: 100%;
+  margin-bottom: -2%;
 }
 @media (min-width: 860px) {
-  .chapter .aside .illo {
-    width: 176px;
+  .chapter .aside .disc {
+    width: 184px;
     margin-top: 28px;
   }
 }
@@ -1493,23 +1520,36 @@ dialog.chooser {
 }
 dialog.chooser::backdrop {
   background: var(--scrim);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 html:has(dialog.chooser[open]) {
   overflow: hidden;
 }
 .chooser-panel {
-  padding: 20px var(--gutter) calc(24px + env(safe-area-inset-bottom));
+  position: relative;
+  padding: 10px var(--gutter) calc(24px + env(safe-area-inset-bottom));
+}
+.chooser-grip {
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 14px;
+  border-radius: 99px;
+  background: var(--line-strong);
 }
 .chooser-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 .chooser-head h2 {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 button.chooser-close {
   flex: none;
@@ -1536,41 +1576,74 @@ button.chooser-close:hover:not(:disabled) {
 }
 .choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .choice {
-  --cut: var(--paper);
+  --cut: var(--disc);
   position: relative;
   display: grid;
-  grid-template-columns: 76px 1fr;
-  grid-template-areas: "art title" "art body";
+  grid-template-columns: 64px minmax(0, 1fr) 20px;
   align-items: center;
   column-gap: 16px;
-  row-gap: 2px;
-  padding: 16px 18px;
-  min-height: 104px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--paper);
+  min-width: 0;
+  padding: 18px 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--card), var(--paper));
+  box-shadow: var(--highlight), var(--shadow);
   color: var(--ink);
   text-decoration: none;
-  transition: translate 150ms var(--ease), border-color 150ms var(--ease);
+  transition:
+    translate 180ms var(--ease),
+    border-color 180ms var(--ease);
 }
-.choice .illo {
-  grid-area: art;
+.choice-art {
+  display: flex;
+  align-items: flex-end;
+  width: 64px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, var(--disc-hi), var(--disc) 70%);
+  box-shadow: inset 0 0 0 1px var(--disc-ring);
+}
+.choice-art .illo {
+  width: 100%;
+  translate: 0 8%;
+}
+.choice-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.choice-tag {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass-deep);
 }
 .choice-title {
-  grid-area: title;
-  align-self: end;
   font-family: var(--serif);
-  font-size: 1.5rem;
-  line-height: 1.1;
+  font-size: 1.3125rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 .choice-body {
-  grid-area: body;
-  align-self: start;
   color: var(--muted);
   font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.choice-arrow {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--brass-deep);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: translate 180ms var(--ease);
 }
 .choice::after {
   content: "";
@@ -1579,16 +1652,19 @@ button.chooser-close:hover:not(:disabled) {
   border-radius: inherit;
   box-shadow: var(--shadow-lift);
   opacity: 0;
-  transition: opacity 150ms var(--ease);
+  transition: opacity 180ms var(--ease);
   pointer-events: none;
 }
 @media (hover: hover) {
   .choice:hover {
     translate: 0 -2px;
-    border-color: var(--brass);
+    border-color: color-mix(in srgb, var(--brass) 70%, transparent);
   }
   .choice:hover::after {
     opacity: 1;
+  }
+  .choice:hover .choice-arrow {
+    translate: 3px 0;
   }
 }
 .choice:active {
@@ -1601,28 +1677,47 @@ button.chooser-close:hover:not(:disabled) {
 @media (min-width: 720px) {
   dialog.chooser {
     margin: auto;
-    width: min(720px, calc(100% - 48px));
+    width: min(760px, calc(100% - 48px));
     border-bottom: 1px solid var(--line);
-    border-radius: 20px;
+    border-radius: 24px;
+  }
+  .chooser-grip {
+    display: none;
   }
   .chooser-panel {
-    padding: 28px 32px 32px;
+    padding: 32px 32px 32px;
+  }
+  .chooser-head {
+    margin-bottom: 24px;
+  }
+  .chooser-head h2 {
+    font-size: 2rem;
   }
   .choices {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px;
   }
   .choice {
-    grid-template-columns: 1fr;
-    grid-template-areas: "art" "title" "body";
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) 20px;
+    grid-template-areas: "art art" "text arrow";
+    align-items: end;
     align-content: start;
-    row-gap: 6px;
-    padding: 22px;
+    row-gap: 20px;
+    padding: 24px;
   }
-  .choice .illo {
-    width: 120px;
-    margin-bottom: 10px;
+  .choice-art {
+    grid-area: art;
+    width: 96px;
+  }
+  .choice-text {
+    grid-area: text;
+  }
+  .choice-arrow {
+    grid-area: arrow;
+    margin-bottom: 2px;
+  }
+  .choice-title {
+    font-size: 1.5rem;
   }
 }
 
@@ -1644,7 +1739,7 @@ button.chooser-close:hover:not(:disabled) {
      without repainting the SVG on every frame. */
   .motion-once .chapter .aside .illo {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(26px);
     transition:
       opacity 600ms var(--ease) 120ms,
       transform 700ms var(--ease) 120ms;
