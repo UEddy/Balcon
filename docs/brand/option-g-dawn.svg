@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <clipPath id="tile"><rect width="64" height="64" rx="14"/></clipPath>
+    <mask id="stripes">
+      <rect width="64" height="64" fill="#fff"/>
+      <rect y="30.5" width="64" height="1.8" fill="#000"/>
+      <rect y="35" width="64" height="2.6" fill="#000"/>
+      <rect y="40" width="64" height="20" fill="#000"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="#14110F"/>
+    <circle cx="32" cy="38" r="20" fill="#B08D57" mask="url(#stripes)"/>
+    <rect x="6" y="46" width="52" height="3" rx="1.5" fill="#F4EFE6"/>
+    <rect x="15" y="49" width="2.6" height="15" fill="#F4EFE6"/>
+    <rect x="30.7" y="49" width="2.6" height="15" fill="#F4EFE6"/>
+    <rect x="46.4" y="49" width="2.6" height="15" fill="#F4EFE6"/>
+  </g>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="#B08D57" stroke-opacity="0.35"/>
+</svg>
