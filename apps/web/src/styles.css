@@ -60,6 +60,7 @@
   --shadow-lift: 0 2px 4px rgba(20, 17, 15, 0.06), 0 16px 32px -14px rgba(20, 17, 15, 0.3);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --btn-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --scrim: rgba(20, 17, 15, 0.5);
   color-scheme: light;
 }
 /* Dark: warm black, cream text, a brighter brass so accents keep their contrast. */
@@ -82,6 +83,7 @@
   --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 36px -14px rgba(0, 0, 0, 0.8);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   --btn-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --scrim: rgba(0, 0, 0, 0.65);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -104,6 +106,7 @@
     --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 36px -14px rgba(0, 0, 0, 0.8);
     --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     --btn-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    --scrim: rgba(0, 0, 0, 0.65);
     color-scheme: dark;
   }
 }
@@ -271,11 +274,6 @@ button.theme-toggle svg {
   border-radius: 999px;
   padding: 2px 8px;
   white-space: nowrap;
-}
-@media (max-width: 560px) {
-  .nav a.optional {
-    display: none;
-  }
 }
 
 .footer {
@@ -673,13 +671,6 @@ main.landing > section.chapter {
   border-radius: 0;
   margin: 0;
   padding: clamp(36px, 6vw, 72px) 0;
-}
-/* Sections below the fold skip style and layout until they come near the
-   screen, which keeps the first frame short; the browser remembers each real
-   height once it has been laid out. */
-main.landing .chapters > section.chapter {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 560px;
 }
 main.landing > section.chapter:last-child {
   border-bottom: 0;
@@ -1408,5 +1399,280 @@ button:not(.secondary):not(.chip):not(.copy):not(.theme-toggle) {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* Header: "For judges" and the one "Get started" button. */
+.nav {
+  align-items: center;
+}
+.button.nav-start {
+  margin: 0 0 0 4px;
+  min-height: 38px;
+  padding: 7px 14px;
+  font-size: 0.875rem;
+}
+.button.large {
+  min-height: 52px;
+  padding: 14px 26px;
+  font-size: 1rem;
+  border-radius: 12px;
+}
+
+/* Section illustrations: three tokens only, so they follow the theme. */
+.illo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 200 / 160;
+  overflow: visible;
+}
+.illo .i {
+  fill: var(--ink);
+}
+.illo .p {
+  fill: var(--cut, var(--paper));
+}
+.illo .b {
+  fill: var(--brass);
+}
+.illo .cut {
+  stroke: var(--cut, var(--paper));
+  stroke-width: 5;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.illo .edge {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.illo .line,
+.illo .ck,
+.illo .ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.illo .ck {
+  stroke-width: 4;
+}
+.illo .ring {
+  stroke-width: 2.5;
+}
+.illo .dash {
+  stroke-dasharray: 8 10;
+}
+.chapter .aside .illo {
+  width: 132px;
+  margin: 14px 0 6px;
+}
+@media (min-width: 860px) {
+  .chapter .aside .illo {
+    width: 176px;
+    margin-top: 28px;
+  }
+}
+
+/* The chooser: a bottom sheet on phones, a centred panel from 720px. */
+dialog.chooser {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--highlight), var(--shadow-lift);
+  overflow: auto;
+}
+dialog.chooser::backdrop {
+  background: var(--scrim);
+}
+html:has(dialog.chooser[open]) {
+  overflow: hidden;
+}
+.chooser-panel {
+  padding: 20px var(--gutter) calc(24px + env(safe-area-inset-bottom));
+}
+.chooser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.chooser-head h2 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+button.chooser-close {
+  flex: none;
+  width: 40px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+button.chooser-close:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+.chooser-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.choices {
+  display: grid;
+  gap: 12px;
+}
+.choice {
+  --cut: var(--paper);
+  position: relative;
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  grid-template-areas: "art title" "art body";
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 2px;
+  padding: 16px 18px;
+  min-height: 104px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+  transition: translate 150ms var(--ease), border-color 150ms var(--ease);
+}
+.choice .illo {
+  grid-area: art;
+}
+.choice-title {
+  grid-area: title;
+  align-self: end;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+.choice-body {
+  grid-area: body;
+  align-self: start;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.choice::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--shadow-lift);
+  opacity: 0;
+  transition: opacity 150ms var(--ease);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .choice:hover {
+    translate: 0 -2px;
+    border-color: var(--brass);
+  }
+  .choice:hover::after {
+    opacity: 1;
+  }
+}
+.choice:active {
+  translate: 0 0;
+}
+.choice:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+@media (min-width: 720px) {
+  dialog.chooser {
+    margin: auto;
+    width: min(720px, calc(100% - 48px));
+    border-bottom: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  .chooser-panel {
+    padding: 28px 32px 32px;
+  }
+  .choices {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .choice {
+    grid-template-columns: 1fr;
+    grid-template-areas: "art" "title" "body";
+    align-items: start;
+    align-content: start;
+    row-gap: 6px;
+    padding: 22px;
+  }
+  .choice .illo {
+    width: 120px;
+    margin-bottom: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.chooser[open] {
+    animation: sheet-in 200ms var(--ease);
+  }
+  dialog.chooser[open]::backdrop {
+    animation: fade-in 200ms var(--ease);
+  }
+  dialog.chooser[data-closing] {
+    animation: sheet-out 200ms ease-in forwards;
+  }
+  dialog.chooser[data-closing]::backdrop {
+    animation: fade-out 200ms ease-in forwards;
+  }
+
+  /* The whole drawing slides in as one layer, so the compositor moves it
+     without repainting the SVG on every frame. */
+  .motion-once .chapter .aside .illo {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 600ms var(--ease) 120ms,
+      transform 700ms var(--ease) 120ms;
+  }
+  .motion-once .chapter .aside .illo.in {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
   }
 }

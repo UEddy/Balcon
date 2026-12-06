@@ -11,7 +11,8 @@
  * - One-time moments in every browser: headings reveal line by line (the
  *   heading measures its own lines), the
  *   shift cards and trust rows enter one after another, the prices count up,
- *   and section 03 plays its handover. An IntersectionObserver adds "in" once;
+ *   section 03 plays its handover, and each section's illustration slides
+ *   in. An IntersectionObserver adds "in" once;
  *   CSS does the rest with transform and opacity.
  */
 export function startScrollMotion(root: HTMLElement): () => void {
@@ -36,7 +37,7 @@ function startOnce(root: HTMLElement): () => void {
     { rootMargin: "0px 0px -15% 0px" },
   );
   root.classList.add("motion-once");
-  root.querySelectorAll("h2.split, .stagger, .handover, [data-count]").forEach((el) => io.observe(el));
+  root.querySelectorAll("h2.split, .stagger, .handover, [data-count], .chapter .aside .illo").forEach((el) => io.observe(el));
 
   return () => {
     io.disconnect();

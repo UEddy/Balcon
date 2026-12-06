@@ -1,12 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { COPY } from "../copy";
+import { GetStarted } from "./GetStarted";
 import { applyTheme, currentTheme, type Theme } from "./theme";
 
-const LINKS: { href: string; label: string; optional?: boolean }[] = [
-  { href: "/app", label: COPY.nav.dashboard },
-  { href: "/heir", label: COPY.nav.heir },
-  { href: "/judges", label: COPY.nav.judges, optional: true },
-];
 
 /** The mark draws itself once per visit, on the first page that loads. */
 const DRAWN_KEY = "balcon-mark-drawn";
@@ -79,11 +75,10 @@ export function Shell({ children }: { children: ReactNode }) {
           </a>
           <span className="net">{COPY.nav.testnet}</span>
           <nav className="nav" aria-label={COPY.nav.label}>
-            {LINKS.map((l) => (
-              <a key={l.href} href={l.href} className={l.optional ? "optional" : undefined} aria-current={path === l.href ? "page" : undefined}>
-                {l.label}
-              </a>
-            ))}
+            <a href="/judges" aria-current={path === "/judges" ? "page" : undefined}>
+              {COPY.nav.judges}
+            </a>
+            <GetStarted className="button nav-start" />
           </nav>
           <ThemeToggle />
         </div>
