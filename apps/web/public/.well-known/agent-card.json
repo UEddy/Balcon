@@ -1,0 +1,101 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Balcon Executor",
+  "description": "The executor agent of Balcon, an inheritance service on Concordium testnet. It watches owners' check-ins, opens claims once a check-in is missed, checks each heir's Concordium ID proof against the owner's sealed record, attests the claim on-chain, releases the valuable after the waiting period, and writes each heir a handover plan. It is registered and owned by an identity-verified Concordium account.",
+  "image": "https://trybalcon.vercel.app/balcon-mark.svg",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "Balcon",
+    "url": "https://trybalcon.vercel.app"
+  },
+  "documentationUrl": "https://trybalcon.vercel.app/judges",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": []
+  },
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "liveness-watch",
+      "name": "Liveness watch",
+      "description": "Warns the owner in the dashboard as the check-in deadline nears, and opens claims with openChallenge once it has passed.",
+      "tags": [
+        "liveness",
+        "check-in"
+      ]
+    },
+    {
+      "id": "verify-heir",
+      "name": "Verify an heir",
+      "description": "Anchors a Concordium ID verification request, checks the heir's zero-knowledge presentation in full, matches the revealed document number against the owner's salted commitment, and only then calls attestClaim.",
+      "tags": [
+        "concordium-id",
+        "verification",
+        "attest"
+      ]
+    },
+    {
+      "id": "release",
+      "name": "Release",
+      "description": "Calls release for each attested valuable once the waiting period has passed without a check-in; the contract pays CCD only to the attested heir.",
+      "tags": [
+        "release",
+        "ccd"
+      ]
+    },
+    {
+      "id": "handover-plan",
+      "name": "Handover plan",
+      "description": "Writes steps and a letter draft for a released valuable. The model sees only the valuable's kind; the owner's sealed note and every personal detail are filled in on Balcon's server. Each plan's first opening is logged on-chain with register_data.",
+      "tags": [
+        "handover",
+        "letters"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "A2A",
+      "endpoint": "https://trybalcon.vercel.app/.well-known/agent-card.json",
+      "version": "1.0"
+    },
+    {
+      "name": "web",
+      "endpoint": "https://trybalcon.vercel.app",
+      "version": "1.0"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [],
+  "balcon": {
+    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    "executorAccount": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4rEDDR5GGbEbZu5x4PcW6ZYrHtK7rCB5mXLqRpaQeVHWHwQhSU",
+    "moduleReference": "ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f",
+    "moduleDeployment": "f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da",
+    "hardLimits": [
+      "The executor cannot pay itself or the owner: the contract pays a valuable only to the heir it was attested to.",
+      "attestClaim runs only after a full proof check and an exact match against the owner's commitment; the language model has no tools and never calls the contract.",
+      "Any owner check-in during the waiting period voids every claim not yet released.",
+      "Sealed notes are opened only after the on-chain release, only for that heir. Note contents, names, document numbers, commitments and account addresses are never sent to the model provider.",
+      "Testnet only."
+    ],
+    "notesPublicKey": {
+      "algorithm": "ECDH P-256, HKDF-SHA256, AES-256-GCM",
+      "publicKeyHex": "0460c8d36d55d1ad42adb094fcf8217f279292c5dbbb7f1ce3d841875e4efeb4668b8d5cc597402be9bb44f8500607c7c8506a9cb06dece965607b9990ba6c2a48"
+    },
+    "x402": {
+      "scheme": "exact-txhash",
+      "asset": "CCD",
+      "setupFeeMicroCcd": "1000000000",
+      "yearlyFeeMicroCcd": "500000000",
+      "endpoint": "https://trybalcon.vercel.app/api/owners/{account}/year"
+    }
+  }
+}

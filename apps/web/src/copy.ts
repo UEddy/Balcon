@@ -152,6 +152,19 @@ export const COPY = {
     "waiting-for-app": "Open the Concordium ID app and approve the request.",
     checking: "Checking your proof and confirming your claim on-chain.",
   },
+  agent: {
+    title: "Agent registry",
+    intro:
+      "For the agent's owner. Paste the JSON that Concordium's Agent Registry service returned for register, setAgentURI or setAgentWallet. It is checked against the registry's own schema, then your Browser Wallet sends it.",
+    connect: "Connect Browser Wallet",
+    sender: "Sending from",
+    paste: "Payload JSON from the Agent Registry service",
+    check: "Check",
+    summary: (entrypoint: string, contract: string, energy: string) => `${entrypoint} on contract ${contract}, up to ${energy} energy, no CCD sent.`,
+    matches: "The parameter below serialises to exactly the bytes the service built.",
+    send: "Send from my wallet",
+    sent: "Sent. Transaction:",
+  },
 } as const;
 
 /** Readable text for error codes from the backend and the flows. Unknown codes are shown as they are, unless they mention "estate". */
@@ -171,6 +184,14 @@ const ERRORS: Record<string, string> = {
   "note-altered": "The owner's note does not match its on-chain record, so it was not opened.",
   "check-in-not-missed": "The check-in deadline has only just passed. Try again in a few seconds.",
   "estate-settled": "Everything here has already been handed over.",
+  "registry-not-json": "That is not the JSON the Agent Registry service returned.",
+  "registry-not-testnet": "That payload is not for testnet.",
+  "registry-wrong-contract": "That payload is not for the testnet Agent Registry contract.",
+  "registry-wrong-entrypoint": "Only register, setAgentURI and setAgentWallet can be sent here.",
+  "registry-bad-parameter": "The payload has no valid parameter.",
+  "registry-bad-energy": "The payload asks for an unexpected amount of energy.",
+  "registry-parameter-mismatch": "The parameter does not match the service's bytes, so nothing was sent.",
+  "no-schema": "The registry's schema could not be read from the chain.",
   "rate-limited": "Too many attempts. Please wait a little and try again.",
   "daily-cap": "Balcon has reached today's limit for paying fees. Please try again tomorrow.",
   "no-match": "Your proof does not match the owner's record for this valuable.",

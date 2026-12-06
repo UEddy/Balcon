@@ -32,6 +32,8 @@ import type { Config } from "./config.js";
 export const DOMAIN = Buffer.from("CIS-8004/v1/setAgentWallet", "ascii");
 /** Concordium's testnet CIS-8004 Agent Registry, as its Agent Registry service reports for testnet. */
 export const TESTNET_REGISTRY = { index: 12802n, subindex: 0n };
+/** Its module on testnet, from the same service's contract_info. */
+export const TESTNET_REGISTRY_MODULE = "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb";
 /** Testnet genesis block hash (CAIP-2 ccd:4221332d34e1694168c2a0c0b3fd0f27). */
 export const TESTNET_GENESIS = "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796";
 

@@ -36,6 +36,7 @@ async function start(over: Partial<AppDeps> = {}) {
       pay: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     },
     openClaims: async (e) => (e.index === 7001n ? { opened: true, tx: "66".repeat(32) } : e.index === 7002n ? { refused: "rate-limited" } : { refused: "not-a-balcon-estate" }),
+    registrySchema: async () => "AAEC",
     handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null } } : { ok: false, reason: "bad-token" }),
     log: (l) => logs.push(l),
     ...over,

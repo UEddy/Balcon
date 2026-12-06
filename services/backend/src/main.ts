@@ -3,7 +3,7 @@
  * listening on 127.0.0.1 only.
  * All settings, including both signing keys, come from environment variables.
  */
-import { AccountAddress, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
+import { AccountAddress, ModuleReference, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
 import * as webauthn from "@simplewebauthn/server";
 import { AuthService } from "./auth.js";
 import { ClaimService } from "./claims.js";
@@ -20,6 +20,7 @@ import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
 import { handoverPlan, issueAccess } from "./handover.js";
+import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 
 const RELEASE_EVERY_MS = 30_000;
 const PRUNE_NOTES_EVERY_MS = 3_600_000;
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
   const openLimiter = new RateLimiter(1, 60, 60_000);
+  let registrySchema: Promise<string | undefined> | undefined;
 
   const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
@@ -122,6 +124,16 @@ async function main(): Promise<void> {
   const app = createApp({
     claims,
     handover: (token) => handoverPlan(handoverDeps, token),
+    registrySchema: async () => {
+      registrySchema ??= grpc
+        .getEmbeddedSchema(ModuleReference.fromHexString(TESTNET_REGISTRY_MODULE))
+        .then((s) => (s?.type === "versioned" ? Buffer.from(s.buffer).toString("base64") : undefined))
+        .catch((e: unknown) => {
+          registrySchema = undefined;
+          throw e;
+        });
+      return registrySchema;
+    },
     openClaims: async (estate) => {
       // One attempt per estate a minute, 60 a minute overall: each call can cost the executor a fee.
       if (!openLimiter.take(`${estate.index},${estate.subindex}`)) return { refused: "rate-limited" as const };

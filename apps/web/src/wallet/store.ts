@@ -5,8 +5,8 @@
  * follows the wallet's account and chain changes, and refuses to send anything
  * unless the wallet is on Concordium testnet with an account selected.
  */
-import { AccountAddress, AccountTransactionType, CcdAmount, DataBlob, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
-import type { WalletConnection, WalletConnectionDelegate, WalletConnector } from "@concordium/wallet-connectors";
+import { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, DataBlob, Energy, ReceiveName, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import { moduleSchemaFromBase64, type WalletConnection, type WalletConnectionDelegate, type WalletConnector } from "@concordium/wallet-connectors";
 
 export type WalletKind = "browser" | "walletconnect" | "idapp";
 
@@ -168,6 +168,26 @@ export class WalletStore implements WalletConnectionDelegate {
       toAddress: AccountAddress.fromBase58(toAddress),
       memo: new DataBlob(memo.slice().buffer),
     });
+  }
+
+  /**
+   * Sends a contract update whose parameter is given as schema JSON, with the module's
+   * schema (base64). Used only by the agent registry page.
+   */
+  async sendSchemaUpdate(contract: { index: bigint; subindex: bigint }, receiveName: string, parameterJson: unknown, moduleSchemaBase64: string, energy: bigint): Promise<string> {
+    const { connection, account } = this.ready();
+    if (!this.canSendMemo()) throw new WalletError("unsupported", "Use the Concordium Browser Wallet for this step.");
+    return connection.signAndSendTransaction(
+      account,
+      AccountTransactionType.Update,
+      {
+        amount: CcdAmount.zero(),
+        address: ContractAddress.create(contract.index, contract.subindex),
+        receiveName: ReceiveName.fromString(receiveName),
+        maxContractExecutionEnergy: Energy.create(energy),
+      } as never,
+      { parameters: parameterJson as never, schema: moduleSchemaFromBase64(moduleSchemaBase64) },
+    );
   }
 
   /** Signs a text message with the connected account (never a transaction). */

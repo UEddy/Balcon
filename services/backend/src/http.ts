@@ -57,6 +57,8 @@ export interface AppDeps {
   };
   /** Opens claims for an estate whose owner missed the deadline; checks it is a Balcon estate and rate-limits. */
   openClaims(estate: { index: bigint; subindex: bigint }): Promise<{ opened: boolean; tx?: string } | { refused: "not-a-balcon-estate" | "rate-limited" }>;
+  /** The testnet Agent Registry module's embedded schema, base64, for the owner's registry page. */
+  registrySchema(): Promise<string | undefined>;
   handover(token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
@@ -100,6 +102,12 @@ export function createApp(deps: AppDeps) {
     const view = await deps.reads.estate(estate);
     if (!view) throw new HttpError(404, "not-a-balcon-estate");
     res.set("Cache-Control", "no-store").json(view);
+  });
+
+  app.get("/api/registry/schema", async (_req, res) => {
+    const schema = await deps.registrySchema();
+    if (!schema) throw new HttpError(404, "no-schema");
+    res.set("Cache-Control", "public, max-age=3600").json({ moduleSchemaBase64: schema });
   });
 
   app.get("/api/tx/:hash", async (req, res) => {
