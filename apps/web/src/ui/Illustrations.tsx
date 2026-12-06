@@ -63,28 +63,6 @@ export function IlloMind() {
   );
 }
 
-/** 02: two people face each other, and a valuable passes between them on a brass thread. */
-export function IlloPassOn() {
-  return (
-    <Frame>
-      <Piece n={0}>
-        <path className="i" d={HEAD} transform="translate(-25 48) scale(0.7)" />
-      </Piece>
-      <Piece n={1}>
-        <path className="i" d={HEAD} transform="translate(214 64) scale(-0.6 0.6)" />
-      </Piece>
-      <Piece n={2}>
-        <path className="bl dash" d="M66 62 C72 22 132 20 142 70" />
-        <g transform="rotate(8 104 30)">
-          <rect className="b" x="91" y="18" width="26" height="24" rx="3" />
-          <rect className="i" x="91" y="24" width="26" height="4" />
-          <circle className="p" cx="104" cy="35" r="2.6" />
-        </g>
-      </Piece>
-    </Frame>
-  );
-}
-
 /** 03: a hand taps a phone and a small brass check appears. */
 export function IlloCheckIn() {
   return (

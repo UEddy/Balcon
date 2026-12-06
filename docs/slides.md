@@ -3,7 +3,7 @@
 Eight slides, ink on paper cream, brass accents; Instrument Serif headlines, Geist body, Geist Mono for hashes. One idea per slide.
 
 1. **Balcon.** Everything you leave reaches the right person. The wordmark; trybalcon.vercel.app; Concordium testnet.
-2. **Before.** Most of what we own lives in our heads: which bank, which drawer, which app, which password. When we are gone, that knowledge goes too, unless we write it down for someone. What we own should reach the people we love, not sit frozen in a bank or locked in a wallet nobody can open.
+2. **Before.** Most of what we own lives in our heads: which bank, which drawer, which app, which password. When we are gone, that knowledge goes too, unless we write it down for someone. Left unnamed, it stays where it is: savings sit frozen in a bank, crypto stays locked in a wallet nobody can open. A short sealed note shows what Balcon passes on.
 3. **The shift.** You check in; if the check-ins stop, Balcon starts the handover. Three steps: name who receives each valuable, tap to check in, the heir proves it is them.
 4. **Identity is the key.** The glossary quote: "All users must obtain a Concordium ID through identity verification with an approved identity provider before they can create and use accounts on the blockchain." Below: the heir approves one V1 proof in the Concordium ID app; the request and the audit record are anchored on-chain.
 5. **After.** The contract releases each valuable to its proven heir. CCD paid; for the rest, the note, a handover plan, letters and a heir chat that never sees private data.

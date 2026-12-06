@@ -5,13 +5,13 @@ Voiceover for ElevenLabs, one calm voice. Story: before, shift, after. Screen re
 ## 0:00 to 0:30 Before
 
 **Voice:**
-"Most of what we own lives in our heads. Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone. What we own should reach the people we love. And the person we write it for will need one thing before anyone hands it over: proof that they are who they say they are."
+"Most of what we own lives in our heads. Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone. Left unnamed, it stays where it is. And the person we write it for will need one thing before anyone hands it over: proof that they are who they say they are."
 
 **Shots:**
 1. 0:00 Black. The wordmark "Balcon" in Instrument Serif fades up on cream. (2 s)
 2. 0:02 Landing page, section 01 Before, on desktop: "Most of what we own lives in our heads." rises line by line. (8 s)
 3. 0:10 Four words in Instrument Serif on cream, one after another in time with the voice: "Which bank", "which drawer", "which app", "which password". (5 s)
-4. 0:15 Landing page, section 02 Why it matters: the drawing of two people with the valuable between them, then "What we own should reach the people we love." (3 s)
+4. 0:15 Landing page, section 02 For someone: "Left unnamed, it stays where it is.", then a slow push on the sealed demo note "For Ada". (3 s)
 5. 0:18 Slow push on a paper note in cream and ink: "safe box 12, key with Aunt Test", typed, then blurred. (4 s)
 6. 0:22 Landing page hero on desktop: "Everything you leave reaches the right person." while the check-in animation plays once. (8 s)
 

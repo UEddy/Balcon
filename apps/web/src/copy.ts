@@ -279,10 +279,16 @@ export const COPY = {
       title: "Most of what we own lives in our heads.",
       body: "Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone.",
     },
-    why: {
-      num: "02 Why it matters",
-      title: "What we own should reach the people we love.",
-      body: "Without a plan, savings can sit frozen in a bank for years, and crypto can stay locked in a wallet nobody can open. It was meant for someone close to you. Naming that person, and telling them where to look, is how it reaches them.",
+    note: {
+      num: "02 For someone",
+      title: "Left unnamed, it stays where it is.",
+      body: "Without a plan, savings can sit frozen in a bank for years, and crypto can stay locked in a wallet nobody can open. It was meant for someone close to you. Naming that person, and telling them where to look, is how it reaches them if something ever happens to you.",
+      card: {
+        label: "A sealed note (demo)",
+        to: "For Ada,",
+        text: "The coins are in the blue tin on the top shelf of the hall cupboard. Aunt Test has the spare key. They were your grandmother's. Keep one for yourself.",
+        from: "Mum",
+      },
     },
     shift: {
       num: "03 The shift",
@@ -297,7 +303,7 @@ export const COPY = {
       num: "04 After",
       title: "Your heir receives the valuable and your note on where to find it.",
       handover: "A valuable moves from you to your heir.",
-      body: "When the waiting period passes, the contract hands each valuable to the heir who proved their identity. They get your note, a step-by-step handover plan, letters ready to send, and answers to their questions. Each claim and each handover is recorded on the Concordium blockchain.",
+      body: "When the waiting period passes, the contract hands each valuable to the heir who proved their identity. They get your note and a handover plan with letters ready to send, and Balcon answers their questions along the way. Each claim and each handover is recorded on the Concordium blockchain.",
     },
     trust: {
       num: "05 Trust",

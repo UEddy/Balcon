@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { COPY } from "../copy";
 import { GetStarted } from "../ui/GetStarted";
-import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloPassOn, IlloSeal } from "../ui/Illustrations";
+import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
 import { HeroAnimation } from "./HeroAnimation";
 import { startScrollMotion } from "./scrollMotion";
 
@@ -178,8 +178,19 @@ export function LandingPage() {
           <p className="lede">{L.before.body}</p>
         </Chapter>
 
-        <Chapter num={L.why.num} title={L.why.title} art={<IlloPassOn />}>
-          <p className="lede">{L.why.body}</p>
+        <Chapter num={L.note.num} title={L.note.title}>
+          <p className="lede">{L.note.body}</p>
+          <figure className="note-card">
+            <figcaption>{L.note.card.label}</figcaption>
+            <blockquote>
+              <p className="note-to">{L.note.card.to}</p>
+              <p>{L.note.card.text}</p>
+              <p className="note-from">{L.note.card.from}</p>
+            </blockquote>
+            <svg className="note-seal" viewBox="3.5 13.5 57 33" aria-hidden="true" focusable="false">
+              <path d="M6 44 H12 C22 44 30 38 30 28 C30 20 24 16 19 16 C13 16 9 21 9 27 C9 37 18 44 28 44 H58" />
+            </svg>
+          </figure>
         </Chapter>
 
         <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />}>
