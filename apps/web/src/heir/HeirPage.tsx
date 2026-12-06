@@ -5,6 +5,7 @@ import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
 import { claimItem, type EstateRef } from "../estate/flows";
 import { COPY, errorText } from "../copy";
+import { readClaimLink } from "./claimLink";
 
 interface EstateJson {
   status: { kind: string; since?: string };
@@ -13,17 +14,6 @@ interface EstateJson {
 }
 
 const STEP_TEXT = COPY.heirSteps;
-
-/** Parses a claim link such as /heir?estate=7001&item=0 (URL keeps the technical names). */
-export function readClaimLink(search: string): { estate?: EstateRef; itemId?: number } {
-  const q = new URLSearchParams(search);
-  const index = q.get("estate");
-  const item = q.get("item");
-  return {
-    ...(index && /^\d+$/.test(index) ? { estate: { index, subindex: "0" } } : {}),
-    ...(item && /^\d+$/.test(item) ? { itemId: Number(item) } : {}),
-  };
-}
 
 /** Plain heir screen: the heir pays nothing and signs nothing; they approve one proof in the ID app. */
 export function HeirPage({ wallet }: { wallet: WalletStore }) {
@@ -67,8 +57,9 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
 
       <section>
         <label>
-          {COPY.heirNumber} <input value={index} onChange={(e) => setIndex(e.target.value.trim())} />
+          {COPY.heirNumber} <input value={index} onChange={(e) => setIndex(e.target.value.trim())} aria-describedby="claim-number-help" />
         </label>
+        <small id="claim-number-help">{COPY.heirNumberHelp}</small>
         <button disabled={!estate} onClick={() => void load()}>
           {COPY.lookUp}
         </button>
@@ -82,9 +73,9 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
           </p>
           {view.status.kind !== "Challenge" && <p>{COPY.claimsNotOpen}</p>}
           <ol>
-            {view.items.map((i) => (
+            {view.items.map((i, n) => (
               <li key={i.id}>
-                Valuable {i.id + 1}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}{" "}
+                {COPY.valuableOf(n + 1, view.items.length)}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}{" "}
                 {i.released ? `(${COPY.handedOver})` : i.attestation ? `(${COPY.claimedBy(i.attestation.heir)})` : null}
                 {view.status.kind === "Challenge" && !i.attestation && !i.released && (
                   <button disabled={!connected || !!step} onClick={() => void claim(i.id)}>

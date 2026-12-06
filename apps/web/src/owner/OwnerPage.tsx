@@ -123,8 +123,9 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
             {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {COPY.days}
           </label>
           <label>
-            {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} /> {COPY.days}
+            {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} aria-describedby="waiting-help" /> {COPY.days}
           </label>
+          <small id="waiting-help">{COPY.challengePeriodHelp}</small>
           <label>
             {COPY.streakCap} <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
           </label>

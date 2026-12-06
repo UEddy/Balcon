@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { COPY, errorText } from "../src/copy";
+import { CLAIM_LINK_PARAMS, claimLinkPath } from "../src/heir/claimLink";
 
 function strings(v: unknown): string[] {
   if (typeof v === "string") return [v];
@@ -14,10 +15,21 @@ describe("user-facing copy", () => {
     for (const s of strings(COPY)) expect(s).not.toMatch(/estate/i);
   });
 
+  it("keeps estate out of claim link query parameters", () => {
+    for (const name of Object.values(CLAIM_LINK_PARAMS)) expect(name).not.toMatch(/estate/i);
+    expect(claimLinkPath({ index: "7001", subindex: "0" }, 0)).not.toMatch(/estate/i);
+  });
+
   it("uses the agreed wording", () => {
     expect(COPY.yourValuables).toBe("Your valuables");
     expect(COPY.addValuable).toBe("Add a valuable");
     expect(COPY.heirTitle).toBe("Valuables left to you");
+    expect(COPY.status["Challenge"]).toBe("Check-ins have stopped. Heirs can now claim.");
+    expect(COPY.heirNumber).toBe("Your claim number");
+    expect(COPY.heirNumberHelp).toBe("It's in the message from Balcon.");
+    expect(COPY.valuableOf(1, 3)).toBe("Valuable 1 of 3");
+    expect(COPY.challengePeriod).toBe("Waiting period");
+    expect(COPY.challengePeriodHelp).toBe("Heirs receive nothing until this has passed.");
     expect(COPY.firstValuableHint).toBe("Anything that matters: gold, accounts, crypto, papers.");
   });
 
