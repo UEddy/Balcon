@@ -1,4 +1,5 @@
 import { COPY } from "../copy";
+import { IdAppPairing } from "../wallet/IdAppPairing";
 import { Fragment, useState } from "react";
 import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
@@ -40,7 +41,7 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
           <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
             Connect Concordium ID app
           </button>
-          <p>{COPY.idAppScan}</p>
+          {state.status === "connecting" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>}
           {state.status === "error" && <p role="alert">{state.message}</p>}
         </section>
       )}

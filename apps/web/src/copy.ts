@@ -124,6 +124,10 @@ export const COPY = {
   handedOver: "handed over",
   connectIdApp: "Connect Concordium ID app",
   // Concordium docs (Concordium ID, how it works): the user opens the ID app and scans the code from their screen.
+  idAppQrAlt: "QR code to connect the Concordium ID app",
+  idAppQrDrawing: "Drawing the QR code.",
+  idAppOpen: "On this phone? Open in Concordium ID app",
+  cancel: "Cancel",
   idAppScan: "Open the Concordium ID app and scan the code with the scanner inside the app, not your phone's camera.",
   idAppConnected: "Concordium ID app connected.",
   disconnect: "Disconnect",

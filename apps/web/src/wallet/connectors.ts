@@ -38,6 +38,39 @@ export const ID_APP_MOBILE_WALLET = {
   links: { native: "concordiumidapp://", universal: "https://concordiumid.app/" },
 };
 
+/**
+ * The link the ID app opens, in the format Concordium's @concordium/verification-web-ui
+ * uses for its QR code and for a tap on the phone: concordiumidapp://wc?uri=<encoded wc link>.
+ */
+export function idAppLink(wcUri: string): string {
+  if (!wcUri.startsWith("wc:")) throw new Error("not a WalletConnect pairing link");
+  return `concordiumidapp://wc?uri=${encodeURIComponent(wcUri)}`;
+}
+
+/**
+ * Connects like WalletConnectConnector.connect, but hands the pairing link to the
+ * page (drawn as our own QR code and tap link) instead of opening the WalletConnect modal.
+ */
+export function connectWithPairingLink(connector: WalletConnectConnector, onPairingLink: (link: string | undefined) => void) {
+  let cancel: () => void = () => {};
+  const connect = async (): Promise<WalletConnectConnection | undefined> => {
+    const cancelled = new Promise<undefined>((resolve) => (cancel = () => resolve(undefined)));
+    try {
+      const { uri, approval } = await connector.client.connect({ requiredNamespaces: { ccd: { chains: [connector.chainId], ...connector.namespaceConfig } } });
+      if (uri) onPairingLink(idAppLink(uri));
+      const session = await Promise.race([approval(), cancelled]);
+      if (!session) return undefined;
+      const connection = new WalletConnectConnection(connector, connector.chainId, session);
+      connector.connections.set(session.topic, connection);
+      connector.delegate.onConnected(connection, connection.getConnectedAccount());
+      return connection;
+    } finally {
+      onPairingLink(undefined);
+    }
+  };
+  return { connect, cancel: () => cancel() };
+}
+
 export interface AppMetadata {
   description: string;
   appName: string;
@@ -71,7 +104,7 @@ export function unwrapPresentation(raw: unknown): unknown {
 }
 
 export function realConnectorFactory(walletConnectProjectId: string | undefined, appUrl: string): ConnectorFactory {
-  return async (kind: WalletKind, delegate: WalletConnectionDelegate): Promise<ConnectorHandle> => {
+  return async (kind: WalletKind, delegate: WalletConnectionDelegate, onPairingLink: (link: string | undefined) => void): Promise<ConnectorHandle> => {
     if (kind === "browser") {
       const connector = await BrowserWalletConnector.create(delegate);
       return { connector, currentChain: () => connector.client.getSelectedChain() };
@@ -87,8 +120,12 @@ export function realConnectorFactory(walletConnectProjectId: string | undefined,
       const network = withGenesisChainId(TESTNET);
       const modalConfig = { ...createWalletConnectModalConfig(network, [ID_APP_MOBILE_WALLET]), projectId: walletConnectProjectId };
       const connector = await WalletConnectConnector.create(signClientOpts, delegate, network, ID_APP_NAMESPACE, modalConfig);
+      // Our own QR code and tap link replace the WalletConnect modal for the ID app.
+      const pairing = connectWithPairingLink(connector, onPairingLink);
+      connector.connect = pairing.connect;
       return {
         connector,
+        cancelConnect: pairing.cancel,
         currentChain: async () => TESTNET.genesisHash,
         connectionId: (c) => (c as WalletConnectConnection).session.topic,
         requestPresentationV1: (c, request) =>
