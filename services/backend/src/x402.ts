@@ -21,6 +21,12 @@ export const CONCORDIUM_TESTNET_CAIP2 = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
 export const X402_VERSION = 2;
 /** How long the client has to pay and retry. */
 export const MAX_TIMEOUT_SECONDS = 600;
+/**
+ * Our scheme name. The payload carries the hash of a transfer the client
+ * already submitted, unlike @x402/concordium's "exact" scheme, whose payload
+ * is a signed transaction for the facilitator to submit.
+ */
+export const SCHEME = "exact-txhash";
 
 /** Request headers that may carry the payment: x402 v2's name, and the name in Concordium's guide. */
 export const PAYMENT_HEADERS = ["payment-signature", "x-payment"] as const;
@@ -33,7 +39,7 @@ export interface SetupFeeTerms {
 
 export function requirementsFor(estate: EstateRef, terms: SetupFeeTerms): { required: PaymentRequired; accepts: PaymentRequirements } {
   const accepts: PaymentRequirements = {
-    scheme: "exact",
+    scheme: SCHEME,
     network: CONCORDIUM_TESTNET_CAIP2,
     asset: "CCD",
     amount: terms.feeMicroCcd.toString(),
@@ -55,7 +61,7 @@ export function requirementsFor(estate: EstateRef, terms: SetupFeeTerms): { requ
 
 const Requirement = z
   .object({
-    scheme: z.string(),
+    scheme: z.literal(SCHEME),
     network: z.string(),
     asset: z.string(),
     amount: z.string(),

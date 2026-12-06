@@ -1,0 +1,13 @@
+[Unit]
+Description=Balcon encrypted database backup
+
+[Service]
+Type=oneshot
+User=root
+# BALCON_BACKUP_KEY, BALCON_BACKUP_DIR and optionally BALCON_BACKUP_KEEP; root only.
+EnvironmentFile=/etc/balcon/backup.env
+Environment=BALCON_DB_PATH=/var/lib/balcon/balcon.db
+ExecStart=/opt/node/bin/node /opt/balcon/backup.mjs
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

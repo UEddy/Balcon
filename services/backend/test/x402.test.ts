@@ -64,7 +64,7 @@ describe("x402 setup fee", () => {
           description: "Balcon executor setup fee: pays the attestClaim, release and anchor fees for this estate",
           mimeType: "application/json",
         },
-        accepts: [{ scheme: "exact", network: CONCORDIUM_TESTNET_CAIP2, asset: "CCD", amount: "5000000", payTo: AccountAddress.toBase58(EXECUTOR), maxTimeoutSeconds: 600, extra: {} }],
+        accepts: [{ scheme: "exact-txhash", network: CONCORDIUM_TESTNET_CAIP2, asset: "CCD", amount: "5000000", payTo: AccountAddress.toBase58(EXECUTOR), maxTimeoutSeconds: 600, extra: {} }],
       },
     });
   });
@@ -97,6 +97,7 @@ describe("x402 setup fee", () => {
     const d = deps(finalized(transferFrom(OWNER)));
     expect(await handleSetupFee(d, ESTATE, payment({ accepted: { ...accepts, amount: "1" } }))).toMatchObject({ status: 402, body: { error: "requirements-mismatch" } });
     expect(await handleSetupFee(d, ESTATE, payment({ accepted: { ...accepts, payTo: AccountAddress.toBase58(STRANGER) } }))).toMatchObject({ body: { error: "requirements-mismatch" } });
+    expect(await handleSetupFee(d, ESTATE, payment({ accepted: { ...accepts, scheme: "exact" } }))).toMatchObject({ body: { error: "invalid-payload" } });
     expect(await handleSetupFee(d, ESTATE, payment({ x402Version: 1 }))).toMatchObject({ body: { error: "invalid-payload" } });
     expect(await handleSetupFee(d, ESTATE, payment({ payload: { txHash: HASH, payer: "x" } }))).toMatchObject({ body: { error: "invalid-payload" } });
     expect(await handleSetupFee(d, ESTATE, "not base64!")).toMatchObject({ body: { error: "invalid-payload" } });
