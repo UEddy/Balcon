@@ -1,0 +1,73 @@
+/**
+ * Parameters for the balcon_estate contract, built in the browser from the
+ * contract's own schema (the copy CI checks against the contract build).
+ */
+import {
+  AccountAddress,
+  ContractName,
+  EntrypointName,
+  serializeInitContractParameters,
+  serializeUpdateContractParameters,
+} from "@concordium/web-sdk";
+import schemaB64 from "../../../../services/backend/contract/balcon_estate.schema.b64?raw";
+
+export const CONTRACT_NAME = ContractName.fromString("balcon_estate");
+
+function schema(): ArrayBuffer {
+  const bin = atob(schemaB64.replace(/\s+/g, ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+const SCHEMA = schema();
+
+const toHex = (b: ArrayBuffer | Uint8Array) => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+
+export interface InitSettings {
+  executor: string;
+  checkinIntervalMs: bigint;
+  challengePeriodMs: bigint;
+  maxHeartbeatStreak: number;
+}
+
+export function initParameterHex(s: InitSettings): string {
+  const p = serializeInitContractParameters(
+    CONTRACT_NAME,
+    {
+      executor: AccountAddress.toBase58(AccountAddress.fromBase58(s.executor)),
+      checkin_interval: `${s.checkinIntervalMs}ms`,
+      challenge_period: `${s.challengePeriodMs}ms`,
+      max_heartbeat_streak: s.maxHeartbeatStreak,
+    },
+    SCHEMA,
+  );
+  return toHex(p.buffer);
+}
+
+/** One new item for the map. Commitment and sealed hash are 32-byte hex. */
+export interface NewItem {
+  kind: "Ccd" | "OffChain";
+  nomineeCommitmentHex: string;
+  sealedHashHex: string;
+  amountMicroCcd: bigint;
+}
+
+/** The whole map as one editItems call: every item is an Add op, in order. */
+export function editItemsParameterHex(items: NewItem[]): string {
+  const ops = items.map((i) => ({
+    Add: {
+      kind: { [i.kind]: [] },
+      nominee_commitment: i.nomineeCommitmentHex,
+      sealed_hash: i.sealedHashHex,
+      amount: i.amountMicroCcd.toString(),
+    },
+  }));
+  const p = serializeUpdateContractParameters(CONTRACT_NAME, EntrypointName.fromString("editItems"), ops, SCHEMA);
+  return toHex(p.buffer);
+}
+
+/** checkIn takes no parameter. */
+export const CHECK_IN_PARAMETER_HEX = "";
+
+/** The CCD the editItems call must carry: the sum of every item's amount. */
+export const totalMicroCcd = (items: NewItem[]) => items.reduce((n, i) => n + i.amountMicroCcd, 0n);
