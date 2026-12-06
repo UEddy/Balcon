@@ -6,7 +6,9 @@ import {
   type BlockItemSummaryInBlock,
   type VerifiablePresentationV1,
 } from "@concordium/web-sdk";
-import { SerialQueue, assertSucceeded, summarisePresentation } from "../src/node.js";
+import { AccountAddress, CcdAmount, ContractAddress, ContractName, Energy, EntrypointName, Parameter, ReceiveName, SequenceNumber, TransactionExpiry, buildBasicAccountSigner } from "@concordium/web-sdk";
+import { Payload, Transaction } from "@concordium/web-sdk/transactions";
+import { SerialQueue, assertSucceeded, signableToWire, summarisePresentation } from "../src/node.js";
 
 const CRED = "8b".repeat(48);
 const outcome = (summary: unknown) => ({ blockHash: BlockHash.fromHexString("00".repeat(32)), summary }) as BlockItemSummaryInBlock;
@@ -54,5 +56,18 @@ describe("node adapter", () => {
       { kind: "account", credId: CRED, revealed: { idDocNo: "AB123456" } },
       { kind: "identity", revealed: { nationalIdNo: "N1" } },
     ]);
+  });
+
+  it("sends a sponsored transaction the browser can rebuild exactly with signableFromJSON", async () => {
+    const owner = AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer);
+    const sponsor = AccountAddress.fromBuffer(new Uint8Array(32).fill(2).buffer);
+    const tx = Transaction.updateContract(
+      { amount: CcdAmount.fromMicroCcd(5n), address: ContractAddress.create(7001n, 0n), receiveName: ReceiveName.create(ContractName.fromString("balcon_estate"), EntrypointName.fromString("checkIn")), message: Parameter.empty() },
+      Energy.create(30_000n),
+    ).addMetadata({ sender: owner, nonce: SequenceNumber.create(3n), expiry: TransactionExpiry.futureMinutes(5) }).addSponsor(sponsor).build();
+    const signed = await Transaction.sponsor<Payload.Type>(tx, buildBasicAccountSigner("11".repeat(32)));
+    const rebuilt = Transaction.signableFromJSON(JSON.parse(JSON.stringify(signableToWire(Transaction.toJSON(signed)))));
+    const canon = (t: unknown) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    expect(canon(Transaction.toJSON(rebuilt))).toBe(canon(Transaction.toJSON(signed)));
   });
 });
