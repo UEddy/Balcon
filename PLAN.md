@@ -109,7 +109,7 @@ The bar is a product a top-tier VC would fund: calm, precise and trustworthy lik
 
 **Identity (options; Eddy picks)**
 
-- **Core motif: the threshold.** A balcony is the edge between inside and outside, like the handover between generations. The mark is one bold arch (a doorway or balcony opening) with a keyhole cut at its centre, drawn in flat Saul Bass style shapes. The arch repeats as a frame for item cards, the hero image and video transitions.
+- **Core motif: the threshold.** A balcony is the edge between inside and outside, like the handover between generations. Decided 6 Dec: the brand leads with the wordmark "Balcon" in Instrument Serif; no door or keyhole anywhere. Favicon and app icon: Eddy picks between (a) a round brass seal with a B cut out and (b) two overlapping arches, from the previews in docs/brand.
 - **Palette:** near-black ink, warm paper cream, and one accent, heirloom brass. Brass appears only where value moves (release, payout, the agent's badge), so colour carries meaning.
 - **Type:** an editorial serif for headlines (Fraunces or Instrument Serif, both open licence) with a clean sans for UI and a mono for on-chain data (addresses, hashes, timestamps). Fonts bundled, not loaded from a CDN.
 - **Mood references (thinking, not visuals):** A24 film atmosphere for restraint and silence, Saul Bass for bold shape storytelling.
@@ -121,8 +121,8 @@ mobbin.com for patterns (how Mercury, Ramp, Stripe and Wise design verification,
 
 **Landing page (before, shift, after)**
 
-1. **Hero, the before.** "When someone dies, the map dies with them." One line on gold in a bank box nobody knew about. Primary button: see a live estate on testnet.
-2. **The shift.** Balcon in one sentence, with the arch animation opening on a family map.
+1. **Hero.** Decided 6 Dec: "Everything you leave reaches the right person." with the subline on check-ins and Concordium ID, and a quiet line animation of the product (check-ins stop, the waiting period fills, a verified tick, one valuable moves to the heir). No treasure-hunt or map metaphor anywhere.
+2. **The shift.** Balcon in one sentence and three steps.
 3. **The after.** The heir's view: proof on a phone, CCD received with no wallet funding, and the agent's handover plan with drafted letters.
 4. **Live proof strip** (where other sites put logos): contract address, executor's Agent Registry entry (registered and owned by an identity-verified Concordium account) and its Verified by Concordium badge, last on-chain anchor time, all read live from testnet.
 5. **Why it is safe:** the owner always wins; the AI never decides who gets paid; nothing personal on-chain.
@@ -365,7 +365,7 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 - The contract trusts the executor's off-chain proof check. It cannot verify the ZK proof itself.
 - Testnet identity providers do not check real documents, so the demo heir is a test identity.
 - The estate holds CCD, not stablecoins, because contracts cannot hold PLTs. Protocol-Level Locks (mainnet 27 Jan 2027) are the path to stablecoin estates.
-- Off-chain items are only as safe as the instructions the owner writes. Balcon releases the map, not the gold.
+- Off-chain items are only as safe as the instructions the owner writes. For valuables held elsewhere, Balcon hands over what the heir needs to collect them, not the valuables themselves.
 - If the owner loses their document details, the heir commitment must be redone while the owner is alive.
 - The executor cannot be replaced on an existing estate; the owner withdraws and starts a new one.
 - A stolen heartbeat key can delay heirs by at most max_heartbeat_streak times checkin_interval and can never move funds.

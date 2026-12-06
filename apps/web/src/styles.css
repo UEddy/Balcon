@@ -120,12 +120,9 @@ main.narrow {
   color: var(--ink);
   text-decoration: none;
   font-family: var(--serif);
-  font-size: 1.5rem;
-  letter-spacing: 0.01em;
-}
-.brand svg {
-  width: 26px;
-  height: 26px;
+  font-size: 1.7rem;
+  line-height: 1;
+  letter-spacing: 0.005em;
 }
 .nav {
   margin-left: auto;
@@ -400,38 +397,6 @@ img {
   height: auto;
 }
 
-/* Landing */
-.hero {
-  display: grid;
-  gap: 32px;
-  align-items: end;
-  padding: clamp(24px, 6vw, 72px) 0 clamp(32px, 6vw, 64px);
-  border-bottom: 1px solid var(--line);
-}
-.hero h1 {
-  font-size: clamp(2.75rem, 9vw, 6rem);
-  line-height: 0.98;
-  max-width: 14ch;
-}
-.hero h1 em {
-  color: var(--brass-deep);
-}
-.hero .actions {
-  margin-top: 8px;
-}
-.hero-mark {
-  justify-self: start;
-  width: clamp(120px, 22vw, 240px);
-  height: auto;
-}
-@media (min-width: 860px) {
-  .hero {
-    grid-template-columns: 1.6fr 1fr;
-  }
-  .hero-mark {
-    justify-self: end;
-  }
-}
 .chapter {
   display: grid;
   gap: 8px 48px;
@@ -565,17 +530,6 @@ blockquote {
       transform: none;
     }
   }
-  .keyhole-glint {
-    animation: glint 2600ms var(--ease) 600ms both;
-  }
-  @keyframes glint {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -616,13 +570,437 @@ main.landing > section.chapter > div > h2 {
   .net {
     display: none;
   }
-  .hero-mark {
-    display: none;
-  }
 }
 code,
 pre,
 .mono {
   font-variant-ligatures: none;
   font-feature-settings: "liga" 0, "calt" 0;
+}
+
+/* Landing hero: text and the product animation share the full width */
+.hero {
+  display: grid;
+  gap: 28px;
+  padding: clamp(20px, 5vw, 64px) 0 clamp(36px, 6vw, 72px);
+  border-bottom: 1px solid var(--line);
+}
+.hero h1 {
+  font-size: clamp(2.6rem, 6.2vw, 5.25rem);
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+}
+.hero h1 em {
+  color: var(--brass-deep);
+}
+.hero .lede {
+  max-width: 44ch;
+}
+.hero-visual {
+  width: 100%;
+  max-width: 440px;
+}
+@media (min-width: 960px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: clamp(40px, 6vw, 96px);
+    align-items: center;
+  }
+  .hero-visual {
+    max-width: none;
+  }
+}
+
+/* The hero animation. Its static drawing is the final frame. */
+.hero-anim {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.ha-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  fill: var(--muted);
+}
+.ha-tick {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ha-missed {
+  fill: var(--line-strong);
+}
+.ha-track {
+  fill: var(--paper-2);
+}
+.ha-fill {
+  fill: var(--brass);
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+.ha-verified circle {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ha-verified path {
+  fill: none;
+  stroke: var(--brass-deep);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ha-verified,
+.ha-verified-label {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ha-rail {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+.ha-valuable {
+  fill: var(--brass);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ha-all {
+    animation: ha-all 14s infinite;
+  }
+  .ha-t0 {
+    animation: ha-t0 14s infinite;
+  }
+  .ha-t1 {
+    animation: ha-t1 14s infinite;
+  }
+  .ha-t2 {
+    animation: ha-t2 14s infinite;
+  }
+  .ha-t3 {
+    animation: ha-t3 14s infinite;
+  }
+  .ha-t4 {
+    animation: ha-t4 14s infinite;
+  }
+  .ha-missed {
+    animation: ha-missed 14s infinite;
+  }
+  .ha-fill {
+    animation: ha-fill 14s infinite;
+  }
+  .ha-verified,
+  .ha-verified-label {
+    animation: ha-verified 14s infinite;
+  }
+  .ha-valuable {
+    animation: ha-move 14s infinite;
+  }
+}
+@keyframes ha-all {
+  0%,
+  93% {
+    opacity: 1;
+  }
+  97%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ha-t0 {
+  0%,
+  2% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  5%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t1 {
+  0%,
+  6% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  9%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t2 {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  13%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t3 {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  17%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t4 {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  21%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-missed {
+  0%,
+  25% {
+    opacity: 0;
+  }
+  29%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes ha-fill {
+  0%,
+  31% {
+    transform: scaleX(0);
+    animation-timing-function: linear;
+  }
+  58%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes ha-verified {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scale(0.85);
+    animation-timing-function: var(--ease);
+  }
+  65%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-move {
+  0%,
+  67% {
+    transform: translateX(-490px);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  85%,
+  100% {
+    transform: none;
+  }
+}
+
+/* Chapters, with a thin brass line that fills as you read 01 to 06 */
+.chapters {
+  position: relative;
+}
+.progress {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  width: 2px;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.progress-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--brass);
+  transform-origin: top;
+  transform: scaleY(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .chapters {
+      view-timeline: --chapters block;
+    }
+    .progress-fill {
+      animation: progress-grow linear both;
+      animation-timeline: --chapters;
+      animation-range: contain 0% contain 100%;
+    }
+    .landing .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+  .js-motion .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 700ms var(--ease),
+      transform 700ms var(--ease);
+  }
+  .js-motion .reveal.in {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes progress-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Heir page: numbered steps, the second locked until the first succeeds */
+.step-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.step-num {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+main > section.step.locked {
+  background: transparent;
+  border-style: dashed;
+}
+.step.locked .step-title {
+  color: var(--muted);
+}
+.step.locked .step-num {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+}
+.locked-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  margin: 0;
+}
+.inline-field {
+  display: grid;
+  grid-template-areas: "label" "input" "help" "button";
+  gap: 8px;
+  max-width: 640px;
+}
+.inline-field label {
+  grid-area: label;
+  margin: 0;
+}
+.inline-field input {
+  grid-area: input;
+  margin: 0;
+  max-width: none;
+}
+.inline-field small {
+  grid-area: help;
+}
+.inline-field button {
+  grid-area: button;
+  width: 100%;
+  margin: 8px 0 0;
+}
+@media (min-width: 720px) {
+  .inline-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label label" "input button" "help help";
+    column-gap: 10px;
+  }
+  .inline-field button {
+    width: auto;
+    margin: 0;
+    min-width: 120px;
+  }
+}
+.suggested-title {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+button.chip {
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line-strong);
+  font-weight: 400;
+  text-align: left;
+}
+button.chip:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+
+/* Shortened hashes with a copy button */
+.hash {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+button.copy {
+  margin: 0;
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+button.copy:hover:not(:disabled) {
+  background: var(--paper-2);
 }

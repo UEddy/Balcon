@@ -8,10 +8,10 @@ Voiceover for ElevenLabs, one calm voice. Story: before, shift, after. Screen re
 "When someone dies, their valuables rarely vanish. They go unfound. A safe deposit box nobody knew about. An account behind a password that left with its owner. Crypto in a wallet no one can open. Families search for months. Some of it is never found. And the people who could help, a lawyer, a bank, a friend, all need one thing first: proof that you are who you say you are."
 
 **Shots:**
-1. 0:00 Black. The Balcon mark draws in: the arch, then the brass keyhole. (2 s)
+1. 0:00 Black. The wordmark "Balcon" in Instrument Serif fades up on cream. (2 s)
 2. 0:02 Slow push on a paper note in cream and ink: "safe box 12, key with Aunt Test", typed, then blurred. (8 s)
 3. 0:10 Three cards fade in one after another: "Safe deposit box", "Bank account", "CCD wallet", each with a small lock. (10 s)
-4. 0:20 Landing page hero on desktop: "Leave a map, not a mystery." (10 s)
+4. 0:20 Landing page hero on desktop: "Everything you leave reaches the right person." while the check-in animation plays once. (10 s)
 
 ## 0:30 to 1:45 The shift
 
@@ -31,7 +31,7 @@ If the check-ins stop, claims open. Your heir opens the Concordium ID app and ap
 ## 1:45 to 2:40 After
 
 **Voice:**
-"After the waiting period, the contract hands each valuable to the heir who proved it is them. CCD arrives in their account. For everything else, Balcon releases the map, not the gold: your note, a step-by-step plan, a letter to the bank and a note to whoever holds the key. Ask it a question and it answers, but the AI never sees your note, a name or a number. Those are filled in on Balcon's own server, and every answer is fingerprinted in a log."
+"After the waiting period, the contract hands each valuable to the heir who proved it is them. CCD arrives in their account. For everything else, Balcon hands over everything they need to collect it: your note, a step-by-step plan, a letter to the bank and a note to whoever holds the key. Ask it a question and it answers, but the AI never sees your note, a name or a number. Those are filled in on Balcon's own server, and every answer is fingerprinted in a log."
 
 **Shots:**
 1. 1:45 "Handed over" on both valuables; the phone shows the payout account up by 10 CCD. (10 s)
@@ -43,15 +43,16 @@ If the check-ins stop, claims open. Your heir opens the Concordium ID app and ap
 ## 2:40 to 3:00 Close
 
 **Voice:**
-"Balcon. One price, no percentage. Testnet today; stablecoins, an audit and licensed professional executors on the way to mainnet. Leave a map, not a mystery."
+"Balcon. One price, no percentage. Testnet today; stablecoins, an audit and licensed professional executors on the way to mainnet. Everything you leave reaches the right person."
 
 **Shots:**
 1. 2:40 Pricing section: 1,000 CCD and 500 CCD. (7 s)
 2. 2:47 "For professionals" section. (5 s)
-3. 2:52 The mark on cream; "Leave a map, not a mystery." and trybalcon.vercel.app. (8 s)
+3. 2:52 The wordmark on cream; "Everything you leave reaches the right person." and trybalcon.vercel.app. (8 s)
 
 ## Production notes
 
+- Edited in Remotion or HyperFrames from screen recordings of the real app, with the ElevenLabs voiceover.
 - Record at 1920 by 1080, 60 fps, browser zoom 110 percent; phone via screen mirroring at its native resolution, framed on the right third.
 - Every hash shown is a real testnet transaction from docs/testnet-run.md. Demo notes are fake data only.
 - No real identity data on screen: blur the ID app's personal fields; show only the last two characters of the document number, as Balcon does.

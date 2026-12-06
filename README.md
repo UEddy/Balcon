@@ -1,13 +1,13 @@
 # Balcon
 
-Balcon keeps a sealed map of your valuables and watches for your check-ins. If they stop, the one person you named proves who they are with Concordium ID, and Balcon's executor agent hands them what you left: CCD held by the contract, and for everything else, your note, a handover plan and letters ready to send. Concordium testnet only.
+Balcon keeps a sealed record of your valuables and who receives each one, and watches for your check-ins. If they stop, the one person you named proves who they are with Concordium ID, and Balcon's executor agent hands them what you left: CCD held by the contract, and for everything else, your note, a handover plan and letters ready to send. Concordium testnet only.
 
 Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges
 
 ## How it works
 
 1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
-2. **Write the map.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
+2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
 3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
 4. **Claims open.** If the owner misses the deadline, anyone can open claims (`openChallenge`). The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
 5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
@@ -19,9 +19,9 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 | Smart contract (Rust, concordium-std), verifiable build | `contracts/balcon_estate`: check-ins, claims, waiting period, release |
 | Concordium ID, verifiable presentations V1 | Heir proof from the Concordium ID app over WalletConnect (`apps/web/src/heir`, `services/backend/src/node.ts`) |
 | Verification audit records | Each proof request and each checked proof is anchored before a claim is accepted |
-| Sponsored transactions | Setup, saving the map, one-tap check-ins (`services/backend/src/sponsor.ts`) |
+| Sponsored transactions | Setup, saving the valuables, one-tap check-ins (`services/backend/src/sponsor.ts`) |
 | Ed25519 signature checks in the contract | One-tap check-ins |
-| `register_data` | Handover plan log entries |
+| `register_data` | Handover plan log entries, and once a day the latest hash of the agent's action log (`services/backend/src/logAnchor.ts`), paid within the sponsor's daily cap |
 | x402 payments in CCD with a memo | Setup and yearly fee (`services/backend/src/x402.ts`) |
 | Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the ID app |
 | Agent Registry (CIS-8004) and Agent Card | `apps/web/public/.well-known/agent-card.json`, registration in `docs/agent-registration.md` |
@@ -54,7 +54,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - The droplet can technically decrypt sealed notes and the commitment salts.
 - Testnet identities are not real identity documents.
 - Valuables held by the contract are CCD only, until stablecoin support.
-- Balcon releases the map, not the gold: anything held elsewhere is still collected by the heir.
+- For valuables held elsewhere, Balcon hands over what the heir needs to collect them, not the valuables themselves.
 - An heir's credential must be valid beyond the current month (the SDK treats a credential as expired from the start of its expiry month).
 - Concordium ID proofs travel over WalletConnect. `@walletconnect/sign-client`, pulled in by `@concordium/wallet-connectors`, is under the WalletConnect Community License from Reown, Inc., royalty-free for development and non-commercial use; a paid licence may apply above usage thresholds. `@walletconnect/modal` is deprecated by its publisher and comes in through `@concordium/wallet-connectors` 0.10.0.
 - The Concordium Wallet is not yet an heir path: see `docs/concordium-wallet.md`.

@@ -326,6 +326,7 @@ export interface HandoverPlan {
   wording: "model" | "template";
   model: string | null;
   actionLogTx: string | null;
+  kind?: "ccd-kept-by-contract" | "held-elsewhere";
   documents: PaperworkDocument[];
 }
 

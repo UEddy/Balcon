@@ -26,11 +26,22 @@ describe("user-facing copy", () => {
     expect(COPY.heirTitle).toBe("Valuables left to you");
     expect(COPY.status["Challenge"]).toBe("Check-ins have stopped. Heirs can now claim.");
     expect(COPY.heirNumber).toBe("Your claim number");
-    expect(COPY.heirNumberHelp).toBe("It's in the message from Balcon.");
+    expect(COPY.heirNumberHelp).toBe("The person who named you, or their family, can give you this number.");
+    expect(COPY.landing.pricing.title).toBe("Two small fees. Never a percentage.");
+    expect(COPY.heirFlow.find).toBe("Find your valuables");
+    expect(COPY.heirFlow.prove).toBe("Prove it's you");
     expect(COPY.valuableOf(1, 3)).toBe("Valuable 1 of 3");
     expect(COPY.challengePeriod).toBe("Waiting period");
     expect(COPY.challengePeriodHelp).toBe("Heirs receive nothing until this has passed.");
     expect(COPY.firstValuableHint).toBe("Anything that matters: gold, accounts, crypto, papers.");
+  });
+
+  it("never uses the map metaphor, and heirs never read executor", () => {
+    const all = (v: unknown): string[] =>
+      typeof v === "string" ? [v] : typeof v === "function" ? [] : v && typeof v === "object" ? Object.values(v).flatMap(all) : [];
+    for (const t of all(COPY)) expect(t).not.toMatch(/\bmaps?\b|treasure|maze/i);
+    for (const t of all([COPY.heirIntro, COPY.heirNumberHelp, COPY.heirFlow, COPY.heirSteps, COPY.guide, COPY.cwallet, COPY.paperwork]))
+      expect(t).not.toMatch(/executor/i);
   });
 
   it("maps error codes to text without estate", () => {

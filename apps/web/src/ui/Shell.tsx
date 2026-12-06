@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { COPY } from "../copy";
-import { Mark } from "./Mark";
 
 const LINKS: { href: string; label: string; optional?: boolean }[] = [
   { href: "/app", label: COPY.nav.dashboard },
@@ -8,7 +7,7 @@ const LINKS: { href: string; label: string; optional?: boolean }[] = [
   { href: "/judges", label: COPY.nav.judges, optional: true },
 ];
 
-/** Header, page and footer, the same on every page. */
+/** Header with the wordmark, the page, and the footer, the same on every page. */
 export function Shell({ children }: { children: ReactNode }) {
   const path = window.location.pathname;
   return (
@@ -16,7 +15,6 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="/" aria-label={COPY.nav.home}>
-            <Mark />
             Balcon
           </a>
           <span className="net">{COPY.nav.testnet}</span>

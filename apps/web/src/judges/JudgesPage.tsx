@@ -1,5 +1,6 @@
 import { COPY } from "../copy";
 import { explorerModule, explorerTx } from "../explorer";
+import { Hash } from "../ui/Hash";
 import { CONTRACT_RELEASE, MODULE_DEPLOY_TX, MODULE_REF, RUN } from "./run";
 
 const J = COPY.judges;
@@ -21,15 +22,11 @@ export function JudgesPage() {
         <dl>
           <dt>{J.moduleRef}</dt>
           <dd>
-            <a href={explorerModule(MODULE_REF)}>
-              <code>{MODULE_REF}</code>
-            </a>
+            <Hash value={MODULE_REF} href={explorerModule(MODULE_REF)} />
           </dd>
           <dt>{J.deployTx}</dt>
           <dd>
-            <a href={explorerTx(MODULE_DEPLOY_TX)}>
-              <code>{MODULE_DEPLOY_TX}</code>
-            </a>
+            <Hash value={MODULE_DEPLOY_TX} href={explorerTx(MODULE_DEPLOY_TX)} />
           </dd>
           <dt>{J.release}</dt>
           <dd>
@@ -94,9 +91,7 @@ export function JudgesPage() {
                 <tr key={r.ref}>
                   <td>{J.runSteps[r.ref]}</td>
                   <td>
-                    <a href={explorerTx(r.tx)}>
-                      <code>{r.tx}</code>
-                    </a>
+                    <Hash value={r.tx} href={explorerTx(r.tx)} />
                   </td>
                 </tr>
               ))}
