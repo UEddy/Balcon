@@ -1,0 +1,76 @@
+name: Contract release
+
+# Run by hand from the Actions tab, on main only. Builds the module
+# verifiably, publishes its source archive as a release asset, embeds that
+# link with edit-build-info --verify, verifies the result against the
+# downloaded source, and publishes the final module and its reference.
+# It deploys nothing: deployment runs on the droplet after approval.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-contract:
+    name: Verifiable module with embedded source link
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release and upload its assets
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        working-directory: contracts/balcon_estate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: contracts/balcon_estate
+          cache-bin: true
+      - name: Install cargo-concordium 5.0.0
+        run: |
+          if ! cargo concordium --version 2>/dev/null | grep -q "5.0.0"; then
+            cargo install --locked cargo-concordium --version 5.0.0
+          fi
+          cargo concordium --version
+      - name: Verifiable build
+        run: cargo concordium build --verifiable --out concordium-out/module.wasm.v1
+      - name: Publish the source archive as release contract-<commit>
+        run: |
+          tag="contract-${GITHUB_SHA::7}"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "SOURCE_LINK=https://github.com/${GH_REPO}/releases/download/${tag}/module.wasm.v1.tar" >> "$GITHUB_ENV"
+          gh release create "$tag" concordium-out/module.wasm.v1.tar --target "$GITHUB_SHA" --prerelease --title "$tag" \
+            --notes "balcon_estate module of ${GITHUB_SHA}: source archive. Module and reference follow."
+      - name: Embed the source link, checked against the downloaded archive
+        run: cargo concordium edit-build-info --module concordium-out/module.wasm.v1 --source-link "$SOURCE_LINK" --verify
+      - name: Rebuild from the downloaded source and compare
+        run: |
+          cargo concordium verify-build --module concordium-out/module.wasm.v1
+          cargo concordium print-build-info --module concordium-out/module.wasm.v1
+      - name: Module reference and checksum
+        working-directory: contracts/balcon_estate/concordium-out
+        run: |
+          # The module reference is SHA-256 over the whole versioned module file.
+          python3 - <<'EOF'
+          import hashlib, struct
+          b = open("module.wasm.v1", "rb").read()
+          version, length = struct.unpack(">II", b[:8])
+          assert version == 1 and len(b) == 8 + length, "unexpected module file layout"
+          open("module.wasm.v1.ref", "w").write(hashlib.sha256(b).hexdigest() + "\n")
+          EOF
+          sha256sum module.wasm.v1 > module.wasm.v1.sha256
+          cat module.wasm.v1.ref module.wasm.v1.sha256
+      - name: Publish the module and its reference
+        working-directory: contracts/balcon_estate/concordium-out
+        run: |
+          gh release upload "$TAG" module.wasm.v1 module.wasm.v1.ref module.wasm.v1.sha256
+          gh release edit "$TAG" --notes "balcon_estate module of ${GITHUB_SHA}.
+          Module reference: $(cat module.wasm.v1.ref)
+          Source archive: ${SOURCE_LINK}
+          Check: cargo concordium verify-build --module module.wasm.v1"
