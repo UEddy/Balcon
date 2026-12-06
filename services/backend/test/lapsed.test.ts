@@ -113,6 +113,7 @@ describe("a lapsed owner", () => {
         current = { ...current, items: current.items.map((i) => (i.id === id ? { ...i, released: true } : i)) };
         return "44".repeat(32);
       },
+      openChallenge: async () => "66".repeat(32),
     };
     const claims = new ClaimService(chain, store, "https://trybalcon.vercel.app", () => NOW);
     const started = await claims.startClaim(ESTATE, 0, "wc-topic");

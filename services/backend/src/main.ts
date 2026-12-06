@@ -50,6 +50,7 @@ async function main(): Promise<void> {
   );
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
+  const openLimiter = new RateLimiter(1, 60, 60_000);
 
   const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
@@ -121,6 +122,12 @@ async function main(): Promise<void> {
   const app = createApp({
     claims,
     handover: (token) => handoverPlan(handoverDeps, token),
+    openClaims: async (estate) => {
+      // One attempt per estate a minute, 60 a minute overall: each call can cost the executor a fee.
+      if (!openLimiter.take(`${estate.index},${estate.subindex}`)) return { refused: "rate-limited" as const };
+      if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return { refused: "not-a-balcon-estate" as const };
+      return claims.openClaims(estate);
+    },
     reads: {
       config: () => ({
         network: "testnet" as const,

@@ -23,7 +23,22 @@ export interface EstateJson {
   maxHeartbeatStreak: number;
 }
 
-const DAY_MS = 86_400_000n;
+type DurationUnit = keyof typeof UNIT_MS;
+/** Durations can be set in minutes for the testnet demo (3-minute check-ins, 2-minute waiting period). */
+const UNIT_MS = { minutes: 60_000n, hours: 3_600_000n, days: 86_400_000n } as const;
+const durationMs = (value: string, unit: DurationUnit) => {
+  if (!/^\d{1,6}$/.test(value) || Number(value) < 1) throw new Error("Enter a whole number of 1 or more.");
+  return BigInt(value) * UNIT_MS[unit];
+};
+const unitSelect = (value: DurationUnit, onChange: (u: DurationUnit) => void, label: string) => (
+  <select value={value} onChange={(e) => onChange(e.target.value as DurationUnit)} aria-label={label}>
+    {(Object.keys(UNIT_MS) as DurationUnit[]).map((u) => (
+      <option key={u} value={u}>
+        {COPY.units[u]}
+      </option>
+    ))}
+  </select>
+);
 const webauthn = { startRegistration, startAuthentication };
 const storeKey = (account: string) => `balcon:estate:testnet:${account}`;
 
@@ -40,7 +55,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [days, setDays] = useState({ checkin: "30", challenge: "7", streak: "3" });
+  const [days, setDays] = useState({ checkin: "30", checkinUnit: "days" as DurationUnit, challenge: "7", challengeUnit: "days" as DurationUnit, streak: "3" });
   const [openIndex, setOpenIndex] = useState("");
 
   const flowWallet: FlowWallet = {
@@ -175,10 +190,10 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
           <h2>{COPY.createTitle}</h2>
           {!year?.active && <p>{COPY.payFirst}</p>}
           <label>
-            {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {COPY.days}
+            {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {unitSelect(days.checkinUnit, (u) => setDays({ ...days, checkinUnit: u }), COPY.checkinEvery)}
           </label>
           <label>
-            {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} aria-describedby="waiting-help" /> {COPY.days}
+            {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} aria-describedby="waiting-help" /> {unitSelect(days.challengeUnit, (u) => setDays({ ...days, challengeUnit: u }), COPY.challengePeriod)}
           </label>
           <small id="waiting-help">{COPY.challengePeriodHelp}</small>
           <label>
@@ -188,7 +203,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
             disabled={!!busy || !account || !year?.active}
             onClick={() =>
               void run("create", async () => {
-                const settings = { checkinIntervalMs: BigInt(days.checkin) * DAY_MS, challengePeriodMs: BigInt(days.challenge) * DAY_MS, maxHeartbeatStreak: Number(days.streak) };
+                const settings = { checkinIntervalMs: durationMs(days.checkin, days.checkinUnit), challengePeriodMs: durationMs(days.challenge, days.challengeUnit), maxHeartbeatStreak: Number(days.streak) };
                 const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
                 choose(r.estate);
                 return `Set up as number ${r.estate.index} (transaction ${r.tx}). Keep this number for your heirs.${r.oneTap ? ` ${COPY.createdOneTap}` : ""}`;

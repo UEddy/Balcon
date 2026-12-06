@@ -55,6 +55,8 @@ export interface AppDeps {
     status(account: AccountAddress.Type): ReturnType<typeof yearStatus>;
     pay(account: AccountAddress.Type, paymentHeader: string | undefined): Promise<YearOutcome>;
   };
+  /** Opens claims for an estate whose owner missed the deadline; checks it is a Balcon estate and rate-limits. */
+  openClaims(estate: { index: bigint; subindex: bigint }): Promise<{ opened: boolean; tx?: string } | { refused: "not-a-balcon-estate" | "rate-limited" }>;
   handover(token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
@@ -109,6 +111,14 @@ export function createApp(deps: AppDeps) {
     const body = parse(StartClaimBody, req.body);
     const r = await deps.claims.startClaim(body.estate, body.itemId, body.connectionId);
     res.json(wire({ claimId: r.claimId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  // Anyone may ask once the owner has missed the deadline; the executor sends openChallenge.
+  app.post("/api/estates/:index/:subindex/open-claims", async (req, res) => {
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    const r = await deps.openClaims(estate);
+    if ("refused" in r) throw new HttpError(r.refused === "rate-limited" ? 429 : 404, r.refused);
+    res.set("Cache-Control", "no-store").json(r);
   });
 
   app.post("/api/claims/complete", async (req, res) => {

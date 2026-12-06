@@ -192,6 +192,7 @@ describe("handover plan", () => {
       anchorAuditRecord: async () => ({ anchorTx: "22".repeat(32), anchorHash: new Uint8Array(32).fill(7) }),
       attestClaim: async () => "33".repeat(32),
       release: async () => RELEASE_TX,
+      openChallenge: async () => "66".repeat(32),
     };
     const claims = new ClaimService(chain, store, "https://trybalcon.vercel.app", () => NOW, () => {}, (estate, itemId, heir) => issueAccess(store, { estate, itemId, heir }, NOW));
     const started = await claims.startClaim(ESTATE, 0, "wc-topic");

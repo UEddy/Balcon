@@ -204,6 +204,10 @@ export class NodeChain implements ClaimChain, ChainReader {
     return this.update(estate, "release", releaseParameter(itemId));
   }
 
+  openChallenge(estate: EstateRef) {
+    return this.update(estate, "openChallenge", Parameter.empty());
+  }
+
   /** Registers a hash on-chain from the executor account (register_data); returns the transaction hash. */
   anchorData(data: Uint8Array): Promise<string> {
     if (data.length !== 32) throw new Error("anchor data must be a 32-byte hash");
