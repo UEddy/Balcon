@@ -7,7 +7,8 @@ import { heartbeatState } from "../heartbeat/state";
 import type { EstateJson } from "./OwnerPage";
 
 const NETWORK = "testnet" as const;
-const keyStore: KeyStore = indexedDbKeyStore();
+/** This browser's device keys, shared with the setup screen. */
+export const keyStore: KeyStore = indexedDbKeyStore();
 
 /**
  * Check-in: one tap with this device's key after a passkey login, or the

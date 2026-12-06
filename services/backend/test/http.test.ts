@@ -5,6 +5,7 @@ import { ClaimRefused, type ClaimService } from "../src/claims.js";
 import { createApp, type AppDeps } from "../src/http.js";
 import { SpendCapReached } from "../src/spendCap.js";
 import { AuthRefused } from "../src/auth.js";
+import type { YearOutcome } from "../src/x402.js";
 
 const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
 let server: ReturnType<ReturnType<typeof createApp>["listen"]> | undefined;
@@ -23,14 +24,17 @@ async function start(over: Partial<AppDeps> = {}) {
     sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
     heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
     reads: {
-      config: () => ({ network: "testnet", executor: OWNER, moduleRef: "ab".repeat(32), setupFeeMicroCcd: "5000000", notesPublicKeyHex: "04" + "00".repeat(64) }),
+      config: () => ({ network: "testnet", executor: OWNER, moduleRef: "ab".repeat(32), yearlyFeeMicroCcd: "1500000000", notesPublicKeyHex: "04" + "00".repeat(64) }),
       estate: async (e) => (e.index === 7001n ? ({ owner: OWNER } as never) : undefined),
       tx: async () => ({ status: "pending" }),
     },
     auth: { sessionAccount: () => undefined } as never,
     nominees: {} as never,
     notes: {} as never,
-    setupFee: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
+    year: {
+      status: () => ({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1500000000" }),
+      pay: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
+    },
     log: (l) => logs.push(l),
     ...over,
   };
@@ -128,29 +132,64 @@ describe("http api", () => {
     expect(await post("/api/heartbeat", { estate, nonce: "0", expiryMs: "1", signatureHex: "00".repeat(64) })).toEqual({ status: 429, body: { error: "daily-cap" } });
   });
 
-  it("answers an unpaid setup with 402 and a PAYMENT-REQUIRED header, and reads X-PAYMENT or PAYMENT-SIGNATURE", async () => {
+  const paid: YearOutcome = { status: 200, body: { paidUntil: "2027-12-06T00:00:00.000Z", txHash: "ab" }, memoHex: "78", paymentResponse: { success: true, transaction: "ab", network: "ccd:x" } };
+  const unpaid: YearOutcome = { status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } as never };
+
+  it("answers an unpaid year with 402 and a PAYMENT-REQUIRED header, and reads X-PAYMENT or PAYMENT-SIGNATURE", async () => {
     const seen: (string | undefined)[] = [];
     const { base } = await start({
-      setupFee: async (_e, h) => {
-        seen.push(h);
-        return h ? { status: 200, body: { setup: "paid", txHash: "ab" }, paymentResponse: { success: true, transaction: "ab", network: "ccd:x" } } : { status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } };
+      year: {
+        status: () => ({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1" }),
+        pay: async (_a, h) => (seen.push(h), h ? paid : unpaid),
       },
     });
-    const r1 = await fetch(base + "/api/estates/7001/0/setup", { method: "POST" });
+    const url = `${base}/api/owners/${OWNER}/year`;
+    const r1 = await fetch(url, { method: "POST" });
     expect(r1.status).toBe(402);
     expect(JSON.parse(Buffer.from(r1.headers.get("payment-required")!, "base64").toString())).toEqual(await r1.json());
-    const r2 = await fetch(base + "/api/estates/7001/0/setup", { method: "POST", headers: { "X-PAYMENT": "e30=" } });
+    const r2 = await fetch(url, { method: "POST", headers: { "X-PAYMENT": "e30=" } });
     expect(r2.status).toBe(200);
+    expect(await r2.json()).toEqual({ paidUntil: "2027-12-06T00:00:00.000Z", txHash: "ab" });
     expect(JSON.parse(Buffer.from(r2.headers.get("payment-response")!, "base64").toString())).toEqual({ success: true, transaction: "ab", network: "ccd:x" });
-    await fetch(base + "/api/estates/7001/0/setup", { method: "POST", headers: { "PAYMENT-SIGNATURE": "e30x" } });
+    await fetch(url, { method: "POST", headers: { "PAYMENT-SIGNATURE": "e30x" } });
     expect(seen).toEqual([undefined, "e30=", "e30x"]);
-    expect((await fetch(base + "/api/estates/x/0/setup", { method: "POST" })).status).toBe(400);
+    expect((await fetch(base + "/api/owners/x/year", { method: "POST" })).status).toBe(400);
+    expect(await (await fetch(url)).json()).toEqual({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1" });
+  });
+
+  it("links a passkey with the paid transfer's memo, and keeps the year paid if linking fails", async () => {
+    const asked: unknown[] = [];
+    const auth = {
+      registerWithPayment: async (r: { id: string }, p: unknown) => {
+        asked.push(p);
+        if (r.id === "bad") throw new AuthRefused("memo-mismatch");
+        return { account: OWNER, token: "cd".repeat(32) };
+      },
+    } as never;
+    const { base } = await start({ auth, year: { status: () => ({ paidUntil: null, active: false, renewOpen: true, feeMicroCcd: "1" }), pay: async (_a, h) => (h ? paid : unpaid) } });
+    const send = (id: string, header = true) =>
+      fetch(`${base}/api/owners/${OWNER}/year`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(header ? { "X-PAYMENT": "e30=" } : {}) },
+        body: JSON.stringify({ passkey: { id, rawId: id, type: "public-key", response: {} } }),
+      });
+    const ok = await send("good");
+    expect(await ok.json()).toEqual({ paidUntil: "2027-12-06T00:00:00.000Z", txHash: "ab", passkey: "linked", account: OWNER });
+    expect(ok.headers.get("set-cookie")).toMatch(/^balcon_session=/);
+    expect(asked).toEqual([{ payer: OWNER, memoHex: "78" }]);
+    const bad = await send("bad");
+    expect(bad.status).toBe(200);
+    expect(await bad.json()).toEqual({ paidUntil: "2027-12-06T00:00:00.000Z", txHash: "ab", passkey: "memo-mismatch" });
+    expect(bad.headers.get("set-cookie")).toBeNull();
+    // No passkey is linked without a payment.
+    expect((await send("good", false)).status).toBe(402);
+    expect(asked).toHaveLength(2);
   });
 
   it("gates nominee creation on the session cookie and never echoes the value", async () => {
     const tokens: (string | undefined)[] = [];
     const auth = { sessionAccount: (t: string | undefined) => (tokens.push(t), t === "ab".repeat(32) ? OWNER : undefined) } as never;
-    const nominees = { estateOwner: async () => AccountAddress.fromBase58(OWNER), setupPaid: () => true, putSecret: () => {}, limit: () => true };
+    const nominees = { estateOwner: async () => AccountAddress.fromBase58(OWNER), yearActive: () => true, putSecret: () => {}, limit: () => true };
     const { base } = await start({ auth, nominees });
     const send = (cookie?: string) =>
       fetch(base + "/api/estates/7001/0/nominees", { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ attribute: "idDocNo", value: "ab 123" }) });
@@ -180,7 +219,7 @@ describe("http api", () => {
 
   it("serves public reads: config, estate view (404 for other contracts) and transaction status", async () => {
     const { base } = await start();
-    expect(await (await fetch(base + "/api/config")).json()).toMatchObject({ network: "testnet", setupFeeMicroCcd: "5000000" });
+    expect(await (await fetch(base + "/api/config")).json()).toMatchObject({ network: "testnet", yearlyFeeMicroCcd: "1500000000" });
     expect((await fetch(base + "/api/estates/7001/0")).status).toBe(200);
     expect((await fetch(base + "/api/estates/1/0")).status).toBe(404);
     expect(await (await fetch(base + "/api/tx/" + "ab".repeat(32))).json()).toEqual({ status: "pending" });

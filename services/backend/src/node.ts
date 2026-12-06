@@ -43,7 +43,7 @@ import type { CommittedAttribute } from "./commitment.js";
 import type { Config } from "./config.js";
 import { CONTRACT_NAME, attestClaimParameter, decodeView, heartbeatParameter, releaseParameter, type EstateView } from "./contract.js";
 import { HEARTBEAT_ENERGY, type SponsorChain, type SponsorPlan } from "./sponsor.js";
-import type { ChainReader } from "./setupFee.js";
+import type { ChainReader } from "./yearFee.js";
 import type { SpendCap } from "./spendCap.js";
 
 const NETWORK = "Testnet" as const;

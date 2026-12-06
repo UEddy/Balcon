@@ -30,7 +30,7 @@ Balcon is an accountable executor agent that hands a family's valuables to the r
 2. **On-chain item.** CCD is deposited into the Balcon estate contract, which pays it out itself.
 3. **Off-chain items.** Each gets sealed instructions: where it is, who holds it, what to bring. Never seed phrases or keys.
 4. **Owner goes quiet.** The owner checks in on a set interval. A missed check-in opens a challenge period; the owner can cancel at any time while alive.
-5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. The heir needs no CCD, pays no fees and signs nothing: the heir only approves the proof request in the Concordium ID app; the executor submits attestClaim and, after the challenge period, release, paying those fees from the owner's setup fee. The payout goes to the account behind the verified proof.
+5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. The heir needs no CCD, pays no fees and signs nothing: the heir only approves the proof request in the Concordium ID app; the executor submits attestClaim and, after the challenge period, release, paying those fees from the owner's yearly fee. The payout goes to the account behind the verified proof.
 6. **Release.** After the challenge period the contract pays the CCD to the heir's account and the agent decrypts that heir's sealed notes and turns them into a step-by-step handover plan for each item. Every step is anchored on-chain.
 
 **Who it is for:** families with mixed holdings in places where probate is slow or informal, starting with diaspora households that hold assets across countries.
@@ -74,7 +74,7 @@ flowchart TB
   owner -- "wallet tx: setup, items, deposit, withdraw, key, checkIn" --> sponsor
   sponsor -- "owner tx, sponsored" --> contract
   sponsor -- "heartbeatCheckIn, sponsored" --> contract
-  exec -- "attestClaim, release, fees from setup fee" --> contract
+  exec -- "attestClaim, release, fees from yearly fee" --> contract
 ```
 
 Money leaves the estate contract only for an attested heir. The owner pays the executor over x402, and the executor spends that CCD on the attestClaim and release fees so the heir pays nothing and signs nothing. Only the contract moves estate funds, and only to the heir the executor attested.
@@ -91,7 +91,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 | Handover plan | After on-chain release | Turns the owner's loose notes ("gold is in the bank box in Uyo, my brother has the key") into a plan for each item: where to go, who to contact, what to bring |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
-| Pays its own way | Throughout | Earns the setup fee over x402 in CCD and spends it on the attestClaim, release and anchor fees, so the heir pays nothing |
+| Pays its own way | Throughout | Earns the yearly fee over x402 in CCD and spends it on the attestClaim, release and anchor fees, so the heir pays nothing |
 
 **Hard limits on the agent**
 
@@ -373,9 +373,9 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 
 **Funding on mainnet (goes in the README and the path-to-production write-up)**
 
-Only the owner ever funds a wallet, and only for value they choose to put on-chain. The heir, the judges and anyone checking the estate never fund anything. Every transaction fee is covered: the sponsor pays the owner's wallet transactions and heartbeats, and the executor pays attestClaim and release from the setup fee.
+Only the owner ever funds a wallet, and only for value they choose to put on-chain. The heir, the judges and anyone checking the estate never fund anything. Every transaction fee is covered: the sponsor pays the owner's wallet transactions and heartbeats, and the executor pays attestClaim and release from the yearly fee.
 
-- **Who funds what:** the owner deposits the CCD they want to leave and pays the executor's setup fee. Off-chain items (gold, silver, Bitcoin held elsewhere, stocks, property, documents) are never moved through Balcon, so leaving them needs no funding at all.
+- **Who funds what:** the owner deposits the CCD they want to leave and pays the yearly fee: 1,500 CCD a year per owner account (about $5 at the time of writing, re-set as CCD moves). Mainnet charges in a stablecoin. Off-chain items (gold, silver, Bitcoin held elsewhere, stocks, property, documents) are never moved through Balcon, so leaving them needs no funding at all.
 - **The friction today:** on mainnet the owner must buy CCD and move it into a Concordium wallet. Concordium's own DEX, Concordex, shut down in June 2026, so there is no on-chain venue to swap into CCD. This is real friction for a non-crypto family and the README says so plainly.
 - **The answer:** once Protocol-Level Locks reach mainnet (27 Jan 2027), estates can hold protocol-level stablecoins such as EURQ instead of CCD. An owner who already holds stablecoins, or buys them through an on-ramp, funds the estate in money they understand rather than a niche token. This is the first milestone in the path to production.
 - **Verify before writing it:** recheck the Locks mainnet date, the Concordex shutdown and EURQ's status against official Concordium sources, and cite them in the README. Do not name exchanges or on-ramps for CCD unless they are verified from official sources at the time of writing.
@@ -391,6 +391,11 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 - **Today (testnet):** notes are sealed in the browser to the executor's P-256 notes key, `BALCON_NOTES_KEY`, an environment variable on the droplet. The droplet can technically decrypt every stored note; the rule that a note opens only after its item's on-chain release, for the attested heir, and only if the stored bytes match the on-chain sealed_hash, is enforced in code (`openReleasedNote`), not by cryptography. Demo notes are fake data only.
 - **Before mainnet:** split the notes key between the executor and an independent custodian (for example a notary) so neither can open a note alone, or hold it in a hardware-backed key store that releases a note only against the on-chain release event; keep a copy of the key off the droplet in separate custody, like the backup key.
 
+**Path to mainnet: pricing and professional executors**
+
+- **Today (testnet):** 1,500 CCD a year per owner account (about $5 at the time of writing), re-set as CCD moves.
+- **Before mainnet:** charge the yearly fee in a stablecoin. Professional executors (law firms, wealth managers) can run their own executor on the same contract for a licence fee; not in this build.
+
 **Path to mainnet: liveness outreach**
 
 - **Today (testnet):** liveness warnings show in the owner dashboard only.
@@ -401,7 +406,7 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 | When | Work |
 | --- | --- |
 | Dec 5 | Toolchain verified; contract and all tests passing |
-| Next | Full end-to-end flow on testnet with plain screens: executor backend (proof request and match, attestClaim, anchors, sealed-note encryption), sponsor service, x402 setup fee, deploy, setup and end-to-end scripts for the droplet |
+| Next | Full end-to-end flow on testnet with plain screens: executor backend (proof request and match, attestClaim, anchors, sealed-note encryption), sponsor service, x402 yearly fee, deploy, setup and end-to-end scripts for the droplet |
 | Dec 8, 11:00 | Scope freeze: no new features after this |
 | Dec 8, 13:00 to 21:00 | AI agent tasks, Agent Card, testnet registry registration, then design polish, /judges and landing page |
 | Dec 9, 07:00 | Every screen polished, /judges and landing page done |
@@ -419,15 +424,16 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 | Public repo | `UEddy/Balcon`: contract, tests, executor backend, sponsor service, web app, README with setup and honest limits | Opens logged out; no secrets (gitleaks clean); no tool attribution; no dashes |
 | Demo video (max 3:00) | Before: a family can't find the gold. Shift: Balcon. After: owner goes quiet, heir proves identity with no CCD, gets paid, receives the map. Made in Remotion with an ElevenLabs voiceover | Under 3:00, public link, opens logged out |
 | CCDExplorer link | The testnet contract instance, showing deposit, challenge, attestation and release events | Opens logged out, shows the full run |
-| Path to production | Mainnet registry 10082, real Concordium ID, salt custody and backup, sealed-note key custody, email and backup-contact outreach, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
+| Path to production | Mainnet registry 10082, real Concordium ID, salt custody and backup, sealed-note key custody, email and backup-contact outreach, stablecoin pricing and professional executor licences, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
 
 ## Login and signing (decided)
 
-1. **The heir signs nothing.** The heir approves the proof request in the Concordium ID app. The executor checks the proof off-chain, submits attestClaim, and after the challenge period submits release. The executor pays these fees from the owner's setup fee. The payout goes to the account behind the verified proof, never an address the claimant types.
+1. **The heir signs nothing.** The heir approves the proof request in the Concordium ID app. The executor checks the proof off-chain, submits attestClaim, and after the challenge period submits release. The executor pays these fees from the owner's yearly fee. The payout goes to the account behind the verified proof, never an address the claimant types.
 2. **The owner logs into the dashboard with a passkey (WebAuthn).** The passkey only authenticates the dashboard session. It never signs a chain transaction, because Concordium accounts and contracts do not verify passkey (P-256) signatures.
 3. **The owner's wallet is needed only for:** creating the estate, adding or editing items (one editItems call for any number of changes), deposit, withdraw, setting or clearing the heartbeat key, and the wallet checkIn (required to cancel an open challenge and to reset the heartbeat streak). Sponsored transactions pay the owner's fees for these.
 4. **Routine check-ins are one-tap heartbeats** signed by the device key after passkey login, as in the heartbeat spec.
-5. **Owner setup is two wallet signatures:** create the estate, then one editItems with the whole family map and its CCD. The dashboard builds the full map first and only then asks the wallet to sign.
+5. **Owner setup is three wallet moments, then none:** (1) pay the first year of the fee; with the browser wallet the transfer's memo also links the passkey (the mobile wallet cannot send a memo over WalletConnect, so mobile owners sign one wallet message instead); (2) create the estate, which also sets this device's heartbeat key in the same signature; (3) one editItems with all the owner's valuables and their CCD. The dashboard builds the full list first and only then asks the wallet to sign. After that: passkey login and one-tap check-ins. All user-facing text says "valuables", never "estate" or "family map".
+6. **A lapsed year pauses only edits:** sponsored editItems, addItem, updateItem and deposit, new estates, and new heir or note uploads wait for renewal. Check-ins (wallet or one-tap), withdraw, heir claims, attest and release never read the year; tests prove each still works for a lapsed owner.
 
 **Heartbeat key in the browser (frontend rule):** the heartbeat key is generated with WebCrypto Ed25519 using extractable: false, stored in IndexedDB, and used only after passkey login. If the browser lacks WebCrypto Ed25519 (for example Samsung Internet), fall back to wallet checkIn. Never use a JS polyfill that stores a raw private key. The server never holds a heartbeat private key. The frontend generates a new heartbeat key for every estate and never reuses one across estates or networks; IndexedDB stores it keyed by network plus contract index and subindex. (The signed message carries no network tag, so a key must never serve two estates.)
 
@@ -447,7 +453,7 @@ The executor's AI tasks answer the brief's first line (an AI agent made accounta
 
 **Open decisions (Eddy decides)**
 
-- [x] **Executor payments.** Decided: x402 setup fee. The owner pays the executor's setup fee over x402 in CCD to its agentWallet, and the executor uses that balance to pay the attestClaim and release fees, so the heir pays nothing and signs nothing. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
+- [x] **Executor payments.** Decided: x402 yearly fee (replaced the one-off setup fee on Dec 6). The owner pays 1,500 CCD a year per account over x402 to the executor's agentWallet; the backend keeps paid-until per owner account and renewal adds a year from the later of now or paid-until. The executor uses that balance to pay the attestClaim and release fees, so the heir pays nothing and signs nothing. The agent then both gets paid and pays on its own, and the contract invariant (executor never takes estate funds) stays intact. Alternative: a capped fee taken from the estate at release, which breaks that invariant.
 - [x] **Heir attribute.** Decided: idDocNo by default, nationalIdNo when the owner only knows that one. The docs list them as "one of the two", so the commitment binds the attribute tag and its value.
 - [x] **Demo timings.** Decided: 3 minute check-in interval and 2 minute challenge period, so the full run fits in one take.
 - [x] **Hosting.** Decided: a droplet with 512 MB RAM. No heavy build steps on it; artifacts are built in CI.

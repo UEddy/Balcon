@@ -4,10 +4,11 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { createEstate, loginPasskey, paySetupFee, realWaiter, registerPasskey, saveMap, sessionAccount, type AppConfig, type EstateRef, type FlowWallet } from "../estate/flows";
+import { createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey, saveMap, sessionAccount, yearStatus, type AppConfig, type EstateRef, type FlowWallet, type YearStatus } from "../estate/flows";
+import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
-import { CheckInPanel } from "./CheckInPanel";
+import { CheckInPanel, keyStore } from "./CheckInPanel";
 
 export interface EstateJson {
   owner: string;
@@ -33,7 +34,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const [config, setConfig] = useState<AppConfig>();
   const [estate, setEstate] = useState<EstateRef>();
   const [view, setView] = useState<EstateJson>();
-  const [setupPaid, setSetupPaid] = useState<boolean>();
+  const [year, setYear] = useState<YearStatus>();
   const [session, setSession] = useState<string>();
   const [draft, setDraft] = useState<DraftItem[]>([]);
   const [busy, setBusy] = useState("");
@@ -46,6 +47,8 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
     account: () => wallet.account(),
     sendSponsored: (tx) => wallet.sendSponsored(tx),
     sendTransfer: (to, micro) => wallet.sendTransfer(to, micro),
+    canSendMemo: () => wallet.canSendMemo(),
+    sendTransferWithMemo: (to, micro, memo) => wallet.sendTransferWithMemo(to, micro, memo),
     signMessage: (m) => wallet.signMessage(m),
   };
 
@@ -65,9 +68,13 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
 
   const refresh = useCallback(async (e: EstateRef) => {
     setView(ok<EstateJson>(await fetchApi.get(`/api/estates/${e.index}/${e.subindex}`)));
-    const r = await fetchApi.post(`/api/estates/${e.index}/${e.subindex}/setup`, {});
-    setSetupPaid(r.status === 200);
   }, []);
+
+  const refreshYear = useCallback(async (a: string) => setYear(await yearStatus(fetchApi, a)), []);
+
+  useEffect(() => {
+    if (account) void refreshYear(account).catch((e: unknown) => setError(errorText(e)));
+  }, [account, refreshYear]);
 
   useEffect(() => {
     void fetchApi.get("/api/config").then((r) => r.status === 200 && setConfig(r.body as AppConfig));
@@ -119,11 +126,48 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
         Account <code>{state.account ?? "none selected"}</code> {state.onTestnet ? "on testnet" : "(switch the wallet to testnet)"}{" "}
         <button onClick={() => void wallet.disconnect()}>Disconnect</button>
       </p>
-      {config && <p>Executor <code>{config.executor}</code>; setup fee {formatCcd(config.setupFeeMicroCcd)}</p>}
+      {config && <p>Executor <code>{config.executor}</code>; {formatCcd(config.yearlyFeeMicroCcd)} a year</p>}
+
+      {account && year && (
+        <section>
+          <h2>{COPY.yearTitle}</h2>
+          {year.active && year.paidUntil && <p>{COPY.protectedUntil(new Date(year.paidUntil).toLocaleDateString())}</p>}
+          {!year.active && year.paidUntil && <p role="status">{COPY.lapsed}</p>}
+          {!year.paidUntil && <p>{COPY.payFirst}</p>}
+          {year.renewOpen && (
+            <>
+              {year.paidUntil && <p>{COPY.renewHelp}</p>}
+              <button
+                disabled={!!busy}
+                onClick={() =>
+                  void run("pay", async () => {
+                    const r = await payYear(fetchApi, flowWallet, loggedIn ? undefined : webauthn, realWaiter);
+                    await refreshYear(account);
+                    if (r.passkey === "linked") {
+                      setSession(account);
+                    } else if (!loggedIn) {
+                      // Wallets without memo support link the passkey with a message signature instead.
+                      setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
+                    }
+                    return COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString());
+                  })
+                }
+              >
+                {year.paidUntil
+                  ? COPY.renew(formatCcd(year.feeMicroCcd))
+                  : !loggedIn && wallet.canSendMemo()
+                    ? COPY.payYearWithPasskey(formatCcd(year.feeMicroCcd))
+                    : COPY.payYear(formatCcd(year.feeMicroCcd))}
+              </button>
+            </>
+          )}
+        </section>
+      )}
 
       {!estate ? (
         <section>
           <h2>{COPY.createTitle}</h2>
+          {!year?.active && <p>{COPY.payFirst}</p>}
           <label>
             {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {COPY.days}
           </label>
@@ -135,12 +179,13 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
             {COPY.streakCap} <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
           </label>
           <button
-            disabled={!!busy || !account}
+            disabled={!!busy || !account || !year?.active}
             onClick={() =>
               void run("create", async () => {
-                const r = await createEstate(fetchApi, flowWallet, { checkinIntervalMs: BigInt(days.checkin) * DAY_MS, challengePeriodMs: BigInt(days.challenge) * DAY_MS, maxHeartbeatStreak: Number(days.streak), heartbeatKeyHex: null }, realWaiter);
+                const settings = { checkinIntervalMs: BigInt(days.checkin) * DAY_MS, challengePeriodMs: BigInt(days.challenge) * DAY_MS, maxHeartbeatStreak: Number(days.streak) };
+                const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
                 choose(r.estate);
-                return `Set up as number ${r.estate.index} (transaction ${r.tx}). Keep this number for your heirs.`;
+                return `Set up as number ${r.estate.index} (transaction ${r.tx}). Keep this number for your heirs.${r.oneTap ? ` ${COPY.createdOneTap}` : ""}`;
               })
             }
           >
@@ -167,15 +212,6 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
 
           {isOwner && (
             <>
-              <h3>{COPY.setupFeeTitle}</h3>
-              {setupPaid ? (
-                <p>{COPY.paid}</p>
-              ) : (
-                <button disabled={!!busy} onClick={() => void run("pay", async () => { const r = await paySetupFee(fetchApi, flowWallet, estate, realWaiter); setSetupPaid(true); return `Setup fee paid (transaction ${r.txHash}).`; })}>
-                  Pay {config ? formatCcd(config.setupFeeMicroCcd) : "the setup fee"} from this wallet
-                </button>
-              )}
-
               <h3>{COPY.passkeyTitle}</h3>
               {loggedIn ? (
                 <p>{COPY.loggedIn}</p>
@@ -191,8 +227,10 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
               )}
 
               <h3>{COPY.valuablesTitle}</h3>
-              {!setupPaid || !loggedIn ? (
-                <p>{COPY.needFeeAndPasskey}</p>
+              {!year?.active ? (
+                <p>{year?.paidUntil ? COPY.lapsed : COPY.payFirst}</p>
+              ) : !loggedIn ? (
+                <p>{COPY.needPasskey}</p>
               ) : (
                 <>
                   <MapEditor api={fetchApi} estate={estate} notesPublicKeyHex={config?.notesPublicKeyHex ?? ""} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />

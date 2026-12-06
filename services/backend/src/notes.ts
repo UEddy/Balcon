@@ -94,11 +94,12 @@ export const NoteBody = z
   .object({ commitmentHex: z.string().regex(/^[0-9a-f]{64}$/), sealedBase64: z.string().max(Math.ceil(MAX_SEALED_BYTES / 3) * 4 + 4) })
   .strict();
 
-export type NoteRefusal = "not-logged-in" | "not-a-balcon-estate" | "not-owner" | "setup-not-paid" | "unknown-commitment" | "bad-note" | "rate-limited";
+export type NoteRefusal = "not-logged-in" | "not-a-balcon-estate" | "not-owner" | "year-lapsed" | "unknown-commitment" | "bad-note" | "rate-limited";
 
 export interface NoteDeps {
   estateOwner(estate: EstateRef): Promise<AccountAddress.Type | undefined>;
-  setupPaid(estate: EstateRef): boolean;
+  /** True while the owner account's paid year runs. */
+  yearActive(owner: AccountAddress.Type): boolean;
   /** True if this backend drew the salt for this commitment on this estate. */
   knowsCommitment(estate: EstateRef, commitment: Uint8Array): boolean;
   putNote(estate: EstateRef, sealedHash: Uint8Array, commitment: Uint8Array, sealed: Uint8Array): void;
@@ -115,7 +116,7 @@ export async function uploadNote(
   const owner = await deps.estateOwner(estate);
   if (!owner) return { ok: false, reason: "not-a-balcon-estate" };
   if (!AccountAddress.equals(owner, AccountAddress.fromBase58(sessionAccount))) return { ok: false, reason: "not-owner" };
-  if (!deps.setupPaid(estate)) return { ok: false, reason: "setup-not-paid" };
+  if (!deps.yearActive(owner)) return { ok: false, reason: "year-lapsed" };
   const commitment = new Uint8Array(Buffer.from(body.commitmentHex, "hex"));
   if (!deps.knowsCommitment(estate, commitment)) return { ok: false, reason: "unknown-commitment" };
   const sealed = new Uint8Array(Buffer.from(body.sealedBase64, "base64"));

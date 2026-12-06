@@ -10,7 +10,8 @@ import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
 import { IdTestService } from "./idtest.js";
-import { handleSetupFee } from "./x402.js";
+import { handleYearFee, yearStatus } from "./x402.js";
+import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
@@ -43,15 +44,18 @@ async function main(): Promise<void> {
 
   const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
-  const setupFeeDeps = {
+  const yearFeeDeps = {
     chain: grpc,
     ledger: store,
-    terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD },
-    estateParties: async (estate: { index: bigint; subindex: bigint }) => {
-      if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
-      const view = await sponsor.readEstate(estate);
-      return { owner: view.owner, executor: view.executor };
-    },
+    terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD },
+    now: Date.now,
+  };
+  // Read only by sponsored edits, new estates, and heir or note uploads. Never by
+  // check-ins, withdraw, heir claims, attest or release.
+  const ownerYearActive = (account: AccountAddress.Type) => yearActive(store, AccountAddress.toBase58(account), Date.now());
+  const estateOwner = async (estate: { index: bigint; subindex: bigint }) => {
+    if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+    return (await sponsor.readEstate(estate)).owner;
   };
 
   const authLimiter = new RateLimiter(10, 300, 3_600_000);
@@ -75,14 +79,14 @@ async function main(): Promise<void> {
   const notesPublicKeyHex = Buffer.from(notesKey.publicRaw).toString("hex");
   const noteLimiter = new RateLimiter(60, 2000, 3_600_000);
   const nominees = {
-    estateOwner: async (estate: { index: bigint; subindex: bigint }) => (await setupFeeDeps.estateParties(estate))?.owner,
-    setupPaid: (estate: { index: bigint; subindex: bigint }) => store.paidTx(`${estate.index},${estate.subindex}`) !== undefined,
+    estateOwner,
+    yearActive: ownerYearActive,
     putSecret: store.putSecret.bind(store),
     limit: (key: string) => nomineeLimiter.take(key),
   };
   const notes = {
-    estateOwner: nominees.estateOwner,
-    setupPaid: nominees.setupPaid,
+    estateOwner,
+    yearActive: ownerYearActive,
     knowsCommitment: (estate: { index: bigint; subindex: bigint }, commitment: Uint8Array) => store.get(estate, commitment) !== undefined,
     putNote: (estate: { index: bigint; subindex: bigint }, h: Uint8Array, c: Uint8Array, sealed: Uint8Array) => store.putNote(estate, h, c, sealed),
     limit: (key: string) => noteLimiter.take(key),
@@ -95,7 +99,7 @@ async function main(): Promise<void> {
         network: "testnet" as const,
         executor: AccountAddress.toBase58(executor.address),
         moduleRef: config.BALCON_MODULE_REF,
-        setupFeeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD.toString(),
+        yearlyFeeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD.toString(),
         notesPublicKeyHex,
       }),
       estate: async (estate) => {
@@ -107,10 +111,13 @@ async function main(): Promise<void> {
     auth,
     nominees,
     notes,
-    setupFee: (estate, header) => handleSetupFee(setupFeeDeps, estate, header),
+    year: {
+      status: (account) => yearStatus(store, account, Date.now(), config.BALCON_YEARLY_FEE_MICROCCD),
+      pay: (account, header) => handleYearFee(yearFeeDeps, account, header),
+    },
     ...(idtest ? { idtest } : {}),
     sponsor: {
-      plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter }),
+      plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),
     },
     heartbeat: {

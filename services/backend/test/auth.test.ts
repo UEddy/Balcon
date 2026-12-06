@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress, buildBasicAccountSigner, signMessage, verifyMessageSignature, type AccountInfo } from "@concordium/web-sdk";
-import { AuthRefused, AuthService, bindingMessage, readSessionCookie, sessionCookie, type WalletSignature, type WebAuthnLib } from "../src/auth.js";
+import { AuthRefused, AuthService, bindingMessage, passkeyMemo, readSessionCookie, sessionCookie, type WalletSignature, type WebAuthnLib } from "../src/auth.js";
 import { Store } from "../src/store.js";
 
 const ACCOUNT = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(4).buffer));
@@ -90,11 +90,43 @@ describe("passkey login", () => {
     let now = 1_000_000;
     const { svc } = service({ now: () => now });
     const a = await svc.registrationOptions(ACCOUNT);
-    now += 5 * 60_000 + 1;
+    now += 10 * 60_000 + 1;
     expect(await refusal(svc.register({ challenge: a.options.challenge, valid: true, id: "x" } as never, GOOD_SIG))).toBe("unknown-challenge");
     expect(await refusal(svc.register({ challenge: "made-up", valid: true, id: "x" } as never, GOOD_SIG))).toBe("unknown-challenge");
     const b = await svc.registrationOptions(ACCOUNT);
     expect(await refusal(svc.register({ challenge: b.options.challenge, valid: false, id: "x" } as never, GOOD_SIG))).toBe("passkey-not-verified");
+  });
+
+  it("links a passkey with the fee transfer's memo instead of a wallet signature", async () => {
+    const { svc, store, signed } = service();
+    const { options } = await svc.registrationOptions(ACCOUNT);
+    const memo = passkeyMemo(options.challenge);
+    // CBOR text: major type 3, one-byte length, then "balcon-passkey:" and 64 hex digits.
+    expect(memo[0]).toBe(0x78);
+    expect(memo[1]).toBe(79);
+    expect(Buffer.from(memo.subarray(2)).toString()).toMatch(/^balcon-passkey:[0-9a-f]{64}$/);
+    const memoHex = Buffer.from(memo).toString("hex");
+    const r = await svc.registerWithPayment({ challenge: options.challenge, valid: true, id: "pk-memo" } as never, { payer: ACCOUNT, memoHex });
+    expect(r.account).toBe(ACCOUNT);
+    expect(svc.sessionAccount(r.token)).toBe(ACCOUNT);
+    expect(store.passkey("pk-memo")?.account).toBe(ACCOUNT);
+    expect(signed).toEqual([]);
+  });
+
+  it("refuses a memo for another challenge, a transfer from another account, or no memo, and stores nothing", async () => {
+    const { svc, store } = service();
+    const other = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(5).buffer));
+    const cases: { payer: string; memoHex: string | undefined }[] = [];
+    const a = await svc.registrationOptions(ACCOUNT);
+    cases.push({ payer: ACCOUNT, memoHex: Buffer.from(passkeyMemo("some-other-challenge")).toString("hex") });
+    cases.push({ payer: other, memoHex: Buffer.from(passkeyMemo(a.options.challenge)).toString("hex") });
+    cases.push({ payer: ACCOUNT, memoHex: undefined });
+    for (const [i, p] of cases.entries()) {
+      const { options } = i === 0 ? a : await svc.registrationOptions(ACCOUNT);
+      const pay = i === 1 ? { ...p, memoHex: Buffer.from(passkeyMemo(options.challenge)).toString("hex") } : p;
+      expect(await refusal(svc.registerWithPayment({ challenge: options.challenge, valid: true, id: `pk${i}` } as never, pay))).toBe("memo-mismatch");
+      expect(store.passkey(`pk${i}`)).toBeUndefined();
+    }
   });
 
   it("logs in with a registered passkey once per challenge and advances its counter", async () => {

@@ -24,7 +24,7 @@ const schema = z.object({
   BALCON_EXECUTOR_KEY: hex64,
   BALCON_SPONSOR_ACCOUNT: base58Account,
   BALCON_SPONSOR_KEY: hex64,
-  BALCON_SETUP_FEE_MICROCCD: u64,
+  BALCON_YEARLY_FEE_MICROCCD: u64,
   /** Most the sponsor account may pay in fees per UTC day, across all users. */
   BALCON_SPONSOR_DAILY_CAP_MICROCCD: u64,
   /** P-256 private key for sealed notes, PKCS#8 DER in base64 (one line). */

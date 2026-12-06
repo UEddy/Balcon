@@ -3,9 +3,11 @@
  *
  * A passkey authenticates the dashboard session only; it never signs a chain
  * transaction (Concordium does not verify P-256). To bind a passkey to a
- * Concordium account, registration also needs a wallet signature from that
- * account over a message naming the passkey challenge, so only the account's
- * holder can add a passkey for it. Sessions are random tokens in an HttpOnly,
+ * Concordium account, registration needs proof from that account naming the
+ * passkey challenge, so only the account's holder can add a passkey for it.
+ * The proof is either the yearly-fee transfer carrying passkeyMemo(challenge)
+ * as its memo (the browser wallet), or a wallet message signature over
+ * bindingMessage (wallets that cannot send a memo through WalletConnect). Sessions are random tokens in an HttpOnly,
  * Secure, SameSite=Strict cookie; only their SHA-256 is stored.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -23,7 +25,8 @@ import { z } from "zod";
 
 export const SESSION_COOKIE = "balcon_session";
 export const SESSION_TTL_MS = 12 * 3_600_000;
-const CHALLENGE_TTL_MS = 5 * 60_000;
+// Long enough to create the passkey, approve the fee transfer in the wallet and wait for finalization.
+const CHALLENGE_TTL_MS = 10 * 60_000;
 
 /** Wallet message signature: credential index, then key index, to a 64-byte hex signature. */
 export const WalletSignature = z.record(z.string().regex(/^\d{1,3}$/), z.record(z.string().regex(/^\d{1,3}$/), z.string().regex(/^[0-9a-fA-F]{128}$/)));
@@ -47,7 +50,7 @@ export interface WebAuthnLib {
   verifyAuthenticationResponse(o: Parameters<typeof import("@simplewebauthn/server").verifyAuthenticationResponse>[0]): Promise<VerifiedAuthenticationResponse>;
 }
 
-export type AuthRefusal = "unknown-challenge" | "bad-wallet-signature" | "passkey-not-verified" | "unknown-passkey" | "rate-limited";
+export type AuthRefusal = "unknown-challenge" | "bad-wallet-signature" | "memo-mismatch" | "passkey-not-verified" | "unknown-passkey" | "rate-limited";
 
 export class AuthRefused extends Error {
   constructor(readonly reason: AuthRefusal) {
@@ -61,6 +64,19 @@ const sha256hex = (s: string) => createHash("sha256").update(s).digest("hex");
 /** The exact text the owner's wallet signs to bind a passkey to the account. */
 export function bindingMessage(account: string, challenge: string, origin: string): string {
   return `Balcon: add a passkey for dashboard login\nAccount: ${account}\nSite: ${origin}\nChallenge: ${challenge}`;
+}
+
+const MEMO_PREFIX = "balcon-passkey:";
+
+/**
+ * The memo the owner's fee transfer carries to link a passkey: the CBOR text
+ * "balcon-passkey:" followed by SHA-256 of the registration challenge, in hex.
+ * CBOR text so wallets show it as readable text.
+ */
+export function passkeyMemo(challenge: string): Uint8Array {
+  const text = Buffer.from(MEMO_PREFIX + sha256hex(challenge), "utf8");
+  // 79 bytes: CBOR major type 3 with a one-byte length.
+  return new Uint8Array(Buffer.concat([Buffer.from([0x78, text.length]), text]));
 }
 
 export class AuthService {
@@ -104,6 +120,26 @@ export class AuthService {
 
   /** Verifies the passkey and the wallet signature, stores the passkey and opens a session. */
   async register(response: RegistrationResponseJSON, walletSignature: WalletSignature): Promise<{ account: string; token: string }> {
+    return this.registerWith(response, async (p) => {
+      const message = bindingMessage(p.account, p.challenge, this.deps.origin);
+      const ok = await this.deps.verifyWallet(AccountAddress.fromBase58(p.account), message, walletSignature).catch(() => false);
+      if (!ok) throw new AuthRefused("bad-wallet-signature");
+    });
+  }
+
+  /**
+   * Verifies the passkey against a fee transfer already checked on-chain: the
+   * transfer's sender must be the account the challenge was issued for, and
+   * its memo must be passkeyMemo(challenge).
+   */
+  async registerWithPayment(response: RegistrationResponseJSON, payment: { payer: string; memoHex: string | undefined }): Promise<{ account: string; token: string }> {
+    return this.registerWith(response, async (p) => {
+      const expected = Buffer.from(passkeyMemo(p.challenge)).toString("hex");
+      if (p.account !== payment.payer || payment.memoHex !== expected) throw new AuthRefused("memo-mismatch");
+    });
+  }
+
+  private async registerWith(response: RegistrationResponseJSON, bind: (p: { account: string; challenge: string }) => Promise<void>): Promise<{ account: string; token: string }> {
     let pending: { account: string; challenge: string; expiresAt: number } | undefined;
     const verified = await this.deps.webauthn
       .verifyRegistrationResponse({
@@ -122,9 +158,7 @@ export class AuthService {
       .catch(() => ({ verified: false }) as VerifiedRegistrationResponse);
     if (!pending) throw new AuthRefused("unknown-challenge");
     if (!verified.verified) throw new AuthRefused("passkey-not-verified");
-    const message = bindingMessage(pending.account, pending.challenge, this.deps.origin);
-    const ok = await this.deps.verifyWallet(AccountAddress.fromBase58(pending.account), message, walletSignature).catch(() => false);
-    if (!ok) throw new AuthRefused("bad-wallet-signature");
+    await bind(pending);
     const c = verified.registrationInfo.credential;
     this.deps.store.addPasskey({ id: c.id, publicKey: c.publicKey, counter: c.counter, ...(c.transports ? { transports: c.transports } : {}), account: pending.account });
     return { account: pending.account, token: this.openSession(pending.account) };

@@ -3,14 +3,16 @@ import { describe, expect, it } from "vitest";
 import { AccountAddress, CcdAmount, ContractAddress, ContractName, Energy, EntrypointName, Parameter, ReceiveName, SequenceNumber, TransactionExpiry } from "@concordium/web-sdk";
 import { Transaction } from "@concordium/web-sdk/transactions";
 import type { Api, ApiResponse } from "../src/estate/api";
-import { FlowError, checkIn, createEstate, paySetupFee, registerPasskey, saveMap, waitForTx, type FlowWallet } from "../src/estate/flows";
+import { FlowError, checkIn, createEstate, createWithDeviceKey, passkeyMemo, payYear, registerPasskey, saveMap, waitForTx, type BrowserWebAuthn, type FlowWallet } from "../src/estate/flows";
+import { keyId, pendingKeyId, publicKeyHex, type KeyStore } from "../src/heartbeat/deviceKey";
+import { passkeyMemo as backendPasskeyMemo } from "../../../services/backend/src/auth";
 
 const EXECUTOR = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
 const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(2).buffer));
-const CONFIG = { network: "testnet", executor: EXECUTOR, moduleRef: "ab".repeat(32), setupFeeMicroCcd: "5000000" };
+const CONFIG = { network: "testnet", executor: EXECUTOR, moduleRef: "ab".repeat(32), yearlyFeeMicroCcd: "1500000000" };
 const ESTATE = { index: "7001", subindex: "0" };
 const W = { sleep: async () => {}, tries: 5, intervalMs: 0 };
-const ACCEPTS = { scheme: "exact-txhash", network: "ccd:4221332d34e1694168c2a0c0b3fd0f27", asset: "CCD", amount: "5000000", payTo: EXECUTOR, maxTimeoutSeconds: 600, extra: {} };
+const ACCEPTS = { scheme: "exact-txhash", network: "ccd:4221332d34e1694168c2a0c0b3fd0f27", asset: "CCD", amount: "1500000000", payTo: EXECUTOR, maxTimeoutSeconds: 600, extra: {} };
 
 const res = (status: number, body: unknown): ApiResponse => ({ status, body, headers: new Headers() });
 
@@ -32,11 +34,13 @@ function fakeApi(routes: (method: string, path: string, body: unknown, headers: 
   return { api, calls };
 }
 
-function fakeWallet(): FlowWallet & { log: string[] } {
+function fakeWallet(memo = false): FlowWallet & { log: string[] } {
   const log: string[] = [];
   return {
     log,
     account: () => OWNER,
+    canSendMemo: () => memo,
+    sendTransferWithMemo: async (to, amount, m) => (log.push(`transfer ${to} ${amount} memo ${Buffer.from(m).toString("hex")}`), "33".repeat(32)),
     sendSponsored: async () => (log.push("sponsored"), "11".repeat(32)),
     sendTransfer: async (to, amount) => (log.push(`transfer ${to} ${amount}`), "22".repeat(32)),
     signMessage: async (m) => (log.push(`sign ${m}`), { 0: { 0: "aa".repeat(64) } }),
@@ -44,33 +48,95 @@ function fakeWallet(): FlowWallet & { log: string[] } {
 }
 
 describe("owner flows", () => {
-  it("pays the setup fee over x402 and retries with PAYMENT-SIGNATURE until finalized", async () => {
+  const YEAR_PATH = `/api/owners/${OWNER}/year`;
+
+  it("pays the year over x402 and retries with PAYMENT-SIGNATURE until finalized", async () => {
     let attempts = 0;
-    const { api, calls } = fakeApi((m, path, _b, headers) => {
+    const { api, calls } = fakeApi((_m, path, _b, headers) => {
       if (path === "/api/config") return res(200, CONFIG);
+      expect(path).toBe(YEAR_PATH);
       if (!headers["PAYMENT-SIGNATURE"]) return res(402, { x402Version: 2, accepts: [ACCEPTS], error: "payment-required" });
-      return ++attempts < 3 ? res(402, { error: "not-finalized" }) : res(200, { setup: "paid", txHash: "22".repeat(32) });
+      return ++attempts < 3 ? res(402, { error: "not-finalized" }) : res(200, { paidUntil: "2027-12-06T00:00:00.000Z", txHash: "22".repeat(32) });
     });
     const wallet = fakeWallet();
-    expect(await paySetupFee(api, wallet, ESTATE, W)).toEqual({ txHash: "22".repeat(32), alreadyPaid: false });
-    expect(wallet.log).toEqual([`transfer ${EXECUTOR} 5000000`]);
+    expect(await payYear(api, wallet, undefined, W)).toEqual({ paidUntil: "2027-12-06T00:00:00.000Z", txHash: "22".repeat(32), passkey: "not-asked" });
+    expect(wallet.log).toEqual([`transfer ${EXECUTOR} 1500000000`]);
     const paid = calls.filter((c) => c.headers["PAYMENT-SIGNATURE"]);
     expect(paid).toHaveLength(3);
     expect(JSON.parse(atob(paid[0]!.headers["PAYMENT-SIGNATURE"]!))).toEqual({ x402Version: 2, accepted: ACCEPTS, payload: { txHash: "22".repeat(32) } });
   });
 
+  it("with the browser wallet, creates the passkey first and links it with the transfer's memo", async () => {
+    const order: string[] = [];
+    const webauthn: BrowserWebAuthn = {
+      startRegistration: async (o) => (order.push(`passkey ${o.optionsJSON.challenge}`), { id: "pk", rawId: "pk", type: "public-key", response: {} } as never),
+      startAuthentication: async () => { throw new Error("unused"); },
+    };
+    const { api, calls } = fakeApi((_m, path, _b, headers) => {
+      if (path === "/api/config") return res(200, CONFIG);
+      if (path === "/api/auth/register/options") return res(200, { options: { challenge: "chal-1" }, walletMessage: "unused" });
+      if (!headers["PAYMENT-SIGNATURE"]) return res(402, { accepts: [ACCEPTS] });
+      return res(200, { paidUntil: "2027-12-06T00:00:00.000Z", txHash: "33".repeat(32), passkey: "linked", account: OWNER });
+    });
+    const wallet = fakeWallet(true);
+    const r = await payYear(api, wallet, webauthn, W);
+    expect(r.passkey).toBe("linked");
+    const memoHex = Buffer.from(await passkeyMemo("chal-1")).toString("hex");
+    expect(order).toEqual(["passkey chal-1"]);
+    expect(wallet.log).toEqual([`transfer ${EXECUTOR} 1500000000 memo ${memoHex}`]);
+    expect(calls.find((c) => c.headers["PAYMENT-SIGNATURE"])!.body).toEqual({ passkey: { id: "pk", rawId: "pk", type: "public-key", response: {} } });
+    // No wallet message signature on this path.
+    expect(wallet.log.some((l) => l.startsWith("sign"))).toBe(false);
+  });
+
+  it("builds the same memo bytes as the backend", async () => {
+    for (const c of ["chal-1", "x".repeat(43), "AbC_-09"]) {
+      expect(Buffer.from(await passkeyMemo(c)).toString("hex")).toBe(Buffer.from(backendPasskeyMemo(c)).toString("hex"));
+    }
+  });
+
+  it("with a mobile wallet, sends a plain transfer and asks for no passkey", async () => {
+    let asked = false;
+    const webauthn: BrowserWebAuthn = { startRegistration: async () => ((asked = true), {} as never), startAuthentication: async () => ({}) as never };
+    const { api } = fakeApi((_m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : h["PAYMENT-SIGNATURE"] ? res(200, { paidUntil: "p", txHash: "22".repeat(32) }) : res(402, { accepts: [ACCEPTS] })));
+    const wallet = fakeWallet(false);
+    expect((await payYear(api, wallet, webauthn, W)).passkey).toBe("not-asked");
+    expect(asked).toBe(false);
+    expect(wallet.log).toEqual([`transfer ${EXECUTOR} 1500000000`]);
+  });
+
   it("never pays requirements that differ from the published executor or fee", async () => {
-    for (const bad of [{ payTo: OWNER }, { amount: "50000000" }, { scheme: "exact" }, { network: "ccd:9dd9ca4d19e9393877d2c44b70f89acb" }]) {
+    for (const bad of [{ payTo: OWNER }, { amount: "5000000" }, { scheme: "exact" }, { network: "ccd:9dd9ca4d19e9393877d2c44b70f89acb" }]) {
       const { api } = fakeApi((_m, path) => (path === "/api/config" ? res(200, CONFIG) : res(402, { accepts: [{ ...ACCEPTS, ...bad }] })));
-      const wallet = fakeWallet();
-      await expect(paySetupFee(api, wallet, ESTATE, W)).rejects.toThrow("unexpected-payment-requirements");
+      const wallet = fakeWallet(true);
+      await expect(payYear(api, wallet, undefined, W)).rejects.toThrow("unexpected-payment-requirements");
       expect(wallet.log).toEqual([]);
     }
   });
 
   it("stops on a refused payment instead of retrying", async () => {
     const { api } = fakeApi((_m, path, _b, h) => (path === "/api/config" ? res(200, CONFIG) : h["PAYMENT-SIGNATURE"] ? res(402, { error: "wrong-payer" }) : res(402, { accepts: [ACCEPTS] })));
-    await expect(paySetupFee(api, fakeWallet(), ESTATE, W)).rejects.toThrow("payment-refused: wrong-payer");
+    await expect(payYear(api, fakeWallet(), undefined, W)).rejects.toThrow("payment-refused: wrong-payer");
+  });
+
+  it("creates with this device's key in the same signature and files the key under the new contract", async () => {
+    const map = new Map<string, CryptoKeyPair>();
+    const store: KeyStore = { get: async (id) => map.get(id), put: async (id, p) => void map.set(id, p), delete: async (id) => void map.delete(id) };
+    const { api, calls } = fakeApi((_m, path) => {
+      if (path === "/api/config") return res(200, CONFIG);
+      if (path === "/api/sponsor") return res(200, { transaction: signable() });
+      return res(200, { status: "finalized", success: true, contract: ESTATE });
+    });
+    const r = await createWithDeviceKey(api, fakeWallet(), { checkinIntervalMs: 60_000n, challengePeriodMs: 120_000n, maxHeartbeatStreak: 3 }, { store, supported: true }, W);
+    expect(r).toMatchObject({ estate: ESTATE, oneTap: true });
+    const pair = map.get(keyId("testnet", ESTATE))!;
+    expect(map.has(pendingKeyId("testnet", OWNER))).toBe(false);
+    const param = (calls.find((c) => c.path === "/api/sponsor")!.body as { parameterHex: string }).parameterHex;
+    expect(param.endsWith("01" + (await publicKeyHex(pair)))).toBe(true);
+
+    const none = await createWithDeviceKey(api, fakeWallet(), { checkinIntervalMs: 60_000n, challengePeriodMs: 120_000n, maxHeartbeatStreak: 3 }, { store: new Map() as never, supported: false }, W);
+    expect(none.oneTap).toBe(false);
+    expect((calls.filter((c) => c.path === "/api/sponsor")[1]!.body as { parameterHex: string }).parameterHex.endsWith("00")).toBe(true);
   });
 
   it("creates the estate naming the published executor and returns the new contract", async () => {

@@ -27,12 +27,19 @@ describe("store", () => {
     expect(s.watched()).toEqual([{ index: 2n ** 63n, subindex: 1n }]);
   });
 
-  it("lets a fee payment be claimed once, whatever the hash case", () => {
+  it("counts a yearly payment once and extends from the later of now or paid-until", () => {
     const s = new Store(":memory:");
-    expect(s.claim("AB".repeat(32), "e1")).toBe(true);
-    expect(s.claim("ab".repeat(32), "e2")).toBe(false);
-    expect(s.claim("cd".repeat(32), "e1")).toBe(false);
-    expect(s.paidTx("e1")).toBe("ab".repeat(32));
-    expect(s.paidTx("e2")).toBeUndefined();
+    const now = Date.UTC(2026, 11, 6);
+    expect(s.paidUntil("A")).toBeUndefined();
+    expect(s.claimYear("AB".repeat(32), "A", now)).toEqual({ paidUntil: Date.UTC(2027, 11, 6), fresh: true });
+    // The same payment again: no change for its payer, refused for anyone else, whatever the hash case.
+    expect(s.claimYear("ab".repeat(32), "A", now + 1)).toEqual({ paidUntil: Date.UTC(2027, 11, 6), fresh: false });
+    expect(s.claimYear("ab".repeat(32), "B", now)).toBeUndefined();
+    // Renewing early adds a year to paid-until, not to now.
+    expect(s.claimYear("cd".repeat(32), "A", Date.UTC(2027, 10, 20))).toEqual({ paidUntil: Date.UTC(2028, 11, 6), fresh: true });
+    // Renewing after a lapse adds a year to now.
+    expect(s.claimYear("ef".repeat(32), "A", Date.UTC(2029, 2, 1))).toEqual({ paidUntil: Date.UTC(2030, 2, 1), fresh: true });
+    expect(s.paidUntil("A")).toBe(Date.UTC(2030, 2, 1));
+    expect(s.paidUntil("B")).toBeUndefined();
   });
 });

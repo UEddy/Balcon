@@ -13,7 +13,7 @@ import { AuthRefused, WalletSignature, clearedSessionCookie, readSessionCookie, 
 import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
 import { NoteBody, uploadNote, type NoteDeps } from "./notes.js";
 import type { EstateJson, TxJson } from "./reads.js";
-import { PAYMENT_HEADERS, encodeHeader, type SetupOutcome } from "./x402.js";
+import { PAYMENT_HEADERS, encodeHeader, type YearOutcome, type yearStatus } from "./x402.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
@@ -43,14 +43,17 @@ export interface AppDeps {
     submit(req: HeartbeatRequest): Promise<string>;
   };
   reads: {
-    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string; notesPublicKeyHex: string };
+    config(): { network: "testnet"; executor: string; moduleRef: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string };
     estate(estate: { index: bigint; subindex: bigint }): Promise<EstateJson | undefined>;
     tx(hashHex: string): Promise<TxJson>;
   };
   auth: AuthService;
   nominees: NomineeDeps;
   notes: NoteDeps;
-  setupFee(estate: { index: bigint; subindex: bigint }, paymentHeader: string | undefined): Promise<SetupOutcome>;
+  year: {
+    status(account: AccountAddress.Type): ReturnType<typeof yearStatus>;
+    pay(account: AccountAddress.Type, paymentHeader: string | undefined): Promise<YearOutcome>;
+  };
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
@@ -180,16 +183,40 @@ export function createApp(deps: AppDeps) {
     res.set("Cache-Control", "no-store").json({ sealedHashHex: r.sealedHashHex });
   });
 
-  // x402: 402 with PAYMENT-REQUIRED until a finalized payment is shown.
-  app.post("/api/estates/:index/:subindex/setup", async (req, res) => {
-    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
-    const header = PAYMENT_HEADERS.map((h) => req.get(h)).find((v) => v !== undefined);
-    const r = await deps.setupFee(estate, header);
-    if (r.status === 402) {
-      res.set("PAYMENT-REQUIRED", encodeHeader(r.body)).set("Cache-Control", "no-store");
+  // The yearly fee, per owner account. Anyone may read whether an account's year runs.
+  const accountParam = z.object({ account: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{50}$/) }).strict();
+  const parseAccount = (params: unknown) => {
+    try {
+      return AccountAddress.fromBase58(parse(accountParam, params).account);
+    } catch {
+      throw new HttpError(400, "bad-request");
     }
-    if (r.status === 200 && r.paymentResponse) res.set("PAYMENT-RESPONSE", encodeHeader(r.paymentResponse));
-    res.status(r.status).json(r.body);
+  };
+
+  app.get("/api/owners/:account/year", (req, res) => {
+    res.set("Cache-Control", "no-store").json(deps.year.status(parseAccount(req.params)));
+  });
+
+  // x402: 402 with PAYMENT-REQUIRED until a finalized payment from this account is shown.
+  // With a passkey in the body, a fee transfer whose memo names the passkey's
+  // challenge also links the passkey and opens a session.
+  app.post("/api/owners/:account/year", async (req, res) => {
+    const account = parseAccount(req.params);
+    const body = parse(z.object({ passkey: WebAuthnJson.optional() }).strict(), req.body ?? {});
+    const header = PAYMENT_HEADERS.map((h) => req.get(h)).find((v) => v !== undefined);
+    const r = await deps.year.pay(account, header);
+    res.set("Cache-Control", "no-store");
+    if (r.status === 402) return void res.set("PAYMENT-REQUIRED", encodeHeader(r.body)).status(402).json(r.body);
+    res.set("PAYMENT-RESPONSE", encodeHeader(r.paymentResponse));
+    if (!body.passkey) return void res.json(r.body);
+    try {
+      const login = await deps.auth.registerWithPayment(body.passkey as never, { payer: AccountAddress.toBase58(account), memoHex: r.memoHex });
+      res.set("Set-Cookie", sessionCookie(login.token)).json({ ...r.body, passkey: "linked", account: login.account });
+    } catch (e) {
+      // The year is paid either way; the client falls back to a wallet message signature.
+      if (!(e instanceof AuthRefused)) throw e;
+      res.json({ ...r.body, passkey: e.reason });
+    }
   });
 
   app.post("/api/idtest/request", async (req, res) => {

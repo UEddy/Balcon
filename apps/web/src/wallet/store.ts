@@ -5,7 +5,7 @@
  * follows the wallet's account and chain changes, and refuses to send anything
  * unless the wallet is on Concordium testnet with an account selected.
  */
-import { AccountAddress, AccountTransactionType, CcdAmount, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import { AccountAddress, AccountTransactionType, CcdAmount, DataBlob, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
 import type { WalletConnection, WalletConnectionDelegate, WalletConnector } from "@concordium/wallet-connectors";
 
 export type WalletKind = "browser" | "walletconnect" | "idapp";
@@ -133,6 +133,26 @@ export class WalletStore implements WalletConnectionDelegate {
     return connection.signAndSendTransaction(account, AccountTransactionType.Transfer, {
       amount: CcdAmount.fromMicroCcd(microCcd),
       toAddress: AccountAddress.fromBase58(toAddress),
+    });
+  }
+
+  /**
+   * True if the connected wallet can send a transfer with a memo. The browser
+   * wallet can; the mobile wallet's WalletConnect handler takes only plain
+   * transfers, contract calls and token updates.
+   */
+  canSendMemo(): boolean {
+    return this.state.status === "connected" && this.state.kind === "browser";
+  }
+
+  /** Sends a CCD transfer with a memo (at most 256 bytes) from the connected account. Browser wallet only. */
+  async sendTransferWithMemo(toAddress: string, microCcd: bigint, memo: Uint8Array): Promise<string> {
+    const { connection, account } = this.ready();
+    if (!this.canSendMemo()) throw new WalletError("unsupported", "This wallet cannot send a transfer with a memo.");
+    return connection.signAndSendTransaction(account, AccountTransactionType.TransferWithMemo, {
+      amount: CcdAmount.fromMicroCcd(microCcd),
+      toAddress: AccountAddress.fromBase58(toAddress),
+      memo: new DataBlob(memo.slice().buffer),
     });
   }
 

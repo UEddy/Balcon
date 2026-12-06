@@ -106,7 +106,7 @@ describe("upload", () => {
     const put: Uint8Array[] = [];
     const d: NoteDeps = {
       estateOwner: async () => OWNER,
-      setupPaid: () => true,
+      yearActive: () => true,
       knowsCommitment: (_e, c) => Buffer.from(c).equals(Buffer.from(COMMIT)),
       putNote: (_e, h) => void put.push(h),
       limit: () => true,
@@ -130,7 +130,7 @@ describe("upload", () => {
     expect(await uploadNote(deps().d, undefined, ESTATE, b)).toEqual({ ok: false, reason: "not-logged-in" });
     expect(await uploadNote(deps({ estateOwner: async () => undefined }).d, o, ESTATE, b)).toEqual({ ok: false, reason: "not-a-balcon-estate" });
     expect(await uploadNote(deps().d, AccountAddress.toBase58(OTHER), ESTATE, b)).toEqual({ ok: false, reason: "not-owner" });
-    expect(await uploadNote(deps({ setupPaid: () => false }).d, o, ESTATE, b)).toEqual({ ok: false, reason: "setup-not-paid" });
+    expect(await uploadNote(deps({ yearActive: () => false }).d, o, ESTATE, b)).toEqual({ ok: false, reason: "year-lapsed" });
     expect(await uploadNote(deps().d, o, ESTATE, { ...b, commitmentHex: "08".repeat(32) })).toEqual({ ok: false, reason: "unknown-commitment" });
     expect(await uploadNote(deps().d, o, ESTATE, { ...b, sealedBase64: Buffer.from("not a note").toString("base64") })).toEqual({ ok: false, reason: "bad-note" });
     expect(await uploadNote(deps().d, o, ESTATE, { ...b, sealedBase64: b.sealedBase64 + "!" })).toEqual({ ok: false, reason: "bad-note" });
