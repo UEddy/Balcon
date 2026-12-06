@@ -121,6 +121,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             {COPY.connectIdApp}
           </button>
         )}
+        {!connected && <p>{COPY.idAppScan}</p>}
         {state.status === "error" && <p role="alert">{state.message}</p>}
       </section>
 

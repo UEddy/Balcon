@@ -114,6 +114,8 @@ export const COPY = {
   claimedBy: (heir: string) => `claimed by ${heir}; handed over after the waiting period`,
   handedOver: "handed over",
   connectIdApp: "Connect Concordium ID app",
+  // Concordium docs (Concordium ID, how it works): the user opens the ID app and scans the code from their screen.
+  idAppScan: "Open the Concordium ID app and scan the code with the scanner inside the app, not your phone's camera.",
   idAppConnected: "Concordium ID app connected.",
   disconnect: "Disconnect",
   claimDone: "Claim confirmed",

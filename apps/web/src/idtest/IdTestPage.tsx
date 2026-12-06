@@ -1,3 +1,4 @@
+import { COPY } from "../copy";
 import { Fragment, useState } from "react";
 import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
@@ -39,7 +40,7 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
           <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
             Connect Concordium ID app
           </button>
-          <p>On a phone this opens the ID app. On a computer, scan the code with the phone.</p>
+          <p>{COPY.idAppScan}</p>
           {state.status === "error" && <p role="alert">{state.message}</p>}
         </section>
       )}
