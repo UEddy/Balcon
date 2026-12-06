@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { COMMITTED_ATTRIBUTES, normaliseValue, type CommittedAttribute } from "../commitment";
 import { formatCcd, parseCcd } from "../estate/ccd";
-import { NO_SEALED_NOTE, commitNominee, type EstateRef } from "../estate/flows";
+import { NO_SEALED_NOTE, commitNominee, sealAndStoreNote, type EstateRef } from "../estate/flows";
+import { MAX_NOTE_CHARS, looksSecret } from "../notes/seal";
 import type { Api } from "../estate/api";
 import type { NewItem } from "../estate/contract";
 import { COPY, errorText } from "../copy";
@@ -13,10 +14,12 @@ export interface DraftItem {
   attribute: CommittedAttribute;
   normalised: string;
   commitmentHex: string;
+  /** SHA-256 of the sealed note, or NO_SEALED_NOTE. */
+  sealedHashHex: string;
 }
 
 export const toNewItems = (d: DraftItem[]): NewItem[] =>
-  d.map((i) => ({ kind: i.kind, nomineeCommitmentHex: i.commitmentHex, sealedHashHex: NO_SEALED_NOTE, amountMicroCcd: i.amountMicroCcd }));
+  d.map((i) => ({ kind: i.kind, nomineeCommitmentHex: i.commitmentHex, sealedHashHex: i.sealedHashHex, amountMicroCcd: i.amountMicroCcd }));
 
 const ATTRIBUTE_LABEL: Record<CommittedAttribute, string> = { idDocNo: "ID document number", nationalIdNo: "National ID number" };
 
@@ -25,12 +28,15 @@ const ATTRIBUTE_LABEL: Record<CommittedAttribute, string> = { idDocNo: "ID docum
  * number, sees the normalised value, and confirms it; only then does the
  * backend draw a salt and return the commitment. Nothing goes on-chain here.
  */
-export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; estate: EstateRef; items: DraftItem[]; onAdd(i: DraftItem): void; onRemove(index: number): void }) {
+export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemove }: { api: Api; estate: EstateRef; notesPublicKeyHex: string; items: DraftItem[]; onAdd(i: DraftItem): void; onRemove(index: number): void }) {
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState<"Ccd" | "OffChain">("Ccd");
   const [amount, setAmount] = useState("");
   const [attribute, setAttribute] = useState<CommittedAttribute>("idDocNo");
   const [value, setValue] = useState("");
+  const [note, setNote] = useState("");
+  const noteProblem = looksSecret(note);
+  const noteTooLong = [...note].length > MAX_NOTE_CHARS;
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +46,7 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
     setLabel("");
     setAmount("");
     setValue("");
+    setNote("");
     setChecking(false);
   };
 
@@ -49,6 +56,8 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
       if (kind === "Ccd") parseCcd(amount);
       if (!label.trim()) throw new Error(COPY.nameMissing);
       if (!normalised) throw new Error(COPY.numberMissing);
+      if (noteProblem) throw new Error(COPY.noteSecret[noteProblem]);
+      if (noteTooLong) throw new Error(COPY.noteTooLong(MAX_NOTE_CHARS));
       setChecking(true);
     } catch (e) {
       setError(errorText(e));
@@ -61,7 +70,8 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
     try {
       const r = await commitNominee(api, estate, attribute, value);
       if (r.normalised !== normalised) throw new Error(COPY.serverReadDifferently);
-      onAdd({ label: label.trim(), kind, amountMicroCcd: kind === "Ccd" ? parseCcd(amount) : 0n, attribute, normalised, commitmentHex: r.commitmentHex });
+      const sealedHashHex = note.trim() ? await sealAndStoreNote(api, notesPublicKeyHex, estate, r.commitmentHex, note.trim()) : NO_SEALED_NOTE;
+      onAdd({ label: label.trim(), kind, amountMicroCcd: kind === "Ccd" ? parseCcd(amount) : 0n, attribute, normalised, commitmentHex: r.commitmentHex, sealedHashHex });
       reset();
     } catch (e) {
       setError(errorText(e));
@@ -82,7 +92,7 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
         <ol>
           {items.map((i, n) => (
             <li key={i.commitmentHex}>
-              {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}{" "}
+              {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}; {i.sealedHashHex === NO_SEALED_NOTE ? COPY.noNote : COPY.noteSealed}{" "}
               <button onClick={() => onRemove(n)}>{COPY.remove}</button>
             </li>
           ))}
@@ -119,15 +129,24 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
         {COPY.heirsNumber(ATTRIBUTE_LABEL[attribute])} <input autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} disabled={checking} />
       </label>
 
+      <label>
+        {COPY.noteLabel}
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} disabled={checking} rows={4} maxLength={MAX_NOTE_CHARS * 2} aria-describedby="note-help" />
+      </label>
+      <small id="note-help">{COPY.noteHelp}</small>
+      {noteProblem && <p role="alert">{COPY.noteSecret[noteProblem]}</p>}
+      {noteTooLong && <p role="alert">{COPY.noteTooLong(MAX_NOTE_CHARS)}</p>}
+
       {!checking ? (
-        <button onClick={review}>{COPY.review}</button>
+        <button onClick={review} disabled={!!noteProblem || noteTooLong}>{COPY.review}</button>
       ) : (
         <div role="group" aria-label="Confirm the heir's number">
           <p>
             {COPY.matchExactly} <strong><code>{normalised}</code></strong>
           </p>
           <p>{COPY.normalisedNote}</p>
-          <button disabled={busy} onClick={() => void confirm()}>
+          {note.trim() && <p>{COPY.noteWillSeal}</p>}
+          <button disabled={busy || !!noteProblem || noteTooLong} onClick={() => void confirm()}>
             {COPY.confirmAdd}
           </button>
           <button disabled={busy} onClick={() => setChecking(false)}>
