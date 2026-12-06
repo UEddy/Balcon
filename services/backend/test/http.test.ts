@@ -4,6 +4,7 @@ import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, type ClaimService } from "../src/claims.js";
 import { createApp, type AppDeps } from "../src/http.js";
 import { SpendCapReached } from "../src/spendCap.js";
+import { AuthRefused } from "../src/auth.js";
 
 const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
 let server: ReturnType<ReturnType<typeof createApp>["listen"]> | undefined;
@@ -21,6 +22,8 @@ async function start(over: Partial<AppDeps> = {}) {
     } as unknown as ClaimService,
     sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
     heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
+    auth: {} as never,
+    nominees: {} as never,
     setupFee: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     log: (l) => logs.push(l),
     ...over,
@@ -126,5 +129,36 @@ describe("http api", () => {
     await fetch(base + "/api/estates/7001/0/setup", { method: "POST", headers: { "PAYMENT-SIGNATURE": "e30x" } });
     expect(seen).toEqual([undefined, "e30=", "e30x"]);
     expect((await fetch(base + "/api/estates/x/0/setup", { method: "POST" })).status).toBe(400);
+  });
+
+  it("gates nominee creation on the session cookie and never echoes the value", async () => {
+    const tokens: (string | undefined)[] = [];
+    const auth = { sessionAccount: (t: string | undefined) => (tokens.push(t), t === "ab".repeat(32) ? OWNER : undefined) } as never;
+    const nominees = { estateOwner: async () => AccountAddress.fromBase58(OWNER), setupPaid: () => true, putSecret: () => {}, limit: () => true };
+    const { base } = await start({ auth, nominees });
+    const send = (cookie?: string) =>
+      fetch(base + "/api/estates/7001/0/nominees", { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ attribute: "idDocNo", value: "ab 123" }) });
+    expect((await send()).status).toBe(401);
+    const ok = await send(`balcon_session=${"ab".repeat(32)}`);
+    const body = (await ok.json()) as { normalised: string };
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toBe("no-store");
+    expect(body.normalised).toBe("AB123");
+    expect(JSON.stringify(body)).not.toContain("ab 123");
+    expect(tokens).toEqual([undefined, "ab".repeat(32)]);
+  });
+
+  it("maps passkey refusals to 401 and sets the session cookie on login", async () => {
+    const auth = {
+      login: async (r: { id: string }) => {
+        if (r.id === "bad") throw new AuthRefused("passkey-not-verified");
+        return { account: OWNER, token: "cd".repeat(32) };
+      },
+    } as never;
+    const { base, post } = await start({ auth });
+    const resp = { id: "bad", rawId: "bad", type: "public-key", response: {} };
+    expect(await post("/api/auth/login", { response: resp })).toEqual({ status: 401, body: { error: "passkey-not-verified" } });
+    const ok = await fetch(base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response: { ...resp, id: "good" } }) });
+    expect(ok.headers.get("set-cookie")).toMatch(/^balcon_session=c{1}d.*HttpOnly; Secure; SameSite=Strict/);
   });
 });

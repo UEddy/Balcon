@@ -22,8 +22,9 @@ export interface NomineeSecret {
   attribute: CommittedAttribute;
 }
 
+/** Salts are kept by the commitment they produced: the owner commits before the item exists on-chain. */
 export interface SecretStore {
-  get(estate: EstateRef, itemId: number): NomineeSecret | undefined;
+  get(estate: EstateRef, commitment: Uint8Array): NomineeSecret | undefined;
 }
 
 /** A presentation after the SDK checked it, reduced to what the claim rules read. */
@@ -125,10 +126,10 @@ export class ClaimService {
 
   /** Step 1: anchor a proof request asking the heir to reveal the committed attribute. */
   async startClaim(estate: EstateRef, itemId: number, connectionId: string): Promise<{ claimId: string; request: unknown; anchorTx: string }> {
-    const secret = this.secrets.get(estate, itemId);
-    if (!secret) throw new ClaimRefused("no-secret");
     const view = await this.chain.readEstate(estate);
-    this.checkClaimable(view, itemId);
+    const item = this.checkClaimable(view, itemId);
+    const secret = this.secrets.get(estate, item.nomineeCommitment);
+    if (!secret) throw new ClaimRefused("no-secret");
     const claimId = randomUUID();
     const { request, anchorTx } = await this.chain.anchorRequest({
       nonce: new Uint8Array(randomBytes(32)),
@@ -151,9 +152,6 @@ export class ClaimService {
     // cannot be retried against the same anchored request.
     claim.used = true;
 
-    const secret = this.secrets.get(claim.estate, claim.itemId);
-    if (!secret || secret.attribute !== claim.attribute) throw new ClaimRefused("no-secret");
-
     const check = await this.chain.checkPresentation(claimId, claim.request, presentation);
     if (!check.ok) throw new ClaimRefused("proof-invalid", check.error);
 
@@ -170,6 +168,8 @@ export class ClaimService {
     // Fresh read: the owner may have checked in since the claim started.
     const view = await this.chain.readEstate(claim.estate);
     const item = this.checkClaimable(view, claim.itemId);
+    const secret = this.secrets.get(claim.estate, item.nomineeCommitment);
+    if (!secret || secret.attribute !== claim.attribute) throw new ClaimRefused("no-secret");
     if (!sameHash(nomineeCommitment(secret.salt, claim.attribute, value), item.nomineeCommitment)) {
       throw new ClaimRefused("no-match");
     }

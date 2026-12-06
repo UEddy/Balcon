@@ -9,6 +9,8 @@ import { z } from "zod";
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js";
 import { SpendCapReached } from "./spendCap.js";
+import { AuthRefused, WalletSignature, clearedSessionCookie, readSessionCookie, sessionCookie, type AuthService } from "./auth.js";
+import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
 import { PAYMENT_HEADERS, encodeHeader, type SetupOutcome } from "./x402.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
@@ -38,6 +40,8 @@ export interface AppDeps {
     check(req: HeartbeatRequest): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
     submit(req: HeartbeatRequest): Promise<string>;
   };
+  auth: AuthService;
+  nominees: NomineeDeps;
   setupFee(estate: { index: bigint; subindex: bigint }, paymentHeader: string | undefined): Promise<SetupOutcome>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
@@ -97,6 +101,50 @@ export function createApp(deps: AppDeps) {
     res.json({ tx: await deps.heartbeat.submit(body) });
   });
 
+  // Passkey login. Bodies from the browser's WebAuthn JSON are checked by @simplewebauthn.
+  const WebAuthnJson = z.object({ id: z.string().max(1024), rawId: z.string().max(1024), type: z.literal("public-key"), response: z.record(z.string(), z.unknown()) }).passthrough();
+
+  app.post("/api/auth/register/options", async (req, res) => {
+    const { account } = parse(z.object({ account: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{50}$/) }).strict(), req.body);
+    res.json(await deps.auth.registrationOptions(account));
+  });
+
+  app.post("/api/auth/register", async (req, res) => {
+    const body = parse(z.object({ response: WebAuthnJson, walletSignature: WalletSignature }).strict(), req.body);
+    const r = await deps.auth.register(body.response as never, body.walletSignature);
+    res.set("Set-Cookie", sessionCookie(r.token)).json({ account: r.account });
+  });
+
+  app.post("/api/auth/login/options", async (_req, res) => {
+    res.json(await deps.auth.loginOptions());
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    const body = parse(z.object({ response: WebAuthnJson }).strict(), req.body);
+    const r = await deps.auth.login(body.response as never);
+    res.set("Set-Cookie", sessionCookie(r.token)).json({ account: r.account });
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    deps.auth.logout(readSessionCookie(req.get("cookie")));
+    res.set("Set-Cookie", clearedSessionCookie).json({ ok: true });
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    const account = deps.auth.sessionAccount(readSessionCookie(req.get("cookie")));
+    if (!account) throw new HttpError(401, "not-logged-in");
+    res.json({ account });
+  });
+
+  app.post("/api/estates/:index/:subindex/nominees", async (req, res) => {
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    const body = parse(NomineeBody, req.body);
+    const account = deps.auth.sessionAccount(readSessionCookie(req.get("cookie")));
+    const r = await createNominee(deps.nominees, account, estate, body);
+    if (!r.ok) throw new HttpError(r.reason === "not-logged-in" ? 401 : r.reason === "rate-limited" ? 429 : r.reason === "not-a-balcon-estate" ? 404 : 403, r.reason);
+    res.set("Cache-Control", "no-store").json({ commitmentHex: r.commitmentHex, normalised: r.normalised });
+  });
+
   // x402: 402 with PAYMENT-REQUIRED until a finalized payment is shown.
   app.post("/api/estates/:index/:subindex/setup", async (req, res) => {
     const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
@@ -128,6 +176,7 @@ export function createApp(deps: AppDeps) {
   // Express 5 passes rejected promises from handlers here.
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
+    if (err instanceof AuthRefused) return void res.status(err.reason === "rate-limited" ? 429 : 401).json({ error: err.reason });
     if (err instanceof SpendCapReached) return void res.status(429).json({ error: "daily-cap" });
     if (err instanceof ClaimRefused) return void res.status(422).json({ error: err.reason });
     if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {

@@ -3,7 +3,9 @@
  * listening on 127.0.0.1 only.
  * All settings, including both signing keys, come from environment variables.
  */
-import { AccountAddress } from "@concordium/web-sdk";
+import { AccountAddress, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
+import * as webauthn from "@simplewebauthn/server";
+import { AuthService } from "./auth.js";
 import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
@@ -49,8 +51,30 @@ function main() {
     },
   };
 
+  const authLimiter = new RateLimiter(10, 300, 3_600_000);
+  const nomineeLimiter = new RateLimiter(60, 2000, 3_600_000);
+  const origin = config.BALCON_APP_ORIGIN;
+  const auth = new AuthService({
+    rpID: new URL(origin).hostname,
+    origin,
+    store,
+    webauthn,
+    verifyWallet: async (account, message, signature) =>
+      verifyMessageSignature(message, signature as unknown as AccountTransactionSignature, await grpc.getAccountInfo(account)),
+    // Registration is limited per Concordium account; login, before any account is known, only globally.
+    limit: (key) => authLimiter.take(key),
+  });
+  const nominees = {
+    estateOwner: async (estate: { index: bigint; subindex: bigint }) => (await setupFeeDeps.estateParties(estate))?.owner,
+    setupPaid: (estate: { index: bigint; subindex: bigint }) => store.paidTx(`${estate.index},${estate.subindex}`) !== undefined,
+    putSecret: store.putSecret.bind(store),
+    limit: (key: string) => nomineeLimiter.take(key),
+  };
+
   const app = createApp({
     claims,
+    auth,
+    nominees,
     setupFee: (estate, header) => handleSetupFee(setupFeeDeps, estate, header),
     ...(idtest ? { idtest } : {}),
     sponsor: {
