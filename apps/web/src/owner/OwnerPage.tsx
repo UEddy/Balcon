@@ -6,6 +6,7 @@ import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
 import { checkIn, createEstate, loginPasskey, paySetupFee, realWaiter, registerPasskey, saveMap, sessionAccount, type AppConfig, type EstateRef, type FlowWallet } from "../estate/flows";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
+import { COPY, errorText } from "../copy";
 
 interface EstateJson {
   owner: string;
@@ -51,7 +52,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
       const m = await f();
       if (m) setMessage(m);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy("");
     }
@@ -75,7 +76,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   }, [account]);
 
   useEffect(() => {
-    if (estate) void refresh(estate).catch((e: Error) => setError(e.message));
+    if (estate) void refresh(estate).catch((e: unknown) => setError(errorText(e)));
   }, [estate, refresh]);
 
   const choose = (e: EstateRef) => {
@@ -88,7 +89,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
     return (
       <main>
         <h1>Balcon</h1>
-        <p>Concordium testnet. Connect the wallet that owns, or will own, the estate.</p>
+        <p>{COPY.ownerIntro}</p>
         <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("browser")}>
           Browser wallet
         </button>
@@ -97,7 +98,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
         </button>
         {state.status === "error" && <p role="alert">{state.message}</p>}
         <p>
-          <a href="/heir">I am an heir</a>
+          <a href="/heir">{COPY.heirLink}</a>
         </p>
       </main>
     );
@@ -117,15 +118,15 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
 
       {!estate ? (
         <section>
-          <h2>Create your estate</h2>
+          <h2>{COPY.createTitle}</h2>
           <label>
-            Check in at least every <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> days
+            {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {COPY.days}
           </label>
           <label>
-            Challenge period <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} /> days
+            {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} /> {COPY.days}
           </label>
           <label>
-            Device check-ins in a row before a wallet check-in is needed <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
+            {COPY.streakCap} <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
           </label>
           <button
             disabled={!!busy || !account}
@@ -133,59 +134,59 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
               void run("create", async () => {
                 const r = await createEstate(fetchApi, flowWallet, { checkinIntervalMs: BigInt(days.checkin) * DAY_MS, challengePeriodMs: BigInt(days.challenge) * DAY_MS, maxHeartbeatStreak: Number(days.streak) }, realWaiter);
                 choose(r.estate);
-                return `Estate created at <${r.estate.index},${r.estate.subindex}> (transaction ${r.tx}).`;
+                return `Set up as number ${r.estate.index} (transaction ${r.tx}). Keep this number for your heirs.`;
               })
             }
           >
-            Create estate (fee sponsored)
+            {COPY.create}
           </button>
-          <h2>Or open an existing estate</h2>
-          <input placeholder="Contract index" value={openIndex} onChange={(e) => setOpenIndex(e.target.value.trim())} />
+          <h2>{COPY.openTitle}</h2>
+          <input placeholder={COPY.openPlaceholder} value={openIndex} onChange={(e) => setOpenIndex(e.target.value.trim())} />
           <button disabled={!/^\d+$/.test(openIndex)} onClick={() => choose({ index: openIndex, subindex: "0" })}>
-            Open
+            {COPY.open}
           </button>
         </section>
       ) : (
         <section>
           <h2>
-            Estate &lt;{estate.index},{estate.subindex}&gt; <button onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>Switch</button>
+            {COPY.yourValuables} (number {estate.index}) <button onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>{COPY.switchSet}</button>
           </h2>
           {view && (
             <p>
-              Status {view.status.kind}; last check-in {new Date(view.lastCheckin).toLocaleString()}; {view.items.length} item(s) on-chain holding{" "}
+              {COPY.status[view.status.kind] ?? view.status.kind}; last check-in {new Date(view.lastCheckin).toLocaleString()}; {view.items.length} valuable{view.items.length === 1 ? "" : "s"} saved, holding{" "}
               {formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n))}.
             </p>
           )}
-          {view && !isOwner && <p role="alert">This wallet is not the estate's owner.</p>}
+          {view && !isOwner && <p role="alert">{COPY.notOwner}</p>}
 
           {isOwner && (
             <>
-              <h3>1. Setup fee (x402)</h3>
+              <h3>{COPY.setupFeeTitle}</h3>
               {setupPaid ? (
-                <p>Paid.</p>
+                <p>{COPY.paid}</p>
               ) : (
                 <button disabled={!!busy} onClick={() => void run("pay", async () => { const r = await paySetupFee(fetchApi, flowWallet, estate, realWaiter); setSetupPaid(true); return `Setup fee paid (transaction ${r.txHash}).`; })}>
                   Pay {config ? formatCcd(config.setupFeeMicroCcd) : "the setup fee"} from this wallet
                 </button>
               )}
 
-              <h3>2. Passkey</h3>
+              <h3>{COPY.passkeyTitle}</h3>
               {loggedIn ? (
-                <p>Logged in with a passkey.</p>
+                <p>{COPY.loggedIn}</p>
               ) : (
                 <>
                   <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return "Logged in."; })}>
-                    Log in with passkey
+                    {COPY.login}
                   </button>
                   <button disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return "Passkey added; your wallet signed to link it to this account."; })}>
-                    Add a passkey (wallet signs once)
+                    {COPY.addPasskey}
                   </button>
                 </>
               )}
 
-              <h3>3. Family map</h3>
+              <h3>{COPY.valuablesTitle}</h3>
               {!setupPaid || !loggedIn ? (
-                <p>Pay the setup fee and log in with a passkey to add heirs.</p>
+                <p>{COPY.needFeeAndPasskey}</p>
               ) : (
                 <>
                   <MapEditor api={fetchApi} estate={estate} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
@@ -196,25 +197,25 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                         const tx = await saveMap(fetchApi, flowWallet, estate, toNewItems(draft), realWaiter);
                         setDraft([]);
                         await refresh(estate);
-                        return `Map saved in one transaction (${tx}).`;
+                        return `Your valuables are saved, in one transaction (${tx}).`;
                       })
                     }
                   >
-                    Save the whole map ({draft.length} item(s), {formatCcd(draft.reduce((n, i) => n + i.amountMicroCcd, 0n))}) with one wallet signature
+                    {COPY.saveAll(draft.length, formatCcd(draft.reduce((n, i) => n + i.amountMicroCcd, 0n)))}
                   </button>
                 </>
               )}
 
-              <h3>4. Check in</h3>
+              <h3>{COPY.checkInTitle}</h3>
               <button disabled={!!busy || view?.status.kind !== "Active"} onClick={() => void run("checkin", async () => { const tx = await checkIn(fetchApi, flowWallet, estate, realWaiter); await refresh(estate); return `Checked in (${tx}).`; })}>
-                Check in (fee sponsored)
+                {COPY.checkIn}
               </button>
             </>
           )}
         </section>
       )}
 
-      {busy && <p>Working: confirm in your wallet if it asks, then wait for finalization.</p>}
+      {busy && <p>{COPY.working}</p>}
       {message && <p>{message}</p>}
       {error && <p role="alert">{error}</p>}
     </main>
