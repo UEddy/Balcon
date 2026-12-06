@@ -1,16 +1,76 @@
 /**
- * Scroll motion for the landing page. Where the browser supports CSS
- * scroll-driven animations, CSS does everything and this does nothing. Where
- * it does not, an IntersectionObserver marks each section once as it enters,
- * and the progress line follows the scroll in one requestAnimationFrame per
- * frame (one rect read, one transform write). Nothing runs under
- * prefers-reduced-motion.
+ * Scroll motion for the landing page. Nothing here runs under
+ * prefers-reduced-motion, and the page's static state is always the final frame.
+ *
+ * Two parts:
+ * - Section reveals and the progress line. Where the browser supports CSS
+ *   scroll-driven animations, CSS does these alone. Where it does not, an
+ *   IntersectionObserver marks each section once as it enters, and the
+ *   progress line follows the scroll in one requestAnimationFrame per frame
+ *   (one rect read, one transform write).
+ * - One-time moments in every browser: headings reveal line by line (the
+ *   heading measures its own lines), the
+ *   shift cards and trust rows enter one after another, the prices count up,
+ *   and section 03 plays its handover. An IntersectionObserver adds "in" once;
+ *   CSS does the rest with transform and opacity.
  */
 export function startScrollMotion(root: HTMLElement): () => void {
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const cssDriven = typeof CSS !== "undefined" && CSS.supports("animation-timeline: view()");
-  if (reduced || cssDriven) return () => {};
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+  const stops: (() => void)[] = [startOnce(root)];
+  if (!(typeof CSS !== "undefined" && CSS.supports("animation-timeline: view()"))) stops.push(startFallback(root));
+  return () => stops.forEach((s) => s());
+}
 
+function startOnce(root: HTMLElement): () => void {
+  const counters: (() => void)[] = [];
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const el = e.target as HTMLElement;
+        el.classList.add("in");
+        io.unobserve(el);
+        if (el.dataset.count) counters.push(countUp(el, el.dataset.count));
+      }
+    },
+    { rootMargin: "0px 0px -15% 0px" },
+  );
+  root.classList.add("motion-once");
+  root.querySelectorAll("h2.split, .stagger, .handover, [data-count]").forEach((el) => io.observe(el));
+
+  return () => {
+    io.disconnect();
+    counters.forEach((stop) => stop());
+    root.classList.remove("motion-once");
+  };
+}
+
+/** Counts "1,000 CCD" up from 0 over 900 ms in the overlay; the exact text stays underneath. */
+function countUp(el: HTMLElement, value: string): () => void {
+  const live = el.querySelector<HTMLElement>(".count-live");
+  const m = /^([\d,]+)(.*)$/.exec(value);
+  if (!live || !m) return () => {};
+  const target = Number(m[1]!.replace(/,/g, ""));
+  const rest = m[2]!;
+  const fmt = new Intl.NumberFormat("en-US");
+  const start = performance.now();
+  el.classList.add("counting");
+  let frame = 0;
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - start) / 900);
+    const eased = 1 - Math.pow(1 - t, 3);
+    live.textContent = fmt.format(Math.round(target * eased)) + rest;
+    if (t < 1) frame = requestAnimationFrame(tick);
+    else el.classList.remove("counting");
+  };
+  frame = requestAnimationFrame(tick);
+  return () => {
+    cancelAnimationFrame(frame);
+    el.classList.remove("counting");
+  };
+}
+
+function startFallback(root: HTMLElement): () => void {
   root.classList.add("js-motion");
   const io = new IntersectionObserver(
     (entries) => {
@@ -42,6 +102,7 @@ export function startScrollMotion(root: HTMLElement): () => void {
   update();
   return () => {
     io.disconnect();
+    root.classList.remove("js-motion");
     window.removeEventListener("scroll", onScroll);
     if (frame) cancelAnimationFrame(frame);
   };

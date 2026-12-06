@@ -205,7 +205,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
         </section>
       )}
 
-      <section className={view ? "step" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view}>
+      <section className={view ? "step unlocked" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view}>
         <h2 id="step-prove" className="step-title">
           <span className="step-num" aria-hidden="true">
             2

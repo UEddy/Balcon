@@ -34,6 +34,10 @@ describe("user-facing copy", () => {
     expect(COPY.challengePeriod).toBe("Waiting period");
     expect(COPY.challengePeriodHelp).toBe("Heirs receive nothing until this has passed.");
     expect(COPY.firstValuableHint).toBe("Anything that matters: gold, accounts, crypto, papers.");
+    expect(COPY.landing.before.title).toBe("Most of what we own lives in our heads.");
+    expect(COPY.landing.before.body).toBe(
+      "Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone.",
+    );
   });
 
   it("never uses the map metaphor, and heirs never read executor", () => {
@@ -63,5 +67,12 @@ describe("user-facing copy", () => {
       const jsxText = [...src.matchAll(/>([^<>{}();=]+)</g)].map((m) => m[1]!);
       for (const t of jsxText) expect(t).not.toMatch(/estate/i);
     }
+  });
+
+  it("index.html applies the saved theme under the key the toggle writes", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    const theme = readFileSync(new URL("../src/ui/theme.ts", import.meta.url), "utf8");
+    expect(html).toContain('localStorage.getItem("balcon-theme")');
+    expect(theme).toContain('const KEY = "balcon-theme";');
   });
 });
