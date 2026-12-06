@@ -674,6 +674,13 @@ main.landing > section.chapter {
   margin: 0;
   padding: clamp(36px, 6vw, 72px) 0;
 }
+/* Sections below the fold skip style and layout until they come near the
+   screen, which keeps the first frame short; the browser remembers each real
+   height once it has been laid out. */
+main.landing .chapters > section.chapter {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
 main.landing > section.chapter:last-child {
   border-bottom: 0;
 }
