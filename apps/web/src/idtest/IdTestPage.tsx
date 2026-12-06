@@ -6,14 +6,8 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { postJson, runIdTest, type IdTestStep } from "./flow";
 
-const STEP_TEXT: Record<IdTestStep["step"], string> = {
-  idle: "",
-  anchoring: "Anchoring a proof request on testnet. This takes a few seconds.",
-  "waiting-for-app": "Open the Concordium ID app and approve the request.",
-  verifying: "Checking the proof on testnet.",
-  done: "",
-  failed: "",
-};
+const STEP_TEXT: Record<IdTestStep["step"], string> = { idle: "", done: "", failed: "", ...COPY.idtest.steps };
+const T = COPY.idtest;
 
 /** Plain test page: proves the ID app answers our V1 request before anything depends on it. */
 export function IdTestPage({ wallet }: { wallet: WalletStore }) {
@@ -26,26 +20,26 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
 
   return (
     <main>
-      <h1>Balcon: ID app test</h1>
-      <p>Concordium testnet. Reveals your ID document number to the Balcon backend, which shows only its last two characters.</p>
+      <h1>{T.title}</h1>
+      <p>{T.intro}</p>
 
       {connected ? (
         <section>
           <p>
-            {state.kind === "cwallet" ? cw.connected : "Connected to the ID app"}
-            {state.onTestnet ? " on testnet" : ", but not on testnet"}.
+            {state.kind === "cwallet" ? cw.connected : T.connected}
+            {state.onTestnet ? T.onTestnet : T.notTestnet}.
           </p>
           <button disabled={busy} onClick={() => void runIdTest({ post: postJson, connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, setStep)}>
-            Request proof
+            {T.request}
           </button>
-          <button disabled={busy} onClick={() => void wallet.disconnect()}>
-            Disconnect
+          <button className="secondary" disabled={busy} onClick={() => void wallet.disconnect()}>
+            {COPY.disconnect}
           </button>
         </section>
       ) : (
         <section>
           <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
-            Connect Concordium ID app
+            {T.connect}
           </button>
           {state.status === "connecting" && state.kind === "idapp" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>}
           <h2>{cw.title}</h2>
@@ -74,24 +68,24 @@ export function IdTestPage({ wallet }: { wallet: WalletStore }) {
       </section>
 
       {STEP_TEXT[step.step] && <p>{STEP_TEXT[step.step]}</p>}
-      {"anchorTx" in step && <p>Request anchor transaction: <code>{step.anchorTx}</code></p>}
+      {"anchorTx" in step && <p>{T.anchorTx} <code>{step.anchorTx}</code></p>}
       {step.step === "failed" && <p role="alert">{step.message}</p>}
       {step.step === "done" &&
         (step.report.ok ? (
           <section>
-            <h2>Proof verified</h2>
+            <h2>{T.verified}</h2>
             {step.report.credentials?.map((c, i) => (
               <dl key={i}>
-                <dt>Credential</dt>
+                <dt>{T.credential}</dt>
                 <dd>{c.kind}</dd>
-                {c.account && (<><dt>Account</dt><dd><code>{c.account}</code></dd></>)}
-                {c.validTo && (<><dt>Valid</dt><dd>{c.validFrom} to {c.validTo}{c.validThisMonth ? "" : " (not valid this month)"}</dd></>)}
+                {c.account && (<><dt>{T.account}</dt><dd><code>{c.account}</code></dd></>)}
+                {c.validTo && (<><dt>{T.valid}</dt><dd>{T.validRange(c.validFrom ?? "", c.validTo, !!c.validThisMonth)}</dd></>)}
                 {Object.entries(c.revealed).map(([k, v]) => (<Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>))}
               </dl>
             ))}
           </section>
         ) : (
-          <p role="alert">Proof refused: {step.report.error}</p>
+          <p role="alert">{T.refused(String(step.report.error))}</p>
         ))}
     </main>
   );

@@ -21,7 +21,7 @@ Write each transaction hash into the table at the end as you go. Every hash can 
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| PC browser | Browser Wallet, Owner | Open https://trybalcon.vercel.app, press **Browser wallet**, approve in the wallet. | Your Owner address "on testnet", the executor's address and the price: 1,000 CCD once to set up, then 500 CCD a year. |
+| PC browser | Browser Wallet, Owner | Open https://trybalcon.vercel.app/app (or the home page and **Set up your valuables**), press **Browser wallet**, approve in the wallet. | Your Owner address "on testnet", the executor's address and the price: 1,000 CCD once to set up, then 500 CCD a year. |
 
 ## 2. First payment: setup plus first year, with a passkey
 

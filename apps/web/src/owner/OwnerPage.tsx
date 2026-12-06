@@ -27,7 +27,7 @@ type DurationUnit = keyof typeof UNIT_MS;
 /** Durations can be set in minutes for the testnet demo (3-minute check-ins, 2-minute waiting period). */
 const UNIT_MS = { minutes: 60_000n, hours: 3_600_000n, days: 86_400_000n } as const;
 const durationMs = (value: string, unit: DurationUnit) => {
-  if (!/^\d{1,6}$/.test(value) || Number(value) < 1) throw new Error("Enter a whole number of 1 or more.");
+  if (!/^\d{1,6}$/.test(value) || Number(value) < 1) throw new Error(COPY.owner.wholeNumber);
   return BigInt(value) * UNIT_MS[unit];
 };
 const unitSelect = (value: DurationUnit, onChange: (u: DurationUnit) => void, label: string) => (
@@ -42,7 +42,7 @@ const unitSelect = (value: DurationUnit, onChange: (u: DurationUnit) => void, la
 const webauthn = { startRegistration, startAuthentication };
 const storeKey = (account: string) => `balcon:estate:testnet:${account}`;
 
-/** Plain owner dashboard. Design comes later. */
+/** The owner dashboard. */
 export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const state = useWallet(wallet);
   const account = state.status === "connected" && state.onTestnet ? state.account : undefined;
@@ -115,13 +115,13 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   if (state.status !== "connected") {
     return (
       <main>
-        <h1>Balcon</h1>
-        <p>{COPY.ownerIntro}</p>
+        <h1>{COPY.owner.title}</h1>
+        <p className="lede">{COPY.ownerIntro}</p>
         <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("browser")}>
-          Browser wallet
+          {COPY.owner.browserWallet}
         </button>
-        <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("walletconnect")}>
-          Mobile wallet
+        <button className="secondary" disabled={state.status === "connecting"} onClick={() => void wallet.connect("walletconnect")}>
+          {COPY.owner.mobileWallet}
         </button>
         {state.status === "error" && <p role="alert">{state.message}</p>}
         <p>
@@ -136,14 +136,16 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
 
   return (
     <main>
-      <h1>Balcon</h1>
+      <h1>{COPY.owner.title}</h1>
       <p>
-        Account <code>{state.account ?? "none selected"}</code> {state.onTestnet ? "on testnet" : "(switch the wallet to testnet)"}{" "}
-        <button onClick={() => void wallet.disconnect()}>Disconnect</button>
+        {COPY.owner.account} <code>{state.account ?? COPY.owner.noAccount}</code> {state.onTestnet ? COPY.owner.onTestnet : COPY.owner.switchToTestnet}{" "}
+        <button className="secondary" onClick={() => void wallet.disconnect()}>
+          {COPY.disconnect}
+        </button>
       </p>
       {config && (
         <p>
-          Executor <code>{config.executor}</code>. {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
+          {COPY.owner.executor} <code>{config.executor}</code>. {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
         </p>
       )}
 
@@ -168,7 +170,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                       // Wallets without memo support link the passkey with a message signature instead.
                       setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
                     }
-                    return `${COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString())} (payment ${r.txHash})`;
+                    return COPY.owner.paid(COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString()), r.txHash);
                   })
                 }
               >
@@ -206,7 +208,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                 const settings = { checkinIntervalMs: durationMs(days.checkin, days.checkinUnit), challengePeriodMs: durationMs(days.challenge, days.challengeUnit), maxHeartbeatStreak: Number(days.streak) };
                 const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
                 choose(r.estate);
-                return `Set up as number ${r.estate.index} (transaction ${r.tx}). Keep this number for your heirs.${r.oneTap ? ` ${COPY.createdOneTap}` : ""}`;
+                return COPY.owner.setUp(r.estate.index, r.tx, r.oneTap ? COPY.createdOneTap : "");
               })
             }
           >
@@ -221,12 +223,16 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
       ) : (
         <section>
           <h2>
-            {COPY.yourValuables} (number {estate.index}) <button onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>{COPY.switchSet}</button>
+            {COPY.yourValuables} {COPY.owner.number(estate.index)} <button className="secondary" onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>{COPY.switchSet}</button>
           </h2>
           {view && (
             <p>
-              {COPY.status[view.status.kind] ?? view.status.kind}; last check-in {new Date(view.lastCheckin).toLocaleString()}; {view.items.length} valuable{view.items.length === 1 ? "" : "s"} saved, holding{" "}
-              {formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n))}.
+              {COPY.owner.summary(
+                COPY.status[view.status.kind] ?? view.status.kind,
+                new Date(view.lastCheckin).toLocaleString(),
+                view.items.length,
+                formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n)),
+              )}
             </p>
           )}
           {view && !isOwner && <p role="alert">{COPY.notOwner}</p>}
@@ -238,10 +244,10 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                 <p>{COPY.loggedIn}</p>
               ) : (
                 <>
-                  <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return "Logged in."; })}>
+                  <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return COPY.owner.loggedInNow; })}>
                     {COPY.login}
                   </button>
-                  <button disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return "Passkey added; your wallet signed to link it to this account."; })}>
+                  <button disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return COPY.owner.passkeyAdded; })}>
                     {COPY.addPasskey}
                   </button>
                 </>
@@ -262,7 +268,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                         const tx = await saveMap(fetchApi, flowWallet, estate, toNewItems(draft), realWaiter);
                         setDraft([]);
                         await refresh(estate);
-                        return `Your valuables are saved, in one transaction (${tx}).`;
+                        return COPY.owner.saved(tx);
                       })
                     }
                   >

@@ -214,7 +214,8 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             {COPY.payoutAccount} <code>{result.heir}</code>
           </p>
           <p>
-            On-chain record: proof request <code>{result.requestAnchorTx}</code>, proof check <code>{result.auditAnchorTx}</code>, claim <code>{result.attestTx}</code>
+            {COPY.heirRecord.label} {COPY.heirRecord.request} <code>{result.requestAnchorTx}</code>, {COPY.heirRecord.check} <code>{result.auditAnchorTx}</code>, {COPY.heirRecord.claim}{" "}
+            <code>{result.attestTx}</code>
           </p>
           <p>{COPY.releaseAfterWait}</p>
           {result.accessToken && <p>{COPY.keepThisBrowser}</p>}
