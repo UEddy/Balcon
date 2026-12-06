@@ -68,6 +68,7 @@ fn default_params() -> InitParams {
         checkin_interval:     INTERVAL,
         challenge_period:     PERIOD,
         max_heartbeat_streak: STREAK,
+        heartbeat_key:        None,
     }
 }
 
@@ -1109,6 +1110,67 @@ fn heartbeat_tampered_signature_rejected() {
     let later = expiry.checked_add(MS).unwrap();
     assert_eq!(err_of(&env.send_heartbeat(0, later, good).expect_err("wrong expiry")), Error::BadSignature);
     env.send_heartbeat(0, expiry, good).expect("untampered signature works");
+}
+
+/// One wallet signature: the key given at creation works for heartbeats at once.
+#[test]
+fn init_with_heartbeat_key_allows_heartbeats_without_set_heartbeat_key() {
+    let (mut chain, mod_ref) = new_chain();
+    let device = key(40);
+    let params = InitParams {
+        heartbeat_key: Some(public_key(&device)),
+        ..default_params()
+    };
+    let init = init_with(&mut chain, mod_ref, OWNER, &params).expect("init");
+    let logged: Vec<Event> = init.events.iter().map(|e| e.parse().expect("event")).collect();
+    assert!(logged.iter().any(|e| matches!(e, Event::HeartbeatKeySet { key: Some(k) } if *k == public_key(&device))));
+    let mut env = Env {
+        chain,
+        contract: init.contract_address,
+    };
+    let v = env.view();
+    assert_eq!(v.heartbeat_key, Some(public_key(&device)));
+    assert_eq!(v.heartbeat_nonce, 0);
+    env.heartbeat(&device).expect("heartbeat with the key set at init");
+    assert_eq!(env.view().heartbeat_nonce, 1);
+    assert_eq!(env.view().heartbeat_streak, 1);
+    // Another key is still refused.
+    assert_eq!(env.heartbeat_err(&key(41)), Error::BadSignature);
+}
+
+#[test]
+fn init_without_heartbeat_key_logs_nothing_and_needs_set_heartbeat_key() {
+    let (mut chain, mod_ref) = new_chain();
+    let init = init_with(&mut chain, mod_ref, OWNER, &default_params()).expect("init");
+    assert!(init.events.is_empty());
+    let mut env = Env {
+        chain,
+        contract: init.contract_address,
+    };
+    assert_eq!(env.view().heartbeat_key, None);
+    assert_eq!(env.heartbeat_err(&key(42)), Error::HeartbeatNotSet);
+}
+
+#[test]
+fn key_set_at_init_can_be_replaced_or_cleared_by_the_owner() {
+    let (mut chain, mod_ref) = new_chain();
+    let first = key(43);
+    let params = InitParams {
+        heartbeat_key: Some(public_key(&first)),
+        ..default_params()
+    };
+    let init = init_with(&mut chain, mod_ref, OWNER, &params).expect("init");
+    let mut env = Env {
+        chain,
+        contract: init.contract_address,
+    };
+    env.heartbeat(&first).expect("first key works");
+    let second = key(44);
+    env.set_key(Some(&second));
+    assert_eq!(env.heartbeat_err(&first), Error::BadSignature);
+    env.heartbeat(&second).expect("replacement works");
+    env.set_key(None);
+    assert_eq!(env.heartbeat_err(&second), Error::HeartbeatNotSet);
 }
 
 #[test]

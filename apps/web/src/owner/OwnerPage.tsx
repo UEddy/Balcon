@@ -138,7 +138,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
             disabled={!!busy || !account}
             onClick={() =>
               void run("create", async () => {
-                const r = await createEstate(fetchApi, flowWallet, { checkinIntervalMs: BigInt(days.checkin) * DAY_MS, challengePeriodMs: BigInt(days.challenge) * DAY_MS, maxHeartbeatStreak: Number(days.streak) }, realWaiter);
+                const r = await createEstate(fetchApi, flowWallet, { checkinIntervalMs: BigInt(days.checkin) * DAY_MS, challengePeriodMs: BigInt(days.challenge) * DAY_MS, maxHeartbeatStreak: Number(days.streak), heartbeatKeyHex: null }, realWaiter);
                 choose(r.estate);
                 return `Set up as number ${r.estate.index} (transaction ${r.tx}). Keep this number for your heirs.`;
               })

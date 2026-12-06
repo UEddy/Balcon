@@ -7,8 +7,10 @@ const le = (n: bigint, bytes: number) => Array.from({ length: bytes }, (_, i) =>
 
 describe("contract parameters (browser)", () => {
   it("encodes InitParams as executor, two durations in ms and the streak cap", () => {
-    const hex = initParameterHex({ executor: AccountAddress.toBase58(EXEC), checkinIntervalMs: 2_592_000_000n, challengePeriodMs: 120_000n, maxHeartbeatStreak: 3 });
-    expect(hex).toBe("ab".repeat(32) + le(2_592_000_000n, 8) + le(120_000n, 8) + le(3n, 4));
+    const base = { executor: AccountAddress.toBase58(EXEC), checkinIntervalMs: 2_592_000_000n, challengePeriodMs: 120_000n, maxHeartbeatStreak: 3 };
+    const head = "ab".repeat(32) + le(2_592_000_000n, 8) + le(120_000n, 8) + le(3n, 4);
+    expect(initParameterHex({ ...base, heartbeatKeyHex: null })).toBe(head + "00");
+    expect(initParameterHex({ ...base, heartbeatKeyHex: "cd".repeat(32) })).toBe(head + "01" + "cd".repeat(32));
   });
 
   it("encodes the whole map as one Vec<ItemOp> of Add ops", () => {

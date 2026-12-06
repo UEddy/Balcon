@@ -130,6 +130,9 @@ pub struct InitParams {
     pub checkin_interval:     Duration,
     pub challenge_period:     Duration,
     pub max_heartbeat_streak: u32,
+    /// Device key for one-tap heartbeats, set at creation so the owner's
+    /// wallet need not sign a separate setHeartbeatKey.
+    pub heartbeat_key:        Option<PublicKeyEd25519>,
 }
 
 /// Parameter for `heartbeatCheckIn`.
@@ -335,9 +338,20 @@ fn ensure_challenge(state: &State) -> Result<(), Error> {
     Ok(())
 }
 
-/// Creates an estate. The sender becomes the owner.
-#[init(contract = "balcon_estate", parameter = "InitParams", event = "Event", error = "Error")]
-fn init(ctx: &InitContext, state_builder: &mut StateBuilder) -> Result<State, Error> {
+/// Creates an estate. The sender becomes the owner. An optional heartbeat key
+/// is set in the same call and logged as `HeartbeatKeySet`.
+#[init(
+    contract = "balcon_estate",
+    parameter = "InitParams",
+    event = "Event",
+    error = "Error",
+    enable_logger
+)]
+fn init(
+    ctx: &InitContext,
+    state_builder: &mut StateBuilder,
+    logger: &mut Logger,
+) -> Result<State, Error> {
     let params: InitParams = ctx.parameter_cursor().get()?;
     let owner = ctx.init_origin();
     ensure!(params.executor != owner, Error::ExecutorIsOwner);
@@ -347,6 +361,11 @@ fn init(ctx: &InitContext, state_builder: &mut StateBuilder) -> Result<State, Er
         (MIN_HEARTBEAT_STREAK..=MAX_HEARTBEAT_STREAK).contains(&params.max_heartbeat_streak),
         Error::InvalidStreakCap
     );
+    if params.heartbeat_key.is_some() {
+        logger.log(&Event::HeartbeatKeySet {
+            key: params.heartbeat_key,
+        })?;
+    }
     Ok(State {
         owner,
         executor: params.executor,
@@ -357,7 +376,7 @@ fn init(ctx: &InitContext, state_builder: &mut StateBuilder) -> Result<State, Er
         next_item_id: 0,
         item_count: 0,
         items: state_builder.new_map(),
-        heartbeat_key: None,
+        heartbeat_key: params.heartbeat_key,
         heartbeat_nonce: 0,
         heartbeat_streak: 0,
         max_heartbeat_streak: params.max_heartbeat_streak,
