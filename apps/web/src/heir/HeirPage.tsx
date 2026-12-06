@@ -3,7 +3,18 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { claimItem, handoverPlan, type ClaimResult, type EstateRef, type HandoverPlan } from "../estate/flows";
+import {
+  QUESTION_MAX,
+  askHeirGuide,
+  claimItem,
+  handoverPlan,
+  paperworkDraft,
+  type ClaimResult,
+  type EstateRef,
+  type HandoverPlan,
+  type HeirAnswer,
+  type PaperworkDraft,
+} from "../estate/flows";
 import { handoverToken, saveHandoverToken } from "./handoverToken";
 import { COPY, errorText } from "../copy";
 import { IdAppPairing } from "../wallet/IdAppPairing";
@@ -11,6 +22,8 @@ import { readClaimLink } from "./claimLink";
 
 interface EstateJson {
   status: { kind: string; since?: string };
+  lastCheckin: string;
+  checkinIntervalMs: string;
   challengePeriodMs: string;
   items: { id: number; kind: string; amountMicroCcd: string; attestation: { heir: string; at: string } | null; released: boolean }[];
 }
@@ -27,12 +40,23 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [result, setResult] = useState<ClaimResult>();
   const [plan, setPlan] = useState<HandoverPlan>();
   const [planLoading, setPlanLoading] = useState(false);
+  const [planToken, setPlanToken] = useState<string>();
+  const [draft, setDraft] = useState<PaperworkDraft>();
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<HeirAnswer>();
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [openTx, setOpenTx] = useState<string>();
   const [error, setError] = useState("");
   const estate: EstateRef | undefined = /^\d+$/.test(index) ? { index, subindex: "0" } : undefined;
   const connected = state.status === "connected" && state.kind === "idapp";
 
   const load = async () => {
     setError("");
+    if (!estate) {
+      setError(COPY.heirNumberInvalid);
+      return;
+    }
     try {
       if (estate) setView(ok<EstateJson>(await fetchApi.get(`/api/estates/${estate.index}/${estate.subindex}`)));
     } catch (e) {
@@ -56,9 +80,27 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
     }
   };
 
+  const openClaims = async () => {
+    if (!estate) return;
+    setError("");
+    setOpening(true);
+    try {
+      const r = ok<{ opened: boolean; tx?: string }>(await fetchApi.post(`/api/estates/${estate.index}/${estate.subindex}/open-claims`, {}));
+      if (r.tx) setOpenTx(r.tx);
+      await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setOpening(false);
+    }
+  };
+
   const openPlan = async (token: string) => {
     setError("");
     setPlan(undefined);
+    setDraft(undefined);
+    setAnswer(undefined);
+    setPlanToken(token);
     setPlanLoading(true);
     try {
       setPlan(await handoverPlan(fetchApi, token));
@@ -69,28 +111,79 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
     }
   };
 
+  const openDraft = async (document: PaperworkDraft["document"]) => {
+    if (!planToken) return;
+    setError("");
+    setAgentBusy(true);
+    try {
+      setDraft(await paperworkDraft(fetchApi, planToken, document));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setAgentBusy(false);
+    }
+  };
+
+  const ask = async (asked: string = question) => {
+    if (!planToken) return;
+    setError("");
+    setAgentBusy(true);
+    try {
+      setAnswer(await askHeirGuide(fetchApi, planToken, asked));
+      if (asked === question) setQuestion("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setAgentBusy(false);
+    }
+  };
+
   return (
     <main>
       <h1>{COPY.heirTitle}</h1>
       <p>{COPY.heirIntro}</p>
 
-      <section>
-        <label>
-          {COPY.heirNumber} <input value={index} onChange={(e) => setIndex(e.target.value.trim())} aria-describedby="claim-number-help" />
-        </label>
-        <small id="claim-number-help">{COPY.heirNumberHelp}</small>
-        <button disabled={!estate} onClick={() => void load()}>
-          {COPY.lookUp}
-        </button>
+      <section className="step" aria-labelledby="step-find">
+        <h2 id="step-find" className="step-title">
+          <span className="step-num" aria-hidden="true">1</span>
+          {COPY.heirFlow.find}
+        </h2>
+        <form
+          className="inline-field"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void load();
+          }}
+        >
+          <label htmlFor="claim-number">{COPY.heirNumber}</label>
+          <input id="claim-number" inputMode="numeric" autoComplete="off" value={index} onChange={(e) => setIndex(e.target.value.trim())} aria-describedby="claim-number-help" />
+          <small id="claim-number-help">{COPY.heirNumberHelp}</small>
+          <button type="submit">{COPY.lookUp}</button>
+        </form>
       </section>
 
       {view && (
-        <section>
+        <section aria-live="polite">
           <p>
             {COPY.status[view.status.kind] ?? view.status.kind}
-            {view.status.since ? ` since ${new Date(view.status.since).toLocaleString()}` : ""}.
+            {view.status.since ? COPY.heirFlow.since(new Date(view.status.since).toLocaleString()) : ""}.
           </p>
-          {view.status.kind !== "Challenge" && <p>{COPY.claimsNotOpen}</p>}
+          {view.status.kind === "Active" &&
+            (Date.now() > new Date(view.lastCheckin).getTime() + Number(view.checkinIntervalMs) ? (
+              <p>
+                {COPY.checkInMissed}{" "}
+                <button disabled={opening} onClick={() => void openClaims()}>
+                  {COPY.openClaims}
+                </button>
+              </p>
+            ) : (
+              <p>{COPY.claimsNotOpen}</p>
+            ))}
+          {openTx && (
+            <p>
+              {COPY.claimsOpened} <code>{openTx}</code>
+            </p>
+          )}
           <ol>
             {view.items.map((i, n) => (
               <li key={i.id}>
@@ -112,18 +205,35 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
         </section>
       )}
 
-      <section>
-        {connected ? (
-          <p>
-            {COPY.idAppConnected} <button onClick={() => void wallet.disconnect()}>{COPY.disconnect}</button>
+      <section className={view ? "step" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view}>
+        <h2 id="step-prove" className="step-title">
+          <span className="step-num" aria-hidden="true">
+            2
+          </span>
+          {COPY.heirFlow.prove}
+        </h2>
+        {!view ? (
+          <p className="locked-note">
+            <LockIcon /> {COPY.heirFlow.locked}
           </p>
         ) : (
-          <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
-            {COPY.connectIdApp}
-          </button>
+          <>
+            {connected ? (
+              <p>
+                {COPY.idAppConnected}{" "}
+                <button className="secondary" onClick={() => void wallet.disconnect()}>
+                  {COPY.disconnect}
+                </button>
+              </p>
+            ) : (
+              <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
+                {COPY.connectIdApp}
+              </button>
+            )}
+            {!connected && (state.status === "connecting" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>)}
+            {state.status === "error" && <p role="alert">{state.message}</p>}
+          </>
         )}
-        {!connected && (state.status === "connecting" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>)}
-        {state.status === "error" && <p role="alert">{state.message}</p>}
       </section>
 
       {step && <p>{STEP_TEXT[step]}</p>}
@@ -134,7 +244,8 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             {COPY.payoutAccount} <code>{result.heir}</code>
           </p>
           <p>
-            On-chain record: proof request <code>{result.requestAnchorTx}</code>, proof check <code>{result.auditAnchorTx}</code>, claim <code>{result.attestTx}</code>
+            {COPY.heirRecord.label} {COPY.heirRecord.request} <code>{result.requestAnchorTx}</code>, {COPY.heirRecord.check} <code>{result.auditAnchorTx}</code>, {COPY.heirRecord.claim}{" "}
+            <code>{result.attestTx}</code>
           </p>
           <p>{COPY.releaseAfterWait}</p>
           {result.accessToken && <p>{COPY.keepThisBrowser}</p>}
@@ -166,9 +277,82 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               </small>
             </p>
           )}
+          {plan.documents.length > 0 && (
+            <>
+              <h3>{COPY.paperwork.title}</h3>
+              <p>{COPY.paperwork.intro}</p>
+              <p>
+                {plan.documents.map((d) => (
+                  <button key={d} disabled={agentBusy} onClick={() => void openDraft(d)}>
+                    {COPY.paperwork.documents[d]}
+                  </button>
+                ))}
+              </p>
+              {draft && (
+                <>
+                  <p>
+                    <strong>{draft.title}</strong>
+                  </p>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{draft.body}</p>
+                  <p>{COPY.planCheck}</p>
+                  <p>
+                    <small>
+                      {draft.wording === "model" && draft.model ? COPY.paperwork.wordingModel(draft.model) : COPY.paperwork.wordingTemplate} {COPY.paperwork.logged}{" "}
+                      <code>{draft.logHead}</code>
+                    </small>
+                  </p>
+                </>
+              )}
+            </>
+          )}
+          <h3>{COPY.guide.title}</h3>
+          <p>{COPY.guide.intro}</p>
+          <p className="suggested-title">{COPY.guide.suggestedTitle}</p>
+          <div className="chips">
+            {[...COPY.guide.suggested.all, ...(plan.kind ? COPY.guide.suggested[plan.kind] : [])].map((q) => (
+              <button key={q} className="chip" disabled={agentBusy} onClick={() => void ask(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+          <label>
+            {COPY.guide.label}
+            <textarea value={question} maxLength={QUESTION_MAX} rows={3} onChange={(e) => setQuestion(e.target.value)} />
+          </label>
+          <p>
+            <small>{COPY.guide.left(QUESTION_MAX - question.length)}</small>{" "}
+            <button disabled={agentBusy || !question.trim()} onClick={() => void ask(question)}>
+              {agentBusy ? COPY.guide.asking : COPY.guide.ask}
+            </button>
+          </p>
+          {answer && (
+            <div aria-live="polite">
+              <p style={{ whiteSpace: "pre-wrap" }}>{answer.answer}</p>
+              <p>
+                <small>
+                  {COPY.guide.sent} "{answer.questionSent}". {answer.redacted ? COPY.guide.redacted : ""}
+                </small>
+              </p>
+              <p>
+                <small>
+                  {answer.wording === "model" && answer.model ? COPY.guide.wordingModel(answer.model) : COPY.guide.wordingTemplate} {COPY.guide.answerHash}{" "}
+                  <code>{answer.answerHash}</code>
+                </small>
+              </p>
+            </div>
+          )}
         </section>
       )}
       {error && <p role="alert">{error}</p>}
     </main>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
   );
 }

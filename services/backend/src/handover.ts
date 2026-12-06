@@ -14,8 +14,16 @@ import { createHash, randomBytes } from "node:crypto";
 import { AccountAddress } from "@concordium/web-sdk";
 import type { EstateRef } from "./claims.js";
 import type { EstateView } from "./contract.js";
-import { PLACEHOLDERS, type ModelInput, type ModelOutput } from "./groq.js";
+import { PLACEHOLDERS, type ChatInput, type ChatOutput, type ModelInput, type ModelOutput, type PaperworkInput, type PaperworkOutput } from "./groq.js";
 import { NO_SEALED_NOTE, type OpenRefusal } from "./notes.js";
+
+/** The model behind the agent tasks: wording with placeholders, never personal data. */
+export interface AgentModel {
+  name: string;
+  plan(input: ModelInput): Promise<ModelOutput>;
+  paperwork(input: PaperworkInput): Promise<PaperworkOutput>;
+  chat(input: ChatInput): Promise<ChatOutput>;
+}
 
 export const ACCESS_TTL_MS = 180 * 24 * 3_600_000;
 
@@ -53,7 +61,7 @@ export function templatePlan(input: ModelInput): ModelOutput {
       ],
       letter_title: "Notice of a completed handover",
       letter_body:
-        "To [name of the person or office]:\n\nI am [your full name], the named heir of {{VALUABLE}} left through Balcon. The executor confirmed my identity with Concordium ID and released it to my account in transaction {{RELEASE_TX}}.\n\n[your full name]",
+        "To [name of the person or office]:\n\nI am [your full name], the named heir of {{VALUABLE}} left through Balcon. Balcon confirmed my identity with Concordium ID and released it to my account in transaction {{RELEASE_TX}}.\n\n[your full name]",
     };
   }
   return {
@@ -65,7 +73,7 @@ export function templatePlan(input: ModelInput): ModelOutput {
     ],
     letter_title: "Request to collect an inherited valuable",
     letter_body:
-      "To [name of the person or institution holding it]:\n\nI am [your full name], the named heir of {{VALUABLE}}. The owner's executor on Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}.\n\nPlease tell me what you need from me to collect it.\n\n[your full name]\n[your contact details]",
+      "To [name of the person or institution holding it]:\n\nI am [your full name], the named heir of {{VALUABLE}}. Balcon confirmed my identity with Concordium ID and recorded the handover on the Concordium blockchain in transaction {{RELEASE_TX}}.\n\nPlease tell me what you need from me to collect it.\n\n[your full name]\n[your contact details]",
   };
 }
 
@@ -81,7 +89,7 @@ export interface HandoverDeps {
   openNote(estate: EstateRef, itemId: number, heir: AccountAddress.Type): Promise<{ ok: true; text: string } | { ok: false; reason: OpenRefusal }>;
   /** The release transaction of an item, if known. */
   releaseTx(estate: EstateRef, itemId: number): Promise<string | undefined>;
-  model?: { name: string; plan(input: ModelInput): Promise<ModelOutput> };
+  model?: AgentModel;
   /** Registers a 32-byte hash on-chain; returns the transaction hash. */
   anchor(hash: Uint8Array): Promise<string>;
   logged(estate: EstateRef, itemId: number): string | undefined;
@@ -99,6 +107,10 @@ export interface HandoverPlan {
   wording: "model" | "template";
   model: string | null;
   actionLogTx: string | null;
+  /** The kind of valuable, for the heir page's suggested questions. */
+  kind: "ccd-kept-by-contract" | "held-elsewhere";
+  /** The paperwork drafts that fit this valuable. */
+  documents: ("custodian-letter" | "key-holder-note" | "completion-notice")[];
 }
 
 /** Model templates per input. They hold no personal data, so caching them is safe. */
@@ -124,7 +136,23 @@ export function clearTemplateCache(): void {
   templates.clear();
 }
 
-export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }> {
+/** A released valuable the token opens, with its note if any. Shared by the plan, the paperwork and the chat. */
+export interface Authorized {
+  a: HeirAccess;
+  heir: AccountAddress.Type;
+  view: EstateView;
+  item: EstateView["items"][number];
+  position: number;
+  hasNote: boolean;
+  note: string;
+}
+
+/** Checks the token, that its valuable is released to this heir, and opens the note. Only for released valuables. */
+export async function authorize(
+  deps: Pick<HandoverDeps, "access" | "readEstate" | "openNote" | "now">,
+  token: string,
+  opts: { openNote: boolean } = { openNote: true },
+): Promise<{ ok: true; v: Authorized } | { ok: false; reason: HandoverRefusal }> {
   if (!/^[0-9a-f]{64}$/.test(token)) return { ok: false, reason: "bad-token" };
   const a = deps.access(sha256hex(token));
   if (!a) return { ok: false, reason: "bad-token" };
@@ -140,24 +168,38 @@ export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{
 
   const hasNote = !Buffer.from(item.sealedHash).equals(Buffer.from(NO_SEALED_NOTE));
   let note = "";
-  if (hasNote) {
+  if (hasNote && opts.openNote) {
     const opened = await deps.openNote(a.estate, a.itemId, heir);
     if (!opened.ok) return { ok: false, reason: opened.reason };
     note = opened.text;
   }
+  return { ok: true, v: { a, heir, view, item, position, hasNote, note } };
+}
+
+export const valuableKindOf = (item: EstateView["items"][number]) => (item.kind === "Ccd" ? "ccd-kept-by-contract" : "held-elsewhere") as "ccd-kept-by-contract" | "held-elsewhere";
+
+/** The values the droplet fills in locally, never sent to the model. */
+export async function localValues(deps: Pick<HandoverDeps, "releaseTx">, v: Authorized) {
+  return {
+    "{{NOTE}}": v.note,
+    "{{VALUABLE}}": `Valuable ${v.position + 1} of ${v.view.items.length}`,
+    "{{AMOUNT_CCD}}": `${(Number(v.item.amountMicroCcd) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 })} CCD`,
+    "{{PAYOUT_ACCOUNT}}": v.a.heir,
+    "{{RELEASE_TX}}": (await deps.releaseTx(v.a.estate, v.a.itemId)) ?? "[the release transaction, shown on the claim page]",
+  };
+}
+
+export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }> {
+  const auth = await authorize(deps, token);
+  if (!auth.ok) return auth;
+  const { a, item, hasNote } = auth.v;
 
   // Built from enums and a boolean only: nothing from the note, the heir or the chain's addresses.
-  const input: ModelInput = { task: "handover-plan", valuableKind: item.kind === "Ccd" ? "ccd-kept-by-contract" : "held-elsewhere", hasNote, language: "en" };
+  const input: ModelInput = { task: "handover-plan", valuableKind: valuableKindOf(item), hasNote, language: "en" };
   const { out, wording } = await wordingFor(deps, input);
 
-  const valuable = `Valuable ${position + 1} of ${view.items.length}`;
-  const values = {
-    "{{NOTE}}": note,
-    "{{VALUABLE}}": valuable,
-    "{{AMOUNT_CCD}}": `${(Number(item.amountMicroCcd) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 })} CCD`,
-    "{{PAYOUT_ACCOUNT}}": a.heir,
-    "{{RELEASE_TX}}": (await deps.releaseTx(a.estate, a.itemId)) ?? "[the release transaction, shown on the claim page]",
-  };
+  const values = await localValues(deps, auth.v);
+  const valuable = values["{{VALUABLE}}"];
 
   let actionLogTx = deps.logged(a.estate, a.itemId) ?? null;
   if (!actionLogTx) {
@@ -188,6 +230,8 @@ export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{
       wording,
       model: wording === "model" ? (deps.model?.name ?? null) : null,
       actionLogTx,
+      kind: valuableKindOf(item),
+      documents: item.kind === "Ccd" ? ["completion-notice"] : ["custodian-letter", "key-holder-note", "completion-notice"],
     },
   };
 }

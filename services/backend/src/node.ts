@@ -204,14 +204,22 @@ export class NodeChain implements ClaimChain, ChainReader {
     return this.update(estate, "release", releaseParameter(itemId));
   }
 
-  /** Registers a hash on-chain from the executor account (register_data); returns the transaction hash. */
-  anchorData(data: Uint8Array): Promise<string> {
+  openChallenge(estate: EstateRef) {
+    return this.update(estate, "openChallenge", Parameter.empty());
+  }
+
+  /**
+   * Registers a hash on-chain from the executor account (register_data); returns the transaction hash.
+   * With reserve, the transaction's maximum fee is reserved first (it throws to refuse, sending nothing).
+   */
+  anchorData(data: Uint8Array, reserve?: (maxFeeMicroCcd: bigint) => void): Promise<string> {
     if (data.length !== 32) throw new Error("anchor data must be a 32-byte hash");
     return this.queue.run(async () => {
       const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
       const signable = Transaction.registerData({ data: new DataBlob(toArrayBuffer(data)) })
         .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
+      if (reserve) reserve(convertEnergyToMicroCcd(Transaction.getEnergyCost(signable), await this.grpc.getBlockChainParameters()).microCcdAmount);
       const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
       return this.confirm(await this.grpc.sendTransaction(finalized), "handover action log");
     });

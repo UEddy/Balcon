@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <path id="ink" d="M8 52 V30 a12 12 0 0 1 24 0 V52" fill="none"/>
+    <path id="brass" d="M22 52 V30 a12 12 0 0 1 24 0 V52" fill="none"/>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#F4EFE6"/>
+  <g transform="translate(5 0)">
+    <use href="#ink" stroke="#14110F" stroke-width="5"/>
+    <use href="#brass" stroke="#F4EFE6" stroke-width="9"/>
+    <use href="#brass" stroke="#B08D57" stroke-width="5"/>
+  </g>
+</svg>

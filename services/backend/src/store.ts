@@ -12,7 +12,9 @@ import { addYear, type YearLedger } from "./yearFee.js";
 import type { SpendLedger } from "./spendCap.js";
 import type { PasskeyStore } from "./auth.js";
 import type { WebAuthnCredential } from "@simplewebauthn/server";
+import { createHash } from "node:crypto";
 import type { AccessStore, HeirAccess } from "./handover.js";
+import type { ActionEntry } from "./heirChat.js";
 
 export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore, AccessStore {
   private readonly db: DatabaseSync;
@@ -85,6 +87,26 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         kind TEXT NOT NULL CHECK (kind IN ('release', 'handover-log')),
         tx_hash TEXT NOT NULL,
         PRIMARY KEY (estate_index, estate_subindex, item_id, kind)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS agent_log_anchor (
+        day TEXT PRIMARY KEY,
+        seq INTEGER NOT NULL,
+        chain_hash TEXT NOT NULL,
+        tx_hash TEXT NOT NULL,
+        at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS agent_log (
+        seq INTEGER PRIMARY KEY,
+        at INTEGER NOT NULL,
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        item_id INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork')),
+        output_hash TEXT NOT NULL,
+        wording TEXT NOT NULL,
+        model TEXT,
+        record_hash TEXT NOT NULL,
+        chain_hash TEXT NOT NULL
       ) STRICT;
     `);
   }
@@ -258,6 +280,61 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
 
   setItemEvent(estate: EstateRef, itemId: number, kind: "release" | "handover-log", txHash: string): void {
     this.db.prepare("INSERT OR IGNORE INTO item_event VALUES (?, ?, ?, ?, ?)").run(String(estate.index), String(estate.subindex), itemId, kind, txHash);
+  }
+
+  /**
+   * The agent's action log: one row per answer or draft, holding only hashes
+   * and labels. Each row's chain hash is SHA-256(previous chain hash, record
+   * hash), so anchoring the head on-chain commits to every row before it.
+   */
+  logAction(e: ActionEntry): string {
+    const record = JSON.stringify({
+      action: e.action,
+      contract: `${e.estate.index},${e.estate.subindex}`,
+      item: e.itemId,
+      output: e.outputHash,
+      wording: e.wording,
+      model: e.model,
+      at: new Date(e.at).toISOString(),
+    });
+    const recordHash = createHash("sha256").update(record).digest("hex");
+    // node:sqlite is synchronous and the server single-threaded, so read and insert cannot interleave.
+    {
+      const prev = (this.db.prepare("SELECT chain_hash FROM agent_log ORDER BY seq DESC LIMIT 1").get() as { chain_hash: string } | undefined)?.chain_hash ?? "00".repeat(32);
+      const chain = createHash("sha256").update(Buffer.from(prev + recordHash, "hex")).digest("hex");
+      this.db
+        .prepare("INSERT INTO agent_log (at, estate_index, estate_subindex, item_id, action, output_hash, wording, model, record_hash, chain_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(e.at, String(e.estate.index), String(e.estate.subindex), e.itemId, e.action, e.outputHash, e.wording, e.model, recordHash, chain);
+      return chain;
+    }
+  }
+
+  /** The latest row of the action log, if any. */
+  agentLogHead(): { seq: number; chainHash: string } | undefined {
+    const r = this.db.prepare("SELECT seq, chain_hash FROM agent_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; chain_hash: string } | undefined;
+    return r && { seq: r.seq, chainHash: r.chain_hash };
+  }
+
+  /** The most recent on-chain anchor of the log head. */
+  lastLogAnchor(): { day: string; seq: number; chainHash: string; txHash: string; at: number } | undefined {
+    const r = this.db.prepare("SELECT * FROM agent_log_anchor ORDER BY at DESC LIMIT 1").get() as
+      | { day: string; seq: number; chain_hash: string; tx_hash: string; at: number }
+      | undefined;
+    return r && { day: r.day, seq: r.seq, chainHash: r.chain_hash, txHash: r.tx_hash, at: r.at };
+  }
+
+  setLogAnchor(a: { day: string; seq: number; chainHash: string; txHash: string; at: number }): void {
+    this.db.prepare("INSERT OR REPLACE INTO agent_log_anchor VALUES (?, ?, ?, ?, ?)").run(a.day, a.seq, a.chainHash, a.txHash, a.at);
+  }
+
+  agentLog(): { seq: number; action: string; outputHash: string; recordHash: string; chainHash: string }[] {
+    return (this.db.prepare("SELECT seq, action, output_hash, record_hash, chain_hash FROM agent_log ORDER BY seq").all() as { seq: number; action: string; output_hash: string; record_hash: string; chain_hash: string }[]).map((r) => ({
+      seq: r.seq,
+      action: r.action,
+      outputHash: r.output_hash,
+      recordHash: r.record_hash,
+      chainHash: r.chain_hash,
+    }));
   }
 
   close(): void {

@@ -326,12 +326,56 @@ export interface HandoverPlan {
   wording: "model" | "template";
   model: string | null;
   actionLogTx: string | null;
+  kind?: "ccd-kept-by-contract" | "held-elsewhere";
+  documents: PaperworkDocument[];
+}
+
+export type PaperworkDocument = "custodian-letter" | "key-holder-note" | "completion-notice";
+
+export interface PaperworkDraft {
+  document: PaperworkDocument;
+  title: string;
+  body: string;
+  wording: "model" | "template";
+  model: string | null;
+  logHead: string;
+}
+
+/** One paperwork draft for a released valuable. */
+export async function paperworkDraft(api: Api, token: string, document: PaperworkDocument): Promise<PaperworkDraft> {
+  if (!/^[0-9a-f]{64}$/.test(token)) throw new Error("bad-token");
+  const d = ok<PaperworkDraft>(await api.post("/api/paperwork", { token, document }));
+  if (typeof d.title !== "string" || typeof d.body !== "string") throw new Error("unexpected-answer");
+  return d;
+}
+
+export interface HeirAnswer {
+  answer: string;
+  questionSent: string;
+  redacted: boolean;
+  wording: "model" | "template";
+  model: string | null;
+  answerHash: string;
+  logHead: string;
+}
+
+export const QUESTION_MAX = 600;
+
+/** Asks the heir guide one question about a released valuable. */
+export async function askHeirGuide(api: Api, token: string, question: string): Promise<HeirAnswer> {
+  if (!/^[0-9a-f]{64}$/.test(token)) throw new Error("bad-token");
+  const q = question.trim();
+  if (!q || q.length > QUESTION_MAX) throw new Error("bad-question");
+  const a = ok<HeirAnswer>(await api.post("/api/heir-chat", { token, question: q }));
+  if (typeof a.answer !== "string" || typeof a.questionSent !== "string" || !/^[0-9a-f]{64}$/.test(a.answerHash)) throw new Error("unexpected-answer");
+  return a;
 }
 
 /** The heir's handover plan for one released valuable. The token goes in the body, never in a URL. */
 export async function handoverPlan(api: Api, token: string): Promise<HandoverPlan> {
   if (!/^[0-9a-f]{64}$/.test(token)) throw new Error("bad-token");
   const p = ok<HandoverPlan>(await api.post("/api/handover", { token }));
+  p.documents = Array.isArray(p.documents) ? p.documents : [];
   if (!Array.isArray(p.steps) || !p.steps.every((s) => typeof s === "string") || typeof p.letter?.title !== "string" || typeof p.letter?.body !== "string") {
     throw new Error("unexpected-answer");
   }

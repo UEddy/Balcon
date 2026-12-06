@@ -3,7 +3,7 @@
  * listening on 127.0.0.1 only.
  * All settings, including both signing keys, come from environment variables.
  */
-import { AccountAddress, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
+import { AccountAddress, ModuleReference, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
 import * as webauthn from "@simplewebauthn/server";
 import { AuthService } from "./auth.js";
 import { ClaimService } from "./claims.js";
@@ -16,10 +16,14 @@ import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { SpendCap } from "./spendCap.js";
+import { LOG_ANCHOR_CHECK_MS, anchorLogHead } from "./logAnchor.js";
 import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
 import { handoverPlan, issueAccess } from "./handover.js";
+import { paperworkDraft } from "./paperwork.js";
+import { heirChat } from "./heirChat.js";
+import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 
 const RELEASE_EVERY_MS = 30_000;
 const PRUNE_NOTES_EVERY_MS = 3_600_000;
@@ -39,7 +43,9 @@ async function main(): Promise<void> {
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
   const chain = new NodeChain(grpc, executor);
-  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD));
+  // One daily cap for everything Balcon pays: sponsored transactions and the daily agent log anchor.
+  const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
+  const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
   const claims = new ClaimService(
     chain,
     store,
@@ -50,6 +56,8 @@ async function main(): Promise<void> {
   );
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
+  const openLimiter = new RateLimiter(1, 60, 60_000);
+  let registrySchema: Promise<string | undefined> | undefined;
 
   const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
@@ -104,6 +112,8 @@ async function main(): Promise<void> {
 
   // The model writes wording with placeholders only; without a key, fixed templates are used.
   const model = config.GROQ_API_KEY ? new GroqModel(config.GROQ_API_KEY) : undefined;
+  // Per heir account (the token's payout account), never per IP or forwarded header.
+  const chatLimiter = new RateLimiter(10, 200, 3_600_000);
   const handoverDeps = {
     access: (h: string) => store.access(h),
     readEstate: (e: { index: bigint; subindex: bigint }) => chain.readEstate(e),
@@ -121,6 +131,24 @@ async function main(): Promise<void> {
   const app = createApp({
     claims,
     handover: (token) => handoverPlan(handoverDeps, token),
+    paperwork: (token, document) => paperworkDraft({ ...handoverDeps, logAction: (e) => store.logAction(e) }, token, document),
+    heirChat: (token, question) => heirChat({ ...handoverDeps, logAction: (e) => store.logAction(e), limit: (heir) => chatLimiter.take(heir) }, token, question),
+    registrySchema: async () => {
+      registrySchema ??= grpc
+        .getEmbeddedSchema(ModuleReference.fromHexString(TESTNET_REGISTRY_MODULE))
+        .then((s) => (s?.type === "versioned" ? Buffer.from(s.buffer).toString("base64") : undefined))
+        .catch((e: unknown) => {
+          registrySchema = undefined;
+          throw e;
+        });
+      return registrySchema;
+    },
+    openClaims: async (estate) => {
+      // One attempt per estate a minute, 60 a minute overall: each call can cost the executor a fee.
+      if (!openLimiter.take(`${estate.index},${estate.subindex}`)) return { refused: "rate-limited" as const };
+      if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return { refused: "not-a-balcon-estate" as const };
+      return claims.openClaims(estate);
+    },
     reads: {
       config: () => ({
         network: "testnet" as const,
@@ -178,10 +206,22 @@ async function main(): Promise<void> {
     }
   }, PRUNE_NOTES_EVERY_MS);
 
+  const logAnchorDeps = {
+    head: () => store.agentLogHead(),
+    last: () => store.lastLogAnchor(),
+    anchor: (hash: Uint8Array, reserve: (fee: bigint) => void) => chain.anchorData(hash, reserve),
+    reserve: (fee: bigint, what: string) => spendCap.reserve(fee, what),
+    record: (a: { day: string; seq: number; chainHash: string; txHash: string; at: number }) => store.setLogAnchor(a),
+    now: Date.now,
+    log: (line: string) => console.log(line),
+  };
+  const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
+
   const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
   const stop = () => {
     clearInterval(releaseLoop);
     clearInterval(pruneLoop);
+    clearInterval(logAnchorLoop);
     server.close(() => {
       store.close();
       process.exit(0);

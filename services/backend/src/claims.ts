@@ -55,6 +55,8 @@ export interface ClaimChain {
   attestClaim(estate: EstateRef, itemId: number, heir: AccountAddress.Type, proofAnchor: Uint8Array): Promise<string>;
   /** Submits release from the executor and waits for a successful finalized outcome. */
   release(estate: EstateRef, itemId: number): Promise<string>;
+  /** Submits openChallenge (callable by anyone) from the executor, which pays its fee. */
+  openChallenge(estate: EstateRef): Promise<string>;
 }
 
 export type ClaimRefusal =
@@ -71,7 +73,9 @@ export type ClaimRefusal =
   | "item-released"
   | "item-attested"
   | "heir-is-owner-or-executor"
-  | "credential-expired";
+  | "credential-expired"
+  | "estate-settled"
+  | "check-in-not-missed";
 
 export class ClaimRefused extends Error {
   constructor(readonly reason: ClaimRefusal, detail?: string) {
@@ -100,6 +104,8 @@ export interface ClaimResult {
 }
 
 const CLAIM_TTL_MS = 15 * 60_000;
+/** Slot time can trail this clock by a few seconds. */
+export const OPEN_MARGIN_MS = 10_000;
 
 /** Request body for completing a claim. Strict: a payout account or any other extra field is refused. */
 export const CompleteClaimBody = z.object({ claimId: z.uuid(), presentation: z.unknown() }).strict();
@@ -192,6 +198,20 @@ export class ClaimService {
     const heir58 = AccountAddress.toBase58(heir);
     const accessToken = this.issueAccess?.(claim.estate, claim.itemId, heir58);
     return { heir: heir58, requestAnchorTx: claim.anchorTx, auditAnchorTx, attestTx, ...(accessToken ? { accessToken } : {}) };
+  }
+
+  /**
+   * Opens claims once the owner has missed the check-in deadline. The contract
+   * enforces the deadline too; the margin covers the gap between this clock and
+   * the chain's slot time, so the executor does not pay for a rejected call.
+   */
+  async openClaims(estate: EstateRef): Promise<{ opened: boolean; tx?: string }> {
+    const view = await this.chain.readEstate(estate);
+    if (view.status.kind === "Challenge") return { opened: false };
+    if (view.status.kind !== "Active") throw new ClaimRefused("estate-settled");
+    const deadline = view.lastCheckin.getTime() + Number(view.checkinIntervalMs);
+    if (this.now() <= deadline + OPEN_MARGIN_MS) throw new ClaimRefused("check-in-not-missed");
+    return { opened: true, tx: await this.chain.openChallenge(estate) };
   }
 
   /**
