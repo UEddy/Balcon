@@ -31,7 +31,7 @@ Balcon is an accountable executor agent that hands a family's valuables to the r
 3. **Off-chain items.** Each gets sealed instructions: where it is, who holds it, what to bring. Never seed phrases or keys.
 4. **Owner goes quiet.** The owner checks in on a set interval. A missed check-in opens a challenge period; the owner can cancel at any time while alive.
 5. **Heir claims.** The heir proves identity with Concordium ID. The executor agent compares the revealed document number against the owner's sealed record; nothing personal goes on-chain. The heir needs no CCD, pays no fees and signs nothing: the heir only approves the proof request in the Concordium ID app; the executor submits attestClaim and, after the challenge period, release, paying those fees from the owner's setup fee. The payout goes to the account behind the verified proof.
-6. **Release.** After the challenge period the contract pays the CCD to the heir's account and the agent decrypts that heir's sealed notes and turns them into a step-by-step handover plan for each item. Every step is anchored on-chain.
+6. **Release.** After the challenge period the contract pays the CCD to the heir's account and the agent decrypts that heir's sealed notes and turns them into a step-by-step handover plan for each item, filling in the note on the droplet; the model never sees it. Each plan's first opening is anchored on-chain.
 
 **Who it is for:** families with mixed holdings in places where probate is slow or informal, starting with diaspora households that hold assets across countries.
 
@@ -88,7 +88,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 | Task | When | Output |
 | --- | --- | --- |
 | Liveness watch | Before the check-in deadline | Warnings in the owner dashboard as the deadline nears, and one heartbeat before the streak cap. No email and no backup-contact outreach on testnet (path to mainnet) |
-| Handover plan | After on-chain release | Turns the owner's loose notes ("gold is in the bank box in Uyo, my brother has the key") into a plan for each item: where to go, who to contact, what to bring |
+| Handover plan | After on-chain release | Steps and a letter draft for each released item. The model (openai/gpt-oss-120b on Groq, Zero Data Retention on) gets only the item's kind and whether a note exists, and writes with placeholders; the droplet fills in the decrypted note, amount, payout account and release transaction locally. The first opening of each plan is logged with register_data |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
 | Pays its own way | Throughout | Earns the setup and yearly fees over x402 in CCD and spends them on the attestClaim, release and anchor fees, so the heir pays nothing |
@@ -96,7 +96,8 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 **Hard limits on the agent**
 
 - The model has no tool that calls attestClaim, release or withdraw. attestClaim runs only from the deterministic proof-match code path.
-- Sealed notes stay encrypted until the on-chain release event for that item; the model sees only the released items for the heir it is talking to.
+- Sealed notes stay encrypted until the on-chain release event for that item. Note contents, heir names, document numbers, commitment inputs and account addresses are never sent to the model provider: the model writes wording from each item's kind and generic context, with placeholders the droplet fills locally. A test fails if any request body to Groq holds note text or commitment inputs.
+- The model has no tools, and its input and output are treated as data: a closed input shape with no free text, a strict output schema, plain text only.
 - Heir chat input is treated as untrusted: the agent's tools are read-only over released items plus drafting, so a prompt injection cannot move funds or reveal other items.
 - Every agent action (reminder sent, plan issued, item status) is logged and hashed on-chain, so its conduct is auditable against its Agent Card.
 

@@ -12,8 +12,9 @@ import { addYear, type YearLedger } from "./yearFee.js";
 import type { SpendLedger } from "./spendCap.js";
 import type { PasskeyStore } from "./auth.js";
 import type { WebAuthnCredential } from "@simplewebauthn/server";
+import type { AccessStore, HeirAccess } from "./handover.js";
 
-export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore {
+export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore, AccessStore {
   private readonly db: DatabaseSync;
 
   constructor(path: string) {
@@ -68,6 +69,22 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       CREATE TABLE IF NOT EXISTS owner_year (
         account TEXT PRIMARY KEY,
         paid_until INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS heir_access (
+        token_hash TEXT PRIMARY KEY,
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        item_id INTEGER NOT NULL,
+        heir TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS item_event (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        item_id INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('release', 'handover-log')),
+        tx_hash TEXT NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex, item_id, kind)
       ) STRICT;
     `);
   }
@@ -214,6 +231,33 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
   watched(): EstateRef[] {
     const rows = this.db.prepare("SELECT estate_index, estate_subindex FROM release_watch").all() as { estate_index: string; estate_subindex: string }[];
     return rows.map((r) => ({ index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }));
+  }
+
+  /** Heir access to one released valuable's handover plan. Only the token's SHA-256 is stored. */
+  putAccess(tokenHash: string, a: HeirAccess): void {
+    this.db
+      .prepare("INSERT INTO heir_access VALUES (?, ?, ?, ?, ?, ?)")
+      .run(tokenHash, String(a.estate.index), String(a.estate.subindex), a.itemId, a.heir, a.expiresAt);
+  }
+
+  access(tokenHash: string): HeirAccess | undefined {
+    const r = this.db.prepare("SELECT * FROM heir_access WHERE token_hash = ?").get(tokenHash) as
+      | { estate_index: string; estate_subindex: string; item_id: number; heir: string; expires_at: number }
+      | undefined;
+    if (!r) return undefined;
+    return { estate: { index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }, itemId: r.item_id, heir: r.heir, expiresAt: r.expires_at };
+  }
+
+  /** The first transaction of a kind for an item: its release, or its handover action log. */
+  itemEvent(estate: EstateRef, itemId: number, kind: "release" | "handover-log"): string | undefined {
+    const r = this.db
+      .prepare("SELECT tx_hash FROM item_event WHERE estate_index = ? AND estate_subindex = ? AND item_id = ? AND kind = ?")
+      .get(String(estate.index), String(estate.subindex), itemId, kind) as { tx_hash: string } | undefined;
+    return r?.tx_hash;
+  }
+
+  setItemEvent(estate: EstateRef, itemId: number, kind: "release" | "handover-log", txHash: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO item_event VALUES (?, ?, ?, ?, ?)").run(String(estate.index), String(estate.subindex), itemId, kind, txHash);
   }
 
   close(): void {

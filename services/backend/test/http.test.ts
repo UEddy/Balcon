@@ -35,6 +35,7 @@ async function start(over: Partial<AppDeps> = {}) {
       status: () => ({ paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" }),
       pay: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     },
+    handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null } } : { ok: false, reason: "bad-token" }),
     log: (l) => logs.push(l),
     ...over,
   };
@@ -51,6 +52,14 @@ async function start(over: Partial<AppDeps> = {}) {
 const estate = { index: "7001", subindex: "0" };
 
 describe("http api", () => {
+  it("serves the handover plan for a token in the body only", async () => {
+    const { post, base } = await start();
+    expect((await post("/api/handover", { token: "ab".repeat(32) })).body).toMatchObject({ valuable: "Valuable 1 of 1", wording: "template" });
+    expect(await post("/api/handover", { token: "cd".repeat(32) })).toEqual({ status: 401, body: { error: "bad-token" } });
+    expect((await post("/api/handover", { token: "short" })).status).toBe(400);
+    expect((await fetch(`${base}/api/handover?token=${"ab".repeat(32)}`)).status).toBe(404);
+  });
+
   it("starts a claim and serialises bigints", async () => {
     const { post } = await start();
     expect(await post("/api/claims/start", { estate, itemId: 0, connectionId: "topic" })).toEqual({ status: 200, body: { claimId: "c1", request: { n: 1 }, anchorTx: "aa" } });

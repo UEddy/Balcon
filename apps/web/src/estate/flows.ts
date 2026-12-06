@@ -310,13 +310,41 @@ export async function sendHeartbeat(
 }
 
 /** Heir: the ID app answers the anchored request; the backend checks it and attests on-chain. */
+export interface ClaimResult {
+  heir: string;
+  requestAnchorTx: string;
+  auditAnchorTx: string;
+  attestTx: string;
+  /** Opens this valuable's handover plan once it is released. */
+  accessToken?: string;
+}
+
+export interface HandoverPlan {
+  valuable: string;
+  steps: string[];
+  letter: { title: string; body: string };
+  wording: "model" | "template";
+  model: string | null;
+  actionLogTx: string | null;
+}
+
+/** The heir's handover plan for one released valuable. The token goes in the body, never in a URL. */
+export async function handoverPlan(api: Api, token: string): Promise<HandoverPlan> {
+  if (!/^[0-9a-f]{64}$/.test(token)) throw new Error("bad-token");
+  const p = ok<HandoverPlan>(await api.post("/api/handover", { token }));
+  if (!Array.isArray(p.steps) || !p.steps.every((s) => typeof s === "string") || typeof p.letter?.title !== "string" || typeof p.letter?.body !== "string") {
+    throw new Error("unexpected-answer");
+  }
+  return p;
+}
+
 export async function claimItem(
   api: Api,
   idApp: { connectionId(): string; requestPresentationV1(request: unknown): Promise<unknown> },
   estate: EstateRef,
   itemId: number,
   onStep: (step: "anchoring" | "waiting-for-app" | "checking") => void,
-): Promise<{ heir: string; requestAnchorTx: string; auditAnchorTx: string; attestTx: string }> {
+): Promise<ClaimResult> {
   onStep("anchoring");
   const { claimId, request } = ok<{ claimId: string; request: unknown }>(
     await api.post("/api/claims/start", { estate, itemId, connectionId: idApp.connectionId() }),
