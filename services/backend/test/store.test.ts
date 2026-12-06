@@ -7,12 +7,14 @@ describe("store", () => {
   it("keeps nominee salts per estate item and refuses duplicates", () => {
     const s = new Store(":memory:");
     const salt = new Uint8Array(32).fill(9);
-    s.putSecret(E, 0, { salt, attribute: "idDocNo" });
-    expect(s.get(E, 0)).toEqual({ salt, attribute: "idDocNo" });
-    expect(s.get(E, 1)).toBeUndefined();
-    expect(s.get({ index: 7001n, subindex: 1n }, 0)).toBeUndefined();
-    expect(() => s.putSecret(E, 0, { salt, attribute: "idDocNo" })).toThrow();
-    expect(() => s.putSecret(E, 2, { salt: new Uint8Array(31), attribute: "idDocNo" })).toThrow();
+    const c0 = new Uint8Array(32).fill(1);
+    s.putSecret(E, c0, { salt, attribute: "idDocNo" });
+    expect(s.get(E, c0)).toEqual({ salt, attribute: "idDocNo" });
+    expect(s.get(E, new Uint8Array(32).fill(2))).toBeUndefined();
+    expect(s.get({ index: 7001n, subindex: 1n }, c0)).toBeUndefined();
+    expect(() => s.putSecret(E, c0, { salt, attribute: "idDocNo" })).toThrow();
+    expect(() => s.putSecret(E, new Uint8Array(32).fill(3), { salt: new Uint8Array(31), attribute: "idDocNo" })).toThrow();
+    expect(() => s.putSecret(E, new Uint8Array(31), { salt, attribute: "idDocNo" })).toThrow();
   });
 
   it("tracks estates to watch for release", () => {

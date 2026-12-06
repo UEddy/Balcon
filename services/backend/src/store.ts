@@ -1,6 +1,7 @@
 /**
  * Backend storage on Node's built-in SQLite. Holds nominee salts and which
- * payments have bought a setup, and the sponsor's spend per day. No keys,
+ * payments have bought a setup, the sponsor's spend per day, passkey
+ * public keys and session token hashes. No keys,
  * no personal data.
  */
 import { DatabaseSync } from "node:sqlite";
@@ -8,8 +9,10 @@ import type { EstateRef, NomineeSecret, SecretStore } from "./claims.js";
 import { COMMITTED_ATTRIBUTES, type CommittedAttribute } from "./commitment.js";
 import type { FeeLedger } from "./setupFee.js";
 import type { SpendLedger } from "./spendCap.js";
+import type { PasskeyStore } from "./auth.js";
+import type { WebAuthnCredential } from "@simplewebauthn/server";
 
-export class Store implements SecretStore, FeeLedger, SpendLedger {
+export class Store implements SecretStore, FeeLedger, SpendLedger, PasskeyStore {
   private readonly db: DatabaseSync;
 
   constructor(path: string) {
@@ -19,10 +22,23 @@ export class Store implements SecretStore, FeeLedger, SpendLedger {
       CREATE TABLE IF NOT EXISTS nominee_secret (
         estate_index TEXT NOT NULL,
         estate_subindex TEXT NOT NULL,
-        item_id INTEGER NOT NULL,
+        commitment BLOB NOT NULL CHECK (length(commitment) = 32),
         salt BLOB NOT NULL CHECK (length(salt) = 32),
         attribute TEXT NOT NULL,
-        PRIMARY KEY (estate_index, estate_subindex, item_id)
+        PRIMARY KEY (estate_index, estate_subindex, commitment)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS passkey (
+        id TEXT PRIMARY KEY,
+        account TEXT NOT NULL,
+        public_key BLOB NOT NULL,
+        counter INTEGER NOT NULL,
+        transports TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS passkey_account ON passkey (account);
+      CREATE TABLE IF NOT EXISTS session (
+        token_hash TEXT PRIMARY KEY,
+        account TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS release_watch (
         estate_index TEXT NOT NULL,
@@ -40,18 +56,51 @@ export class Store implements SecretStore, FeeLedger, SpendLedger {
     `);
   }
 
-  putSecret(estate: EstateRef, itemId: number, secret: NomineeSecret): void {
+  putSecret(estate: EstateRef, commitment: Uint8Array, secret: NomineeSecret): void {
     this.db
       .prepare("INSERT INTO nominee_secret VALUES (?, ?, ?, ?, ?)")
-      .run(String(estate.index), String(estate.subindex), itemId, secret.salt, secret.attribute);
+      .run(String(estate.index), String(estate.subindex), commitment, secret.salt, secret.attribute);
   }
 
-  get(estate: EstateRef, itemId: number): NomineeSecret | undefined {
+  get(estate: EstateRef, commitment: Uint8Array): NomineeSecret | undefined {
     const row = this.db
-      .prepare("SELECT salt, attribute FROM nominee_secret WHERE estate_index = ? AND estate_subindex = ? AND item_id = ?")
-      .get(String(estate.index), String(estate.subindex), itemId) as { salt: Uint8Array; attribute: string } | undefined;
+      .prepare("SELECT salt, attribute FROM nominee_secret WHERE estate_index = ? AND estate_subindex = ? AND commitment = ?")
+      .get(String(estate.index), String(estate.subindex), commitment) as { salt: Uint8Array; attribute: string } | undefined;
     if (!row || !(COMMITTED_ATTRIBUTES as readonly string[]).includes(row.attribute)) return undefined;
     return { salt: new Uint8Array(row.salt), attribute: row.attribute as CommittedAttribute };
+  }
+
+  addPasskey(c: WebAuthnCredential & { account: string }): void {
+    this.db.prepare("INSERT INTO passkey VALUES (?, ?, ?, ?, ?)").run(c.id, c.account, c.publicKey, c.counter, JSON.stringify(c.transports ?? []));
+  }
+
+  passkey(id: string): (WebAuthnCredential & { account: string }) | undefined {
+    const r = this.db.prepare("SELECT * FROM passkey WHERE id = ?").get(id) as { id: string; account: string; public_key: Uint8Array; counter: number; transports: string } | undefined;
+    if (!r) return undefined;
+    return { id: r.id, account: r.account, publicKey: new Uint8Array(r.public_key), counter: r.counter, transports: JSON.parse(r.transports) as string[] };
+  }
+
+  passkeysOf(account: string): WebAuthnCredential[] {
+    const rows = this.db.prepare("SELECT id FROM passkey WHERE account = ?").all(account) as { id: string }[];
+    return rows.map((r) => this.passkey(r.id)!);
+  }
+
+  setCounter(id: string, counter: number): void {
+    this.db.prepare("UPDATE passkey SET counter = ? WHERE id = ?").run(counter, id);
+  }
+
+  addSession(tokenHash: string, account: string, expiresAt: number): void {
+    this.db.prepare("DELETE FROM session WHERE expires_at < ?").run(Date.now());
+    this.db.prepare("INSERT INTO session VALUES (?, ?, ?)").run(tokenHash, account, expiresAt);
+  }
+
+  session(tokenHash: string): { account: string; expiresAt: number } | undefined {
+    const r = this.db.prepare("SELECT account, expires_at FROM session WHERE token_hash = ?").get(tokenHash) as { account: string; expires_at: number } | undefined;
+    return r ? { account: r.account, expiresAt: r.expires_at } : undefined;
+  }
+
+  dropSession(tokenHash: string): void {
+    this.db.prepare("DELETE FROM session WHERE token_hash = ?").run(tokenHash);
   }
 
   /** The payment that bought this estate's setup, if any. */
