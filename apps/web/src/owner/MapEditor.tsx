@@ -4,6 +4,7 @@ import { formatCcd, parseCcd } from "../estate/ccd";
 import { NO_SEALED_NOTE, commitNominee, type EstateRef } from "../estate/flows";
 import type { Api } from "../estate/api";
 import type { NewItem } from "../estate/contract";
+import { COPY, errorText } from "../copy";
 
 export interface DraftItem {
   label: string;
@@ -20,7 +21,7 @@ export const toNewItems = (d: DraftItem[]): NewItem[] =>
 const ATTRIBUTE_LABEL: Record<CommittedAttribute, string> = { idDocNo: "ID document number", nationalIdNo: "National ID number" };
 
 /**
- * Adds items to a draft map. For each heir the owner types the document
+ * Adds valuables (contract items) to a draft list. For each heir the owner types the document
  * number, sees the normalised value, and confirms it; only then does the
  * backend draw a salt and return the commitment. Nothing goes on-chain here.
  */
@@ -46,11 +47,11 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
     setError("");
     try {
       if (kind === "Ccd") parseCcd(amount);
-      if (!label.trim()) throw new Error("Give the item a name.");
-      if (!normalised) throw new Error("Enter the heir's document number.");
+      if (!label.trim()) throw new Error(COPY.nameMissing);
+      if (!normalised) throw new Error(COPY.numberMissing);
       setChecking(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   };
 
@@ -59,11 +60,11 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
     setError("");
     try {
       const r = await commitNominee(api, estate, attribute, value);
-      if (r.normalised !== normalised) throw new Error("The server read the number differently. Nothing was saved; please re-enter it.");
+      if (r.normalised !== normalised) throw new Error(COPY.serverReadDifferently);
       onAdd({ label: label.trim(), kind, amountMicroCcd: kind === "Ccd" ? parseCcd(amount) : 0n, attribute, normalised, commitmentHex: r.commitmentHex });
       reset();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -71,38 +72,41 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
 
   return (
     <section>
-      <h2>Family map (draft)</h2>
+      <h2>{COPY.yourValuables}</h2>
       {items.length === 0 ? (
-        <p>No items yet.</p>
+        <>
+          <p>{COPY.noValuables}</p>
+          <p>{COPY.firstValuableHint}</p>
+        </>
       ) : (
         <ol>
           {items.map((i, n) => (
             <li key={i.commitmentHex}>
-              {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : "held elsewhere"}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}{" "}
-              <button onClick={() => onRemove(n)}>Remove</button>
+              {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}{" "}
+              <button onClick={() => onRemove(n)}>{COPY.remove}</button>
             </li>
           ))}
         </ol>
       )}
 
-      <h3>Add an item</h3>
+      <h3>{COPY.addValuable}</h3>
       <label>
-        Name <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={checking} />
+        {COPY.name} <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={checking} />
       </label>
       <label>
-        Kind{" "}
+        {COPY.kind}{" "}
         <select value={kind} onChange={(e) => setKind(e.target.value as "Ccd" | "OffChain")} disabled={checking}>
-          <option value="Ccd">CCD held by the estate</option>
-          <option value="OffChain">Held elsewhere</option>
+          <option value="Ccd">{COPY.kindCcd}</option>
+          <option value="OffChain">{COPY.kindElsewhere}</option>
         </select>
       </label>
       {kind === "Ccd" && (
         <label>
-          Amount (CCD) <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={checking} />
+          {COPY.amountCcd} <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={checking} />
         </label>
       )}
       <label>
-        Heir identified by{" "}
+        {COPY.heirIdentifiedBy}{" "}
         <select value={attribute} onChange={(e) => setAttribute(e.target.value as CommittedAttribute)} disabled={checking}>
           {COMMITTED_ATTRIBUTES.map((a) => (
             <option key={a} value={a}>
@@ -112,22 +116,22 @@ export function MapEditor({ api, estate, items, onAdd, onRemove }: { api: Api; e
         </select>
       </label>
       <label>
-        Heir's {ATTRIBUTE_LABEL[attribute]} <input autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} disabled={checking} />
+        {COPY.heirsNumber(ATTRIBUTE_LABEL[attribute])} <input autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} disabled={checking} />
       </label>
 
       {!checking ? (
-        <button onClick={review}>Review</button>
+        <button onClick={review}>{COPY.review}</button>
       ) : (
         <div role="group" aria-label="Confirm the heir's number">
           <p>
-            Balcon will match the heir by exactly this value: <strong><code>{normalised}</code></strong>
+            {COPY.matchExactly} <strong><code>{normalised}</code></strong>
           </p>
-          <p>Spaces and dashes are removed and letters are uppercased. Check it against the heir's document.</p>
+          <p>{COPY.normalisedNote}</p>
           <button disabled={busy} onClick={() => void confirm()}>
-            Confirm and add
+            {COPY.confirmAdd}
           </button>
           <button disabled={busy} onClick={() => setChecking(false)}>
-            Edit
+            {COPY.edit}
           </button>
         </div>
       )}

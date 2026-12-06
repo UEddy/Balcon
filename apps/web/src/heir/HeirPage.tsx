@@ -4,6 +4,7 @@ import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
 import { claimItem, type EstateRef } from "../estate/flows";
+import { COPY, errorText } from "../copy";
 
 interface EstateJson {
   status: { kind: string; since?: string };
@@ -11,13 +12,9 @@ interface EstateJson {
   items: { id: number; kind: string; amountMicroCcd: string; attestation: { heir: string; at: string } | null; released: boolean }[];
 }
 
-const STEP_TEXT = {
-  anchoring: "Anchoring your proof request on testnet.",
-  "waiting-for-app": "Open the Concordium ID app and approve the request.",
-  checking: "Checking your proof and attesting your claim on-chain.",
-} as const;
+const STEP_TEXT = COPY.heirSteps;
 
-/** Parses an estate link such as /heir?estate=7001&item=0. */
+/** Parses a claim link such as /heir?estate=7001&item=0 (URL keeps the technical names). */
 export function readClaimLink(search: string): { estate?: EstateRef; itemId?: number } {
   const q = new URLSearchParams(search);
   const index = q.get("estate");
@@ -45,7 +42,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
     try {
       if (estate) setView(ok<EstateJson>(await fetchApi.get(`/api/estates/${estate.index}/${estate.subindex}`)));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   };
 
@@ -57,7 +54,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       setResult(await claimItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep));
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setStep(undefined);
     }
@@ -65,33 +62,33 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
 
   return (
     <main>
-      <h1>Balcon: claim as an heir</h1>
-      <p>You need no CCD and sign no transaction. You approve one proof in the Concordium ID app, revealing your document number only to the executor, which checks it against the owner's sealed record.</p>
+      <h1>{COPY.heirTitle}</h1>
+      <p>{COPY.heirIntro}</p>
 
       <section>
         <label>
-          Estate number <input value={index} onChange={(e) => setIndex(e.target.value.trim())} />
+          {COPY.heirNumber} <input value={index} onChange={(e) => setIndex(e.target.value.trim())} />
         </label>
         <button disabled={!estate} onClick={() => void load()}>
-          Look up
+          {COPY.lookUp}
         </button>
       </section>
 
       {view && (
         <section>
           <p>
-            Status {view.status.kind}
+            {COPY.status[view.status.kind] ?? view.status.kind}
             {view.status.since ? ` since ${new Date(view.status.since).toLocaleString()}` : ""}.
           </p>
-          {view.status.kind !== "Challenge" && <p>Claims open once the owner has missed their check-in and the estate is in Challenge.</p>}
+          {view.status.kind !== "Challenge" && <p>{COPY.claimsNotOpen}</p>}
           <ol>
             {view.items.map((i) => (
               <li key={i.id}>
-                Item {i.id}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : "held elsewhere"}{" "}
-                {i.released ? "(released)" : i.attestation ? `(claimed by ${i.attestation.heir}; released after the challenge period)` : null}
+                Valuable {i.id + 1}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}{" "}
+                {i.released ? `(${COPY.handedOver})` : i.attestation ? `(${COPY.claimedBy(i.attestation.heir)})` : null}
                 {view.status.kind === "Challenge" && !i.attestation && !i.released && (
                   <button disabled={!connected || !!step} onClick={() => void claim(i.id)}>
-                    Claim this item
+                    {COPY.claim}
                   </button>
                 )}
               </li>
@@ -103,11 +100,11 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       <section>
         {connected ? (
           <p>
-            Concordium ID app connected. <button onClick={() => void wallet.disconnect()}>Disconnect</button>
+            {COPY.idAppConnected} <button onClick={() => void wallet.disconnect()}>{COPY.disconnect}</button>
           </p>
         ) : (
           <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
-            Connect Concordium ID app
+            {COPY.connectIdApp}
           </button>
         )}
         {state.status === "error" && <p role="alert">{state.message}</p>}
@@ -116,14 +113,14 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       {step && <p>{STEP_TEXT[step]}</p>}
       {result && (
         <section>
-          <h2>Claim attested</h2>
+          <h2>{COPY.claimDone}</h2>
           <p>
-            Payout account (the one behind your proof): <code>{result.heir}</code>
+            {COPY.payoutAccount} <code>{result.heir}</code>
           </p>
           <p>
-            Proof request anchor <code>{result.requestAnchorTx}</code>, audit anchor <code>{result.auditAnchorTx}</code>, attestation <code>{result.attestTx}</code>
+            On-chain record: proof request <code>{result.requestAnchorTx}</code>, proof check <code>{result.auditAnchorTx}</code>, claim <code>{result.attestTx}</code>
           </p>
-          <p>The executor releases the item after the challenge period, if the owner does not check in first.</p>
+          <p>{COPY.releaseAfterWait}</p>
         </section>
       )}
       {error && <p role="alert">{error}</p>}
