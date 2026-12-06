@@ -68,7 +68,10 @@ async function main(): Promise<void> {
     limit: (key) => authLimiter.take(key),
   });
   // Loaded now so a bad key stops startup; used to open notes only after release.
-  const notesKey = await loadNotesKey(config.BALCON_NOTES_KEY);
+  const notesKey = await loadNotesKey(config.BALCON_NOTES_KEY).catch(() => {
+    console.error("BALCON_NOTES_KEY is not a P-256 private key in PKCS#8 DER, base64 on one line");
+    process.exit(1);
+  });
   const notesPublicKeyHex = Buffer.from(notesKey.publicRaw).toString("hex");
   const noteLimiter = new RateLimiter(60, 2000, 3_600_000);
   const nominees = {
