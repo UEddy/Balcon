@@ -4,9 +4,11 @@ import { fetchApi } from "../estate/api";
 import { checkIn, realWaiter, sendHeartbeat, setHeartbeatKey, type EstateRef, type FlowWallet } from "../estate/flows";
 import { ed25519Supported, getOrCreateKey, indexedDbKeyStore, keyId, publicKeyHex, signHeartbeat, type KeyStore } from "../heartbeat/deviceKey";
 import { heartbeatState } from "../heartbeat/state";
+import { formatSpan, liveness, type Liveness } from "../heartbeat/liveness";
 import type { EstateJson } from "./OwnerPage";
 
 const NETWORK = "testnet" as const;
+const TICK_MS = 15_000;
 /** This browser's device keys, shared with the setup screen. */
 export const keyStore: KeyStore = indexedDbKeyStore();
 
@@ -26,6 +28,12 @@ export function CheckInPanel(props: {
   const { estate, view, loggedIn, busy, run, flowWallet, refresh } = props;
   const [supported, setSupported] = useState<boolean>();
   const [localKeyHex, setLocalKeyHex] = useState<string>();
+  // Re-checks the clock so warnings appear as the deadline nears, without a reload.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -49,7 +57,7 @@ export function CheckInPanel(props: {
     supported,
     loggedIn,
     status: view.status.kind,
-    overdue: Date.now() > deadline,
+    overdue: now > deadline,
     chainKeyHex: view.heartbeatKeyHex,
     localKeyHex,
     streak: view.heartbeatStreak,
@@ -91,10 +99,25 @@ export function CheckInPanel(props: {
     });
 
   const canWallet = view.status.kind !== "Settled";
+  const watch = liveness({
+    status: view.status.kind,
+    lastCheckinMs: view.lastCheckin ? new Date(view.lastCheckin).getTime() : 0,
+    checkinIntervalMs: Number(view.checkinIntervalMs),
+    challengePeriodMs: Number(view.challengePeriodMs),
+    attestedAtMs: view.items.flatMap((i) => {
+      const at = (i.attestation as { at?: string } | null)?.at;
+      return !i.released && at ? [new Date(at).getTime()] : [];
+    }),
+    heartbeatKeySet: !!view.heartbeatKeyHex,
+    streak: view.heartbeatStreak,
+    maxStreak: view.maxHeartbeatStreak,
+    now,
+  });
 
   return (
     <div>
-      {view.status.kind === "Active" && <p>{COPY.nextDue(new Date(deadline).toLocaleString())}</p>}
+      <LivenessWarning watch={watch} />
+      {watch.level === "ok" && <p>{COPY.nextDue(new Date(deadline).toLocaleString())}</p>}
       {state.kind === "ready" && (
         <>
           {state.lastBeforeCap ? <p role="status">{COPY.oneTap.lastBeforeCap}</p> : <p>{COPY.oneTap.left(state.left)}</p>}
@@ -105,7 +128,6 @@ export function CheckInPanel(props: {
       )}
       {state.kind === "unsupported" && <p>{COPY.oneTap.unsupported}</p>}
       {state.kind === "not-active" && <p>{COPY.oneTap.notActive}</p>}
-      {state.kind === "overdue" && <p role="status">{COPY.oneTap.overdue}</p>}
       {state.kind === "login-needed" && <p>{COPY.oneTap.loginNeeded}</p>}
       {state.kind === "cap-reached" && <p role="status">{COPY.oneTap.capReached}</p>}
       {state.kind === "not-set" && (
@@ -140,4 +162,31 @@ export function CheckInPanel(props: {
       )}
     </div>
   );
+}
+
+/** The liveness watch's warning, shown above the check-in buttons. */
+export function LivenessWarning({ watch }: { watch: Liveness }) {
+  const at = (ms: number) => new Date(ms).toLocaleString();
+  switch (watch.level) {
+    case "none":
+    case "ok":
+      return null;
+    case "soon":
+    case "urgent":
+      return (
+        <p role={watch.level === "urgent" ? "alert" : "status"}>
+          {(watch.level === "urgent" ? COPY.liveness.urgent : COPY.liveness.soon)(formatSpan(watch.leftMs), at(watch.deadlineMs))}
+          {watch.walletOnly ? ` ${COPY.liveness.walletOnly}` : ""}
+        </p>
+      );
+    case "overdue":
+      return <p role="alert">{COPY.liveness.overdue(at(watch.deadlineMs))}</p>;
+    case "claims-open":
+      return (
+        <p role="alert">
+          {COPY.liveness.claimsOpen}
+          {watch.firstHandoverMs !== undefined ? ` ${COPY.liveness.claimed(watch.claimed, at(watch.firstHandoverMs))}` : ""}
+        </p>
+      );
+  }
 }

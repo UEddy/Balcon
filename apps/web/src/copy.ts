@@ -62,6 +62,15 @@ export const COPY = {
     left: (n: number) => `${n} one-tap check-in${n === 1 ? "" : "s"} left before your wallet is needed.`,
   },
   nextDue: (when: string) => `Next check-in due by ${when}.`,
+  liveness: {
+    soon: (left: string, when: string) => `Check in soon: ${left} left (due by ${when}).`,
+    urgent: (left: string, when: string) => `Check in now: only ${left} left (due by ${when}). If you miss it, your heirs can start claiming.`,
+    walletOnly: "Your next check-in must come from your wallet.",
+    overdue: (when: string) =>
+      `Your check-in was due by ${when}. Your heirs can start claiming at any moment. Check in with your wallet now; one-tap check-in no longer works.`,
+    claimsOpen: "Your check-ins stopped, so your heirs can claim now. If you are here, check in with your wallet: it cancels every claim not yet handed over.",
+    claimed: (n: number, when: string) => `${n} valuable${n === 1 ? " has" : "s have"} been claimed. The first handover is due at ${when}.`,
+  },
   working: "Working: confirm in your wallet if it asks, then wait for finalization.",
   // Valuables list and editor
   noValuables: "No valuables yet.",
