@@ -377,6 +377,12 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 - **The answer:** once Protocol-Level Locks reach mainnet (27 Jan 2027), estates can hold protocol-level stablecoins such as EURQ instead of CCD. An owner who already holds stablecoins, or buys them through an on-ramp, funds the estate in money they understand rather than a niche token. This is the first milestone in the path to production.
 - **Verify before writing it:** recheck the Locks mainnet date, the Concordex shutdown and EURQ's status against official Concordium sources, and cite them in the README. Do not name exchanges or on-ramps for CCD unless they are verified from official sources at the time of writing.
 
+**Path to mainnet: salt custody and backup**
+
+- **Today (testnet):** nominee salts exist only in the backend's SQLite database on the droplet. Losing them means no heir can ever match a commitment, so every estate's nominees would have to be re-committed while the owner is alive.
+- **Nightly backup:** `deploy/backup.mjs`, run by `balcon-backup.timer`, takes an online SQLite snapshot, checks its integrity, encrypts it with AES-256-GCM under `BALCON_BACKUP_KEY` (an environment variable on the droplet, never in git) and writes it to `BALCON_BACKUP_DIR`, a location off the droplet that is still to be chosen. `deploy/restore-backup.mjs` decrypts a backup and refuses altered files or a wrong key. A copy of the key must be kept off the droplet.
+- **Before mainnet:** choose the off-droplet backup location, rehearse a restore, keep the backup key in a separate custody from the droplet, and decide whether salts move to a hardware-backed key store or are split between custodians, so no single machine or person holds every salt.
+
 ## Milestones (UTC)
 
 | When | Work |
@@ -400,7 +406,7 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 | Public repo | `UEddy/Balcon`: contract, tests, executor backend, sponsor service, web app, README with setup and honest limits | Opens logged out; no secrets (gitleaks clean); no tool attribution; no dashes |
 | Demo video (max 3:00) | Before: a family can't find the gold. Shift: Balcon. After: owner goes quiet, heir proves identity with no CCD, gets paid, receives the map. Made in Remotion with an ElevenLabs voiceover | Under 3:00, public link, opens logged out |
 | CCDExplorer link | The testnet contract instance, showing deposit, challenge, attestation and release events | Opens logged out, shows the full run |
-| Path to production | Mainnet registry 10082, real Concordium ID, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
+| Path to production | Mainnet registry 10082, real Concordium ID, salt custody and backup, the funding story (only the owner funds; CCD friction today; stablecoin estates such as EURQ once Locks reach mainnet 27 Jan 2027), executor fee model, partner route via notaries and diaspora banking apps | Every claim has a date or a source |
 
 ## Login and signing (decided)
 
