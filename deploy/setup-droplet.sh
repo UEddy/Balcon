@@ -26,7 +26,7 @@ fi
 
 echo "== Packages"
 apt-get update
-apt-get install -y caddy curl xz-utils ca-certificates
+apt-get install -y caddy curl xz-utils ca-certificates openssl ufw
 caddy version
 
 echo "== Node $NODE_VERSION"
@@ -67,10 +67,31 @@ systemctl daemon-reload
 systemctl enable balcon-backend
 systemctl enable --now balcon-backup.timer
 
+echo "== Firewall: SSH, and 80/443 for Caddy (80 is needed for the certificate challenge)"
+ufw allow OpenSSH
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
+ufw status
+
 echo "== Caddy for $HOST"
 sed "s/BALCON_API_HOST/$HOST/" "$HERE/Caddyfile" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl restart caddy
+
+echo "== Certificate: must come from Let's Encrypt"
+issuer=""
+for _ in $(seq 1 30); do
+  issuer="$(echo | openssl s_client -connect "$HOST:443" -servername "$HOST" 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null || true)"
+  [ -n "$issuer" ] && break
+  sleep 4
+done
+if ! grep -q "Let's Encrypt" <<<"$issuer"; then
+  echo "STOP: no Let's Encrypt certificate for $HOST (issuer: '${issuer:-none}')."
+  echo "Caddy log:"; journalctl -u caddy -n 40 --no-pager
+  exit 1
+fi
+echo "Certificate issuer: $issuer"
 
 echo "Done. API host for vercel.json: $HOST"
 echo "Backups run nightly once /etc/balcon/backup.env is filled in; test one with: sudo systemctl start balcon-backup && journalctl -u balcon-backup -n 5"
