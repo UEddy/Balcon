@@ -44,7 +44,7 @@ export function LandingPage() {
             {L.title} <em>{L.titleEm}</em>
           </h1>
           <p className="lede rise d2">{L.lede}</p>
-          <div className="rise d3">
+          <div className="hero-actions rise d3">
             <Actions />
           </div>
         </div>

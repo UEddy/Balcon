@@ -267,7 +267,7 @@ export const COPY = {
     eyebrow: "Inheritance on Concordium",
     title: "Everything you leave reaches",
     titleEm: "the right person.",
-    lede: "Choose who receives each of your valuables. If your check-ins stop, Balcon hands each one only to the person who proves who they are with Concordium ID.",
+    lede: "Choose who receives each of your valuables. If your check-ins stop, Balcon hands each one only to the person who proves their identity with Concordium ID.",
     start: "Set up your valuables",
     heir: "I was named as an heir",
     before: {
@@ -279,7 +279,7 @@ export const COPY = {
       num: "02 The shift",
       title: "Check in while you can. Balcon takes it from there.",
       steps: [
-        { k: "Choose", title: "Name who receives each one", body: "Add each valuable, the person it is for, and a note sealed in your browser: where it is, who holds the key. CCD can stay in Balcon's contract." },
+        { k: "Choose", title: "Name who receives it", body: "Add each valuable, the person it is for, and a note sealed in your browser: where it is, who holds the key. CCD can wait in a contract that pays only your heir." },
         { k: "Check in", title: "Tap to check in", body: "One tap, signed by a key that never leaves your device. Miss your check-ins and claims open after a waiting period you choose." },
         { k: "Prove", title: "Your heir proves it is them", body: "With the Concordium ID app, against the ID document number you recorded. No match, no handover." },
       ],

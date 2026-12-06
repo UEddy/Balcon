@@ -601,29 +601,74 @@ pre,
   max-width: 440px;
 }
 @media (min-width: 960px) {
+  /* The text block's children join the hero grid, so the animation can sit
+     beside the headline and centre on it, with the lede and buttons below. */
   .hero {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: clamp(40px, 6vw, 96px);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(480px, 0.9fr);
+    grid-template-areas: "eyebrow visual" "title visual" "lede ." "actions .";
+    column-gap: clamp(40px, 5vw, 80px);
+    row-gap: 0;
+  }
+  .hero-text {
+    display: contents;
+  }
+  .hero .eyebrow {
+    grid-area: eyebrow;
+  }
+  .hero h1 {
+    grid-area: title;
+  }
+  .hero .lede {
+    grid-area: lede;
+  }
+  .hero .hero-actions {
+    grid-area: actions;
   }
   .hero-visual {
+    grid-area: visual;
+    align-self: center;
     max-width: none;
   }
 }
 
 /* The hero animation. Its static drawing is the final frame. */
 .hero-anim {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.ha-row {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
+  margin: 6px 0 14px;
+}
+.ha-rail-row {
+  margin: 4px 0 6px;
 }
 .ha-label {
   font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  fill: var(--muted);
+  color: var(--muted);
+}
+.ha-verified-label {
+  align-self: flex-end;
+  margin-top: -8px;
+  transform-origin: center;
+}
+.ha-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (min-width: 960px) {
+  .ha-label {
+    font-size: 13px;
+  }
 }
 .ha-tick {
   stroke: var(--ink);
