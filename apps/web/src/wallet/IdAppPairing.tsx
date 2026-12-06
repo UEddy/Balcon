@@ -24,7 +24,7 @@ export function IdAppPairing({
   }, [link]);
   return (
     <div>
-      {src ? <img src={src} width={240} height={240} alt={texts.alt} /> : <p>{COPY.idAppQrDrawing}</p>}
+      {src ? <img className="qr" src={src} width={240} height={240} alt={texts.alt} /> : <p>{COPY.idAppQrDrawing}</p>}
       <p>{texts.scan}</p>
       <p>
         <a href={link}>{texts.open}</a> <button onClick={() => wallet.cancelConnect()}>{COPY.cancel}</button>

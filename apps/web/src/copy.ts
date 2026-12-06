@@ -52,7 +52,7 @@ export const COPY = {
     setUpDone: "One-tap check-in is ready on this device.",
     turnedOff: "One-tap check-in is off.",
     checkedIn: "Checked in.",
-    intro: "After you log in with your passkey, one tap checks you in. No wallet needed.",
+    intro: "After you log in with your passkey, one tap checks you in without your wallet.",
     unsupported: "This browser can't keep a secure device key, so check in with your wallet.",
     notActive: "Only a wallet check-in counts right now.",
     overdue: "The check-in deadline has passed. Only a wallet check-in counts now.",
@@ -251,6 +251,7 @@ export const COPY = {
     validRange: (from: string, to: string, thisMonth: boolean) => `${from} to ${to}${thisMonth ? "" : " (not valid this month)"}`,
     refused: (why: string) => `Proof refused: ${why}`,
   },
+  theme: { toDark: "Switch to dark theme", toLight: "Switch to light theme" },
   nav: {
     label: "Main",
     home: "Balcon home",
@@ -260,7 +261,7 @@ export const COPY = {
     testnet: "Testnet",
   },
   footer: {
-    testnet: "Concordium testnet only. Test CCD, test identities, fake demo notes.",
+    testnet: "Concordium testnet only. The CCD and identities are test ones, and the demo notes are made up.",
     source: "Source code",
   },
   landing: {
@@ -272,22 +273,23 @@ export const COPY = {
     heir: "I was named as an heir",
     before: {
       num: "01 Before",
-      title: "Most valuables are not lost. They are never found.",
-      body: "A safe deposit box nobody knew about. An account behind a password that left with its owner. CCD in a wallet no one can open. Families search for months, and some of it is never found.",
+      title: "Most of what we own lives in our heads.",
+      body: "Which bank, which drawer, which app, which password. When we're gone, that knowledge goes with us, unless we write it down for someone.",
     },
     shift: {
       num: "02 The shift",
-      title: "Check in while you can. Balcon takes it from there.",
+      title: "You check in. If the check-ins stop, Balcon starts the handover.",
       steps: [
         { k: "Choose", title: "Name who receives it", body: "Add each valuable, the person it is for, and a note sealed in your browser: where it is, who holds the key. CCD can wait in a contract that pays only your heir." },
         { k: "Check in", title: "Tap to check in", body: "One tap, signed by a key that never leaves your device. Miss your check-ins and claims open after a waiting period you choose." },
-        { k: "Prove", title: "Your heir proves it is them", body: "With the Concordium ID app, against the ID document number you recorded. No match, no handover." },
+        { k: "Prove", title: "Your heir proves it is them", body: "With the Concordium ID app, against the ID document number you recorded. If the numbers differ, Balcon hands nothing over." },
       ],
     },
     after: {
       num: "03 After",
-      title: "The right person receives it, with everything they need.",
-      body: "When the waiting period passes, the contract hands each valuable to the heir who proved their identity. They get your note, a step-by-step handover plan, letters ready to send, and answers to their questions. Every step is recorded on the Concordium blockchain.",
+      title: "Your heir receives the valuable and your note on where to find it.",
+      handover: "A valuable moves from you to your heir.",
+      body: "When the waiting period passes, the contract hands each valuable to the heir who proved their identity. They get your note, a step-by-step handover plan, letters ready to send, and answers to their questions. Each claim and each handover is recorded on the Concordium blockchain.",
     },
     trust: {
       num: "04 Trust",
@@ -310,7 +312,7 @@ export const COPY = {
     },
     pros: {
       num: "06 For professionals",
-      title: "For notaries, lawyers and wealth managers.",
+      title: "For professionals who handle inheritances.",
       body: "Professional executor licences are on the path to mainnet: run Balcon for your clients, with your name on the handover. They are not offered on testnet.",
     },
     close: "Start with one valuable.",
