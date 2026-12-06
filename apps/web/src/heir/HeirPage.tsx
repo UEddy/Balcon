@@ -6,6 +6,7 @@ import { formatCcd } from "../estate/ccd";
 import { claimItem, handoverPlan, type ClaimResult, type EstateRef, type HandoverPlan } from "../estate/flows";
 import { handoverToken, saveHandoverToken } from "./handoverToken";
 import { COPY, errorText } from "../copy";
+import { IdAppPairing } from "../wallet/IdAppPairing";
 import { readClaimLink } from "./claimLink";
 
 interface EstateJson {
@@ -121,7 +122,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             {COPY.connectIdApp}
           </button>
         )}
-        {!connected && <p>{COPY.idAppScan}</p>}
+        {!connected && (state.status === "connecting" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>)}
         {state.status === "error" && <p role="alert">{state.message}</p>}
       </section>
 

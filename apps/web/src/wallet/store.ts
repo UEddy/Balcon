@@ -12,7 +12,8 @@ export type WalletKind = "browser" | "walletconnect" | "idapp";
 
 export type WalletState =
   | { status: "idle" }
-  | { status: "connecting"; kind: WalletKind }
+  /** pairingLink: the ID app's concordiumidapp://wc?uri=... link while it waits to be scanned or tapped. */
+  | { status: "connecting"; kind: WalletKind; pairingLink?: string }
   | { status: "connected"; kind: WalletKind; account: string | undefined; onTestnet: boolean }
   | { status: "error"; kind: WalletKind; message: string };
 
@@ -24,9 +25,11 @@ export interface ConnectorHandle {
   connectionId?(connection: WalletConnection): string;
   /** Sends a V1 verification request (as JSON) and returns the presentation JSON. */
   requestPresentationV1?(connection: WalletConnection, request: unknown): Promise<unknown>;
+  /** Stops a connection attempt that shows its own pairing link. */
+  cancelConnect?(): void;
 }
 
-export type ConnectorFactory = (kind: WalletKind, delegate: WalletConnectionDelegate) => Promise<ConnectorHandle>;
+export type ConnectorFactory = (kind: WalletKind, delegate: WalletConnectionDelegate, onPairingLink: (link: string | undefined) => void) => Promise<ConnectorHandle>;
 
 export class WalletError extends Error {
   constructor(
@@ -80,7 +83,7 @@ export class WalletStore implements WalletConnectionDelegate {
     try {
       let handle = this.connectors.get(kind);
       if (!handle) {
-        handle = await this.factory(kind, this);
+        handle = await this.factory(kind, this, (link) => this.setPairingLink(kind, link));
         this.connectors.set(kind, handle);
       }
       const connection = await handle.connector.connect();
@@ -97,6 +100,17 @@ export class WalletStore implements WalletConnectionDelegate {
       this.connection = undefined;
       this.set({ status: "error", kind, message: e instanceof Error ? e.message : String(e) });
     }
+  }
+
+  private setPairingLink(kind: WalletKind, link: string | undefined): void {
+    if (this.state.status !== "connecting" || this.state.kind !== kind) return;
+    this.set(link ? { status: "connecting", kind, pairingLink: link } : { status: "connecting", kind });
+  }
+
+  /** Cancels a connection attempt that is waiting on the user (the ID app's QR code). */
+  cancelConnect(): void {
+    if (this.state.status !== "connecting") return;
+    this.connectors.get(this.state.kind)?.cancelConnect?.();
   }
 
   async disconnect(): Promise<void> {
