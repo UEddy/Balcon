@@ -11,6 +11,7 @@ import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js"
 import { SpendCapReached } from "./spendCap.js";
 import { AuthRefused, WalletSignature, clearedSessionCookie, readSessionCookie, sessionCookie, type AuthService } from "./auth.js";
 import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
+import type { EstateJson, TxJson } from "./reads.js";
 import { PAYMENT_HEADERS, encodeHeader, type SetupOutcome } from "./x402.js";
 import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
@@ -39,6 +40,11 @@ export interface AppDeps {
   heartbeat: {
     check(req: HeartbeatRequest): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
     submit(req: HeartbeatRequest): Promise<string>;
+  };
+  reads: {
+    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string };
+    estate(estate: { index: bigint; subindex: bigint }): Promise<EstateJson | undefined>;
+    tx(hashHex: string): Promise<TxJson>;
   };
   auth: AuthService;
   nominees: NomineeDeps;
@@ -74,6 +80,22 @@ export function createApp(deps: AppDeps) {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.get("/api/config", (_req, res) => {
+    res.json(deps.reads.config());
+  });
+
+  app.get("/api/estates/:index/:subindex", async (req, res) => {
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    const view = await deps.reads.estate(estate);
+    if (!view) throw new HttpError(404, "not-a-balcon-estate");
+    res.set("Cache-Control", "no-store").json(view);
+  });
+
+  app.get("/api/tx/:hash", async (req, res) => {
+    const { hash } = parse(z.object({ hash: z.string().regex(/^[0-9a-fA-F]{64}$/) }).strict(), req.params);
+    res.set("Cache-Control", "no-store").json(await deps.reads.tx(hash));
   });
 
   app.post("/api/claims/start", async (req, res) => {

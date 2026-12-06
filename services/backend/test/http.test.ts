@@ -22,6 +22,11 @@ async function start(over: Partial<AppDeps> = {}) {
     } as unknown as ClaimService,
     sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
     heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
+    reads: {
+      config: () => ({ network: "testnet", executor: OWNER, moduleRef: "ab".repeat(32), setupFeeMicroCcd: "5000000" }),
+      estate: async (e) => (e.index === 7001n ? ({ owner: OWNER } as never) : undefined),
+      tx: async () => ({ status: "pending" }),
+    },
     auth: {} as never,
     nominees: {} as never,
     setupFee: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
@@ -160,5 +165,14 @@ describe("http api", () => {
     expect(await post("/api/auth/login", { response: resp })).toEqual({ status: 401, body: { error: "passkey-not-verified" } });
     const ok = await fetch(base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response: { ...resp, id: "good" } }) });
     expect(ok.headers.get("set-cookie")).toMatch(/^balcon_session=c{1}d.*HttpOnly; Secure; SameSite=Strict/);
+  });
+
+  it("serves public reads: config, estate view (404 for other contracts) and transaction status", async () => {
+    const { base } = await start();
+    expect(await (await fetch(base + "/api/config")).json()).toMatchObject({ network: "testnet", setupFeeMicroCcd: "5000000" });
+    expect((await fetch(base + "/api/estates/7001/0")).status).toBe(200);
+    expect((await fetch(base + "/api/estates/1/0")).status).toBe(404);
+    expect(await (await fetch(base + "/api/tx/" + "ab".repeat(32))).json()).toEqual({ status: "pending" });
+    expect((await fetch(base + "/api/tx/xyz")).status).toBe(400);
   });
 });

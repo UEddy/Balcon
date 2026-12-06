@@ -11,6 +11,7 @@ import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
 import { IdTestService } from "./idtest.js";
 import { handleSetupFee } from "./x402.js";
+import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
 import { SpendCap } from "./spendCap.js";
@@ -73,6 +74,19 @@ function main() {
 
   const app = createApp({
     claims,
+    reads: {
+      config: () => ({
+        network: "testnet" as const,
+        executor: AccountAddress.toBase58(executor.address),
+        moduleRef: config.BALCON_MODULE_REF,
+        setupFeeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD.toString(),
+      }),
+      estate: async (estate) => {
+        if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+        return estateJson(estate, await sponsor.readEstate(estate));
+      },
+      tx: (hash) => txJson(grpc, hash),
+    },
     auth,
     nominees,
     setupFee: (estate, header) => handleSetupFee(setupFeeDeps, estate, header),
