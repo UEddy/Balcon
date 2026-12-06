@@ -3,6 +3,7 @@ import { AccountAddress } from "@concordium/web-sdk";
 import {
   ClaimRefused,
   ClaimService,
+  OPEN_MARGIN_MS,
   CompleteClaimBody,
   credentialValidInMonth,
   type CheckedCredential,
@@ -63,7 +64,7 @@ function fakeChain(opts: {
 } = {}) {
   const views = opts.views ?? [view()];
   let reads = 0;
-  const calls = { attest: [] as { itemId: number; heir: string; anchor: string }[], release: [] as number[], audit: 0, requests: [] as unknown[] };
+  const calls = { attest: [] as { itemId: number; heir: string; anchor: string }[], release: [] as number[], audit: 0, requests: [] as unknown[], opened: 0 };
   const chain: ClaimChain = {
     async anchorRequest(args) {
       calls.requests.push(args);
@@ -91,6 +92,10 @@ function fakeChain(opts: {
     async release(_e, itemId) {
       calls.release.push(itemId);
       return "44".repeat(32);
+    },
+    async openChallenge() {
+      calls.opened += 1;
+      return "66".repeat(32);
     },
   };
   return { chain, calls };
@@ -257,5 +262,28 @@ describe("release", () => {
     const { chain, calls } = fakeChain({ views: [view({ status: { kind: "Active" }, items: [attested(0, NOW - 999_999)] })] });
     expect(await new ClaimService(chain, secrets(), "r", () => NOW).releaseDue(ESTATE)).toEqual([]);
     expect(calls.release).toEqual([]);
+  });
+});
+
+describe("opening claims", () => {
+  const active = (lastCheckinMs: number) => view({ status: { kind: "Active" }, lastCheckin: new Date(lastCheckinMs) });
+  const interval = Number(view().checkinIntervalMs);
+
+  it("sends openChallenge only once the deadline plus the margin has passed", async () => {
+    const early = fakeChain({ views: [active(NOW - interval - OPEN_MARGIN_MS)] });
+    expect(await refusal(new ClaimService(early.chain, secrets(), "r", () => NOW).openClaims(ESTATE))).toBe("check-in-not-missed");
+    expect(early.calls.opened).toBe(0);
+
+    const late = fakeChain({ views: [active(NOW - interval - OPEN_MARGIN_MS - 1)] });
+    expect(await new ClaimService(late.chain, secrets(), "r", () => NOW).openClaims(ESTATE)).toEqual({ opened: true, tx: "66".repeat(32) });
+    expect(late.calls.opened).toBe(1);
+  });
+
+  it("does nothing when claims are already open, and refuses once everything is handed over", async () => {
+    const open = fakeChain();
+    expect(await new ClaimService(open.chain, secrets(), "r", () => NOW).openClaims(ESTATE)).toEqual({ opened: false });
+    const settled = fakeChain({ views: [view({ status: { kind: "Settled" } })] });
+    expect(await refusal(new ClaimService(settled.chain, secrets(), "r", () => NOW).openClaims(ESTATE))).toBe("estate-settled");
+    expect(open.calls.opened + settled.calls.opened).toBe(0);
   });
 });

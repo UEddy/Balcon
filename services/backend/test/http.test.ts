@@ -35,6 +35,7 @@ async function start(over: Partial<AppDeps> = {}) {
       status: () => ({ paidUntil: null, active: false, renewOpen: true, includesSetupFee: true, dueMicroCcd: "1500000000", setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000" }),
       pay: async () => ({ status: 402, body: { x402Version: 2, resource: { url: "u" }, accepts: [], error: "payment-required" } }),
     },
+    openClaims: async (e) => (e.index === 7001n ? { opened: true, tx: "66".repeat(32) } : e.index === 7002n ? { refused: "rate-limited" } : { refused: "not-a-balcon-estate" }),
     handover: async (token) => (token === "ab".repeat(32) ? { ok: true, plan: { valuable: "Valuable 1 of 1", steps: ["a", "b"], letter: { title: "t", body: "b" }, wording: "template", model: null, actionLogTx: null } } : { ok: false, reason: "bad-token" }),
     log: (l) => logs.push(l),
     ...over,
@@ -52,6 +53,13 @@ async function start(over: Partial<AppDeps> = {}) {
 const estate = { index: "7001", subindex: "0" };
 
 describe("http api", () => {
+  it("opens claims through the executor, with refusals mapped", async () => {
+    const { post } = await start();
+    expect(await post("/api/estates/7001/0/open-claims", {})).toEqual({ status: 200, body: { opened: true, tx: "66".repeat(32) } });
+    expect((await post("/api/estates/7002/0/open-claims", {})).status).toBe(429);
+    expect(await post("/api/estates/9/0/open-claims", {})).toEqual({ status: 404, body: { error: "not-a-balcon-estate" } });
+  });
+
   it("serves the handover plan for a token in the body only", async () => {
     const { post, base } = await start();
     expect((await post("/api/handover", { token: "ab".repeat(32) })).body).toMatchObject({ valuable: "Valuable 1 of 1", wording: "template" });

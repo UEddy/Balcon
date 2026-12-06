@@ -11,6 +11,8 @@ import { readClaimLink } from "./claimLink";
 
 interface EstateJson {
   status: { kind: string; since?: string };
+  lastCheckin: string;
+  checkinIntervalMs: string;
   challengePeriodMs: string;
   items: { id: number; kind: string; amountMicroCcd: string; attestation: { heir: string; at: string } | null; released: boolean }[];
 }
@@ -27,6 +29,8 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [result, setResult] = useState<ClaimResult>();
   const [plan, setPlan] = useState<HandoverPlan>();
   const [planLoading, setPlanLoading] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [openTx, setOpenTx] = useState<string>();
   const [error, setError] = useState("");
   const estate: EstateRef | undefined = /^\d+$/.test(index) ? { index, subindex: "0" } : undefined;
   const connected = state.status === "connected" && state.kind === "idapp";
@@ -53,6 +57,21 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       setError(errorText(e));
     } finally {
       setStep(undefined);
+    }
+  };
+
+  const openClaims = async () => {
+    if (!estate) return;
+    setError("");
+    setOpening(true);
+    try {
+      const r = ok<{ opened: boolean; tx?: string }>(await fetchApi.post(`/api/estates/${estate.index}/${estate.subindex}/open-claims`, {}));
+      if (r.tx) setOpenTx(r.tx);
+      await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -90,7 +109,22 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             {COPY.status[view.status.kind] ?? view.status.kind}
             {view.status.since ? ` since ${new Date(view.status.since).toLocaleString()}` : ""}.
           </p>
-          {view.status.kind !== "Challenge" && <p>{COPY.claimsNotOpen}</p>}
+          {view.status.kind === "Active" &&
+            (Date.now() > new Date(view.lastCheckin).getTime() + Number(view.checkinIntervalMs) ? (
+              <p>
+                {COPY.checkInMissed}{" "}
+                <button disabled={opening} onClick={() => void openClaims()}>
+                  {COPY.openClaims}
+                </button>
+              </p>
+            ) : (
+              <p>{COPY.claimsNotOpen}</p>
+            ))}
+          {openTx && (
+            <p>
+              {COPY.claimsOpened} <code>{openTx}</code>
+            </p>
+          )}
           <ol>
             {view.items.map((i, n) => (
               <li key={i.id}>
