@@ -1,6 +1,8 @@
 import { Composition } from "remotion";
 import { CheckInLoop } from "./CheckInLoop";
 import { ClaimLoop } from "./ClaimLoop";
+import { Promo } from "./promo/Promo";
+import { FPS, TOTAL } from "./promo/timeline";
 
 /** 720 x 960, 30 fps, 8 s each; one composition per loop and theme. */
 export function Root() {
@@ -16,6 +18,8 @@ export function Root() {
       <Composition id="hero-checkin-dark" component={CheckInLoop} defaultProps={{ theme: "dark" as const, bare: true }} {...common} />
       <Composition id="hero-claim-light" component={ClaimLoop} defaultProps={{ theme: "light" as const, bare: true }} {...common} />
       <Composition id="hero-claim-dark" component={ClaimLoop} defaultProps={{ theme: "dark" as const, bare: true }} {...common} />
+      {/* The promo, about 2 minutes 30 seconds, light only. */}
+      <Composition id="promo" component={Promo} width={1920} height={1080} fps={FPS} durationInFrames={TOTAL * FPS} />
     </>
   );
 }
