@@ -729,7 +729,7 @@ pre,
 .hero-visual::before {
   content: "";
   position: absolute;
-  inset: -25% -6%;
+  inset: -25% 0;
   z-index: -1;
   background: radial-gradient(closest-side, var(--glow), transparent);
   pointer-events: none;
@@ -742,6 +742,11 @@ body {
   overflow-x: clip;
 }
 @media (min-width: 960px) {
+  .hero-visual::before {
+    inset: -35% 0;
+  }
+}
+@media (min-width: 1200px) {
   .hero-visual::before {
     inset: -35% -12%;
   }
@@ -1988,11 +1993,11 @@ main.connect {
   content: "";
   position: absolute;
   z-index: -1;
-  top: 0;
-  bottom: 0;
-  left: -100vmax;
-  right: -100vmax;
+  inset: 0;
   background: var(--band-bg);
+  /* Full bleed without widening the page: a shadow adds no scroll width. */
+  box-shadow: 0 0 0 100vmax var(--band-bg);
+  clip-path: inset(0 -100vmax);
   pointer-events: none;
 }
 .chapter.band h2,
@@ -2504,9 +2509,8 @@ kbd {
   .section-nav-foot {
     display: none;
   }
-  /* Room for the bar under the last section and the footer. */
-  .app-shell,
-  .heir-shell {
+  /* Room for the bar at the end of the page, after the footer. */
+  body:has(.app-shell, .heir-shell) {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
   .app-grid > .panel,
