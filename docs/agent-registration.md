@@ -16,7 +16,7 @@ There is no official registration web page. The service builds the payload; you 
 ## What is already done (in this repository)
 
 - The card: `apps/web/public/.well-known/agent-card.json`, served at https://trybalcon.vercel.app/.well-known/agent-card.json.
-- Its SHA-256 as served: `apps/web/agent-card.sha256` (now `7fc391aaf66b6bb355bd2b38d26291e6dfc68f1c45cdf9277b6cd6e7eb5047e9`). CI fails if the built file's hash differs.
+- Its SHA-256 as served: `apps/web/agent-card.sha256` (now `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`). CI fails if the built file's hash differs.
 - The executor's wallet proof tool: `services/backend/src/agentWallet.ts`, run on the droplet (step 7).
 
 ## Steps
