@@ -217,6 +217,7 @@ export const COPY = {
     looking: "Checking your proof and looking for anything left to you.",
   },
   heirLookup: {
+    or: "or",
     intro: "No number? Prove it's you with the Concordium ID app and Balcon will look for anything left to you.",
     button: "Check with my ID",
     nothing: "There's nothing for you to collect right now.",
@@ -230,6 +231,12 @@ export const COPY = {
     title: "Your dashboard",
     browserWallet: "Browser wallet",
     mobileWallet: "Mobile wallet",
+    browserWalletHint: "Concordium Wallet for Web, in this browser.",
+    mobileWalletHint: "Scan a code with Concordium Wallet on your phone.",
+    connectTag: "Connect a wallet",
+    connecting: "Waiting for your wallet.",
+    heirTag: "Here to receive?",
+    heirHint: "Prove it's you with the Concordium ID app.",
     account: "Account",
     noAccount: "none selected",
     onTestnet: "on testnet",
@@ -352,6 +359,12 @@ export const COPY = {
       body: "Professional executor licences are on the path to mainnet: run Balcon for your clients, with your name on the handover. They are not offered on testnet.",
     },
     close: "Start with one valuable.",
+    windows: {
+      owner: "You check in",
+      heir: "They receive it",
+      ownerLabel: "Balcon's check-in screen: one tap, then Checked in.",
+      heirLabel: "Balcon's heir screen: the ID app proof is checked, then Claim confirmed.",
+    },
     anim: {
       label: "Check-ins stop, the waiting period passes, the heir is verified, and the valuable moves to them.",
       checkins: "Check-ins",

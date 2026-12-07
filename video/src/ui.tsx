@@ -7,7 +7,31 @@ export const SCREEN_W = 390;
 export const SCREEN_H = 780;
 
 /** A plain phone of Balcon's own drawing, an ink body with the screen inside, rising from the bottom edge of the frame. */
-export function Phone({ t, children }: { t: Theme; children: ReactNode }) {
+export function Phone({ t, children, bare }: { t: Theme; children: ReactNode; bare?: boolean }) {
+  if (bare) {
+    // The screen alone, filling the frame: for the site's hero windows, which frame it themselves.
+    return (
+      <AbsoluteFill style={{ background: t.card }}>
+        <div
+          style={{
+            width: SCREEN_W,
+            height: SCREEN_H,
+            scale: "1.85",
+            transformOrigin: "0 0",
+            position: "absolute",
+            top: 60,
+            left: 0,
+            fontFamily: SANS,
+            color: t.ink,
+            fontSize: 16,
+            lineHeight: 1.5,
+          }}
+        >
+          {children}
+        </div>
+      </AbsoluteFill>
+    );
+  }
   const scale = 1.3;
   return (
     <AbsoluteFill style={{ background: t.paper, alignItems: "center", justifyContent: "flex-start", paddingTop: 72 }}>

@@ -15,7 +15,7 @@ const DUE_AFTER = "13 Feb 2027, 09:00";
  * Section 03, The shift: the owner's check-in panel, one tap, "Checked in.".
  * 8 s at 30 fps; the last second returns to the first frame so it loops cleanly.
  */
-export function CheckInLoop({ theme }: { theme: ThemeName }) {
+export function CheckInLoop({ theme, bare = false }: { theme: ThemeName; bare?: boolean }) {
   useFonts();
   const t = THEMES[theme];
   const f = useCurrentFrame();
@@ -30,7 +30,7 @@ export function CheckInLoop({ theme }: { theme: ThemeName }) {
   const after = swap * (1 - back);
 
   return (
-    <Phone t={t}>
+    <Phone t={t} bare={bare}>
       <TopBar t={t} />
       <div style={{ padding: "28px 22px" }}>
         <h2 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 36, lineHeight: 1.08, letterSpacing: "-0.01em", margin: "0 0 14px" }}>

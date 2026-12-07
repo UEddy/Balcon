@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { COPY } from "../copy";
 import { GetStarted } from "../ui/GetStarted";
 import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
-import { HeroAnimation } from "./HeroAnimation";
+import { Loop } from "./Loop";
 import { startScrollMotion } from "./scrollMotion";
 
 const L = COPY.landing;
@@ -164,8 +164,15 @@ export function LandingPage() {
             <Actions />
           </div>
         </div>
-        <div className="hero-visual rise d2">
-          <HeroAnimation />
+        <div className="hero-visual windows">
+          <figure className="window w-main">
+            <Loop name="claim" label={L.windows.heirLabel} />
+            <figcaption>{L.windows.heir}</figcaption>
+          </figure>
+          <figure className="window w-side">
+            <Loop name="checkin" label={L.windows.ownerLabel} />
+            <figcaption>{L.windows.owner}</figcaption>
+          </figure>
         </div>
       </header>
 

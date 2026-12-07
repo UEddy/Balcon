@@ -2,7 +2,7 @@
 // Pass a browser with BROWSER=/path/to/chrome-headless-shell, or let Remotion download its own.
 import { execFileSync } from "node:child_process";
 
-const ids = ["checkin-light", "checkin-dark", "claim-light", "claim-dark"];
+const ids = ["checkin", "claim", "hero-checkin", "hero-claim"].flatMap((n) => [`${n}-light`, `${n}-dark`]);
 const browser = process.env.BROWSER ? [`--browser-executable=${process.env.BROWSER}`] : [];
 const run = (args) => execFileSync("npx", ["remotion", ...args, ...browser], { stdio: "inherit" });
 

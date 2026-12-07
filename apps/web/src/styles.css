@@ -544,9 +544,9 @@ img {
 .steps {
   list-style: none;
   padding: 0;
-  margin: 24px 0 0;
+  margin: 28px 0 0;
   display: grid;
-  gap: 12px;
+  gap: 20px 28px;
   max-width: none;
 }
 @media (min-width: 720px) {
@@ -557,27 +557,25 @@ img {
 .steps li {
   position: relative;
   margin: 0;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--highlight), var(--shadow);
-  border-radius: var(--radius);
-  padding: 20px;
-  transition: translate 150ms var(--ease);
+  padding: 18px 0 4px;
+  border-top: 1px solid var(--line-strong);
 }
 .steps .k {
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--brass-deep);
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .steps strong {
   display: block;
   font-family: var(--serif);
   font-weight: 400;
-  font-size: 1.375rem;
-  line-height: 1.15;
-  margin-bottom: 6px;
+  font-size: 1.5rem;
+  line-height: 1.12;
+  margin-bottom: 8px;
 }
 .price {
   display: flex;
@@ -752,7 +750,8 @@ main.landing {
      beside the headline and centre on it, with the lede and buttons below. */
   .hero {
     grid-template-columns: minmax(0, 1fr) minmax(480px, 0.9fr);
-    grid-template-areas: "eyebrow visual" "title visual" "lede ." "actions .";
+    grid-template-areas: ". visual" "eyebrow visual" "title visual" "lede visual" "actions visual" ". visual";
+    grid-template-rows: 1fr auto auto auto auto 1fr;
     column-gap: clamp(40px, 5vw, 80px);
     row-gap: 0;
   }
@@ -778,22 +777,7 @@ main.landing {
   }
 }
 
-/* The hero animation. Its static drawing is the final frame. */
-.hero-anim {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-.ha-row {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-  margin: 6px 0 14px;
-}
-.ha-rail-row {
-  margin: 4px 0 6px;
-}
+/* Handover labels (the two ends of the handover row). */
 .ha-label {
   font-family: var(--mono);
   font-size: 12px;
@@ -801,11 +785,6 @@ main.landing {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-}
-.ha-verified-label {
-  align-self: flex-end;
-  margin-top: -8px;
-  transform-origin: center;
 }
 .ha-ends {
   display: flex;
@@ -815,195 +794,6 @@ main.landing {
 @media (min-width: 960px) {
   .ha-label {
     font-size: 13px;
-  }
-}
-.ha-tick {
-  stroke: var(--ink);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.ha-missed {
-  fill: var(--line-strong);
-}
-.ha-track {
-  fill: var(--paper-2);
-}
-.ha-fill {
-  fill: var(--brass);
-  transform-box: fill-box;
-  transform-origin: left center;
-}
-.ha-verified circle {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
-}
-.ha-verified path {
-  fill: none;
-  stroke: var(--brass-deep);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.ha-verified,
-.ha-verified-label {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.ha-rail {
-  stroke: var(--line-strong);
-  stroke-width: 1;
-  stroke-dasharray: 2 6;
-}
-.ha-valuable {
-  fill: var(--brass);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ha-all {
-    animation: ha-all 14s infinite;
-  }
-  .ha-t0 {
-    animation: ha-t0 14s infinite;
-  }
-  .ha-t1 {
-    animation: ha-t1 14s infinite;
-  }
-  .ha-t2 {
-    animation: ha-t2 14s infinite;
-  }
-  .ha-t3 {
-    animation: ha-t3 14s infinite;
-  }
-  .ha-t4 {
-    animation: ha-t4 14s infinite;
-  }
-  .ha-missed {
-    animation: ha-missed 14s infinite;
-  }
-  .ha-fill {
-    animation: ha-fill 14s infinite;
-  }
-  .ha-verified,
-  .ha-verified-label {
-    animation: ha-verified 14s infinite;
-  }
-  .ha-valuable {
-    animation: ha-move 14s infinite;
-  }
-}
-@keyframes ha-all {
-  0%,
-  93% {
-    opacity: 1;
-  }
-  97%,
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes ha-t0 {
-  0%,
-  2% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  5%,
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes ha-t1 {
-  0%,
-  6% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  9%,
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes ha-t2 {
-  0%,
-  10% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  13%,
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes ha-t3 {
-  0%,
-  14% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  17%,
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes ha-t4 {
-  0%,
-  18% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  21%,
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes ha-missed {
-  0%,
-  25% {
-    opacity: 0;
-  }
-  29%,
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes ha-fill {
-  0%,
-  31% {
-    transform: scaleX(0);
-    animation-timing-function: linear;
-  }
-  58%,
-  100% {
-    transform: scaleX(1);
-  }
-}
-@keyframes ha-verified {
-  0%,
-  60% {
-    opacity: 0;
-    transform: scale(0.85);
-    animation-timing-function: var(--ease);
-  }
-  65%,
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes ha-move {
-  0%,
-  67% {
-    transform: translateX(-490px);
-    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-  }
-  85%,
-  100% {
-    transform: none;
   }
 }
 
@@ -1095,9 +885,15 @@ main.landing {
   align-items: center;
   justify-content: center;
 }
+/* A step that is not open yet: no card, a quiet row under a hairline. */
 main > section.step.locked {
-  background: transparent;
-  border-style: dashed;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 .step.locked .step-title {
   color: var(--muted);
@@ -1270,7 +1066,6 @@ h2.split .line {
 }
 
 /* Hover and press: a 2px lift in 150 ms, with the shadow fading in. */
-.steps li::after,
 .card::after {
   content: "";
   position: absolute;
@@ -1288,18 +1083,15 @@ h2.split .line {
 @media (hover: hover) {
   button:hover:not(:disabled),
   .button:hover,
-  .steps li:hover,
   .card:hover {
     translate: 0 -2px;
   }
-  .steps li:hover::after,
   .card:hover::after {
     opacity: 1;
   }
 }
 button:active:not(:disabled),
 .button:active,
-.steps li:active,
 .card:active {
   translate: 0 0;
 }
@@ -1612,10 +1404,15 @@ html:has(dialog.chooser[open]) {
   width: 40px;
   height: 4px;
   margin: 0 auto 14px;
+  /* A taller target than it looks, and the page does not scroll under a drag. */
+  outline: 14px solid transparent;
+  touch-action: none;
+  cursor: grab;
   border-radius: 99px;
   background: var(--line-strong);
 }
 .chooser-head {
+  touch-action: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1850,10 +1647,27 @@ button.chooser-close:hover:not(:disabled) {
 }
 
 /* Heir page: "No number? Check with your ID." */
-.lookup {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+.or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 22px 0 14px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.lookup > button {
+  width: 100%;
+  max-width: 640px;
 }
 .lookup p {
   max-width: 52ch;
@@ -1924,4 +1738,241 @@ button.link {
 button.link:hover:not(:disabled) {
   background: none;
   color: var(--ink);
+}
+
+/* Hero windows: the product loops seen through two openings, an arch (a
+   doorway: what you leave finds its way home) for the heir's side and a
+   soft square for the owner's, laid over its corner. Fixed boxes:
+   nothing shifts while they load. */
+.windows {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  margin: 12px auto 0;
+  padding-bottom: 22%;
+}
+.window {
+  position: relative;
+  margin: 0;
+}
+.window .loop {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: 50% 0%;
+  background: var(--card);
+}
+.window figcaption {
+  margin-top: 12px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.w-main {
+  width: 78%;
+  margin-left: auto;
+}
+.w-main .loop {
+  border-radius: 999px 999px 18px 18px;
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-lift);
+}
+.w-main figcaption {
+  text-align: right;
+}
+.w-side {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 44%;
+}
+.w-side .loop {
+  aspect-ratio: 1;
+  object-position: 50% 0%;
+  border-radius: 34%;
+  outline: 6px solid var(--paper);
+  box-shadow: var(--shadow-lift);
+}
+.w-side figcaption {
+  text-align: center;
+}
+@media (min-width: 960px) {
+  .windows {
+    margin-top: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Layered scroll: the small window drifts up a little faster than the page. */
+  @supports (animation-timeline: view()) {
+    .w-side {
+      animation: drift linear both;
+      animation-timeline: view();
+      animation-range: exit -20% exit 100%;
+    }
+  }
+}
+@keyframes drift {
+  to {
+    translate: 0 -64px;
+  }
+}
+
+/* The close: the page turns from cream to ink (from ink to cream in the dark
+   theme) for the last call, full width, with the theme's tokens swapped. */
+.chapter.closing {
+  --ink: #efe7da;
+  --ink-2: #d4cbbd;
+  --on-ink: #12100e;
+  --muted: #9b9184;
+  --paper: #12100e;
+  --paper-2: #221e1a;
+  --card: #1a1714;
+  --brass: #c6a167;
+  --brass-deep: #d9bb85;
+  --line: rgba(239, 231, 218, 0.1);
+  --line-strong: rgba(239, 231, 218, 0.24);
+  --closing-bg: #12100e;
+}
+:root[data-theme="dark"] .chapter.closing {
+  --ink: #14110f;
+  --ink-2: #2a2520;
+  --on-ink: #f4efe6;
+  --muted: #5e564c;
+  --paper: #f4efe6;
+  --paper-2: #ebe3d5;
+  --card: #fbf8f2;
+  --brass: #b08d57;
+  --brass-deep: #7d6136;
+  --line: rgba(20, 17, 15, 0.12);
+  --line-strong: rgba(20, 17, 15, 0.28);
+  --closing-bg: #f4efe6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chapter.closing {
+    --ink: #14110f;
+    --ink-2: #2a2520;
+    --on-ink: #f4efe6;
+    --muted: #5e564c;
+    --paper: #f4efe6;
+    --paper-2: #ebe3d5;
+    --card: #fbf8f2;
+    --brass: #b08d57;
+    --brass-deep: #7d6136;
+    --line: rgba(20, 17, 15, 0.12);
+    --line-strong: rgba(20, 17, 15, 0.28);
+    --closing-bg: #f4efe6;
+  }
+}
+main.landing > section.chapter.closing {
+  color: var(--ink);
+  background: var(--closing-bg);
+  /* Full bleed without leaving the page's column. */
+  box-shadow: 0 0 0 100vmax var(--closing-bg);
+  clip-path: inset(0 -100vmax);
+  padding-top: clamp(72px, 12vw, 140px);
+  padding-bottom: clamp(72px, 12vw, 140px);
+  border: 0;
+}
+.chapter.closing h2 {
+  color: var(--ink);
+}
+/* The band runs down to the footer. */
+main.landing:has(> section.chapter.closing:last-child) {
+  padding-bottom: 0;
+}
+
+/* Dashboard, before a wallet is connected: two ways in, then the way for heirs. */
+main.connect {
+  padding-top: clamp(40px, 9vw, 96px);
+  padding-bottom: clamp(48px, 10vw, 112px);
+}
+.connect-tag {
+  margin: 36px 0 12px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass-deep);
+}
+.connect-options {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--card), var(--paper));
+  box-shadow: var(--highlight), var(--shadow);
+  overflow: hidden;
+}
+.connect-option,
+.connect-heir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  grid-template-areas: "title arrow" "body arrow";
+  align-items: center;
+  row-gap: 3px;
+  column-gap: 16px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 20px 20px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease);
+}
+.connect-option + .connect-option {
+  border-top: 1px solid var(--line);
+}
+.connect-option .choice-title,
+.connect-heir .choice-title {
+  grid-area: title;
+}
+.connect-option .choice-body,
+.connect-heir .choice-body {
+  grid-area: body;
+}
+.connect-option .choice-arrow,
+.connect-heir .choice-arrow {
+  grid-area: arrow;
+}
+.connect-option:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.connect-status {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.connect-heir {
+  grid-template-areas: "tag arrow" "title arrow" "body arrow";
+  margin-top: 40px;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+.connect-heir .choice-tag {
+  grid-area: tag;
+  margin-bottom: 4px;
+}
+@media (hover: hover) {
+  .connect-option:not(:disabled):hover {
+    background: color-mix(in srgb, var(--brass) 8%, transparent);
+  }
+  .connect-option:hover .choice-arrow,
+  .connect-heir:hover .choice-arrow {
+    translate: 3px 0;
+  }
+}
+.connect-option:focus-visible,
+.connect-heir:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
 }

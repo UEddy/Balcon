@@ -194,6 +194,9 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
           <small id="claim-number-help">{COPY.heirNumberHelp}</small>
           <button type="submit">{COPY.lookUp}</button>
         </form>
+        <p className="or" aria-hidden="true">
+          <span>{LK.or}</span>
+        </p>
         <div className="lookup">
           <p>{LK.intro}</p>
           <button

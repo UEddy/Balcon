@@ -13,7 +13,7 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
  * Only Balcon's own screen is drawn; the ID app itself is never shown.
  * 8 s at 30 fps; the last second returns to the first frame.
  */
-export function ClaimLoop({ theme }: { theme: ThemeName }) {
+export function ClaimLoop({ theme, bare = false }: { theme: ThemeName; bare?: boolean }) {
   useFonts();
   const t = THEMES[theme];
   const f = useCurrentFrame();
@@ -30,7 +30,7 @@ export function ClaimLoop({ theme }: { theme: ThemeName }) {
   const end = done * (1 - back);
 
   return (
-    <Phone t={t}>
+    <Phone t={t} bare={bare}>
       <TopBar t={t} />
       <div style={{ padding: "28px 22px", position: "relative" }}>
         <h2 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 36, lineHeight: 1.08, letterSpacing: "-0.01em", margin: "0 0 14px" }}>

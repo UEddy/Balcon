@@ -11,6 +11,11 @@ export function Root() {
       <Composition id="checkin-dark" component={CheckInLoop} defaultProps={{ theme: "dark" as const }} {...common} />
       <Composition id="claim-light" component={ClaimLoop} defaultProps={{ theme: "light" as const }} {...common} />
       <Composition id="claim-dark" component={ClaimLoop} defaultProps={{ theme: "dark" as const }} {...common} />
+      {/* Screen only, for the site's hero windows. */}
+      <Composition id="hero-checkin-light" component={CheckInLoop} defaultProps={{ theme: "light" as const, bare: true }} {...common} />
+      <Composition id="hero-checkin-dark" component={CheckInLoop} defaultProps={{ theme: "dark" as const, bare: true }} {...common} />
+      <Composition id="hero-claim-light" component={ClaimLoop} defaultProps={{ theme: "light" as const, bare: true }} {...common} />
+      <Composition id="hero-claim-dark" component={ClaimLoop} defaultProps={{ theme: "dark" as const, bare: true }} {...common} />
     </>
   );
 }

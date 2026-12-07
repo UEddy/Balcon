@@ -13,7 +13,7 @@ Voiceover for ElevenLabs, one calm voice. Story: before, shift, after. Screen re
 3. 0:10 Four words in Instrument Serif on cream, one after another in time with the voice: "Which bank", "which drawer", "which app", "which password". (5 s)
 4. 0:15 Landing page, section 02 For someone: "Left unnamed, it stays where it is.", then a slow push on the sealed demo note "For Ada". (3 s)
 5. 0:18 Slow push on a paper note in cream and ink: "safe box 12, key with Aunt Test", typed, then blurred. (4 s)
-6. 0:22 Landing page hero on desktop: "What you leave behind finds its way home." while the check-in animation plays once. (8 s)
+6. 0:22 Landing page hero on desktop: "What you leave behind finds its way home." with the two loops playing in the hero windows: the heir receiving, the owner checking in. (8 s)
 
 ## 0:30 to 1:45 The shift
 

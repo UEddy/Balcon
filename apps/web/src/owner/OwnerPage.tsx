@@ -8,6 +8,7 @@ import { createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey
 import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
+import { Arrow } from "../ui/GetStarted";
 import { LetThemKnow } from "./LetThemKnow";
 import { CheckInPanel, keyStore } from "./CheckInPanel";
 
@@ -114,20 +115,36 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   };
 
   if (state.status !== "connected") {
+    const busy = state.status === "connecting";
     return (
-      <main>
+      <main className="narrow connect">
         <h1>{COPY.owner.title}</h1>
         <p className="lede">{COPY.ownerIntro}</p>
-        <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("browser")}>
-          {COPY.owner.browserWallet}
-        </button>
-        <button className="secondary" disabled={state.status === "connecting"} onClick={() => void wallet.connect("walletconnect")}>
-          {COPY.owner.mobileWallet}
-        </button>
+        <p className="connect-tag">{COPY.owner.connectTag}</p>
+        <div className="connect-options" aria-busy={busy}>
+          <button className="connect-option" disabled={busy} onClick={() => void wallet.connect("browser")}>
+            <span className="choice-title">{COPY.owner.browserWallet}</span>
+            <span className="choice-body">{COPY.owner.browserWalletHint}</span>
+            <Arrow />
+          </button>
+          <button className="connect-option" disabled={busy} onClick={() => void wallet.connect("walletconnect")}>
+            <span className="choice-title">{COPY.owner.mobileWallet}</span>
+            <span className="choice-body">{COPY.owner.mobileWalletHint}</span>
+            <Arrow />
+          </button>
+        </div>
+        {busy && (
+          <p className="connect-status" role="status">
+            {COPY.owner.connecting}
+          </p>
+        )}
         {state.status === "error" && <p role="alert">{state.message}</p>}
-        <p>
-          <a href="/heir">{COPY.heirLink}</a>
-        </p>
+        <a className="connect-heir" href="/heir">
+          <span className="choice-tag">{COPY.owner.heirTag}</span>
+          <span className="choice-title">{COPY.heirLink}</span>
+          <span className="choice-body">{COPY.owner.heirHint}</span>
+          <Arrow />
+        </a>
       </main>
     );
   }
