@@ -30,6 +30,8 @@ export interface AppConfig {
   yearlyFeeMicroCcd: string;
   /** Executor's P-256 public key that notes are sealed to (65 bytes, hex). */
   notesPublicKeyHex: string;
+  /** The username of Balcon's Telegram bot, or null when Telegram is off. */
+  telegramBot?: string | null;
 }
 
 /** The wallet operations the flows use (WalletStore provides them). */

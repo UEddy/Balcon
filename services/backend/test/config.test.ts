@@ -41,6 +41,21 @@ describe("config", () => {
     expect(() => loadConfig({ ...env, BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD: "1", BALCON_SPONSOR_TOP_UP_MICROCCD: "0" })).toThrow(ConfigError);
   });
 
+  it("takes the Telegram bot as a pair, never prints its token, and leaves Telegram off without it", () => {
+    const token = "123456789:" + "AbC_d-".repeat(6);
+    expect(loadConfig(env).BALCON_TELEGRAM_BOT_TOKEN).toBeUndefined();
+    const c = loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token, BALCON_TELEGRAM_BOT_USERNAME: "BalconTestBot" });
+    expect(c.BALCON_TELEGRAM_BOT_USERNAME).toBe("BalconTestBot");
+    expect(JSON.stringify(describeConfig(c))).not.toContain(token);
+    expect(() => loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token })).toThrow(/set both or neither/);
+    expect(() => loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token, BALCON_TELEGRAM_BOT_USERNAME: "Balcon" })).toThrow(ConfigError);
+    try {
+      loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token + "!", BALCON_TELEGRAM_BOT_USERNAME: "BalconTestBot" });
+    } catch (e) {
+      expect(String(e)).not.toContain(token);
+    }
+  });
+
   it("refuses any network other than testnet", () => {
     expect(() => loadConfig({ ...env, BALCON_NETWORK: "mainnet" })).toThrow(ConfigError);
   });

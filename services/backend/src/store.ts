@@ -566,6 +566,11 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
     return this.db.prepare("INSERT OR IGNORE INTO telegram_sent VALUES (?, ?)").run(key, at).changes === 1;
   }
 
+  /** Releases a sent mark, so a message whose sending failed is tried again. */
+  unmarkTelegramSent(key: string): void {
+    this.db.prepare("DELETE FROM telegram_sent WHERE key = ?").run(key);
+  }
+
   // Answers to other agents, paid over x402: each payment counts once.
 
   /** Counts a payment once; false if it was already used. */

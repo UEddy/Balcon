@@ -27,6 +27,7 @@ import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
 import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
+import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
 
 const RELEASE_EVERY_MS = 30_000;
@@ -160,8 +161,27 @@ async function main(): Promise<void> {
   };
 
   const fallbackLimiter = new RateLimiter(60, 2000, 3_600_000);
+  const telegramLimiter = new RateLimiter(60, 2000, 3_600_000);
+  const bot = config.BALCON_TELEGRAM_BOT_TOKEN ? telegramClient(config.BALCON_TELEGRAM_BOT_TOKEN) : undefined;
   const app = createApp({
     claims,
+    telegram: {
+      link: (account, estate, role, commitmentHex) =>
+        telegramLink(
+          {
+            botUsername: bot ? config.BALCON_TELEGRAM_BOT_USERNAME : undefined,
+            estateOwner,
+            knowsCommitment: (e, c) => store.get(e, c) !== undefined,
+            putToken: (h, t) => store.putTelegramToken(h, t),
+            limit: (key) => telegramLimiter.take(key),
+            now: Date.now,
+          },
+          account,
+          estate,
+          role,
+          commitmentHex,
+        ),
+    },
     fallbacks: {
       set: (account, estate, body) =>
         setFallback(
@@ -209,6 +229,7 @@ async function main(): Promise<void> {
         setupFeeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD.toString(),
         yearlyFeeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD.toString(),
         notesPublicKeyHex,
+        telegramBot: bot ? (config.BALCON_TELEGRAM_BOT_USERNAME ?? null) : null,
       }),
       estate: async (estate) => {
         if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
@@ -317,6 +338,56 @@ async function main(): Promise<void> {
   const topUpLoop = topUpSettings ? setInterval(() => void topUpCheck(), TOP_UP_CHECK_MS) : undefined;
   if (!topUpSettings) console.log("sponsor top-ups are off: BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD is not set");
 
+  // Telegram: long polling for /start and /stop, and a pass that sends what is due.
+  let running = true;
+  let notifying = false;
+  const notifyLoop = bot
+    ? setInterval(async () => {
+        if (notifying) return;
+        notifying = true;
+        try {
+          await notifyPass({
+            client: bot,
+            origin: config.BALCON_APP_ORIGIN,
+            estates: () => store.telegramEstates(),
+            isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+            readEstate: (e) => chain.readEstate(e),
+            claimant: (e, item) => claims.claimantOf(e, item),
+            chats: (slot) => store.telegramChats(slot),
+            mark: (key, at) => store.markTelegramSent(key, at),
+            unmark: (key) => store.unmarkTelegramSent(key),
+            log: (line) => console.log(line),
+            now: Date.now,
+          });
+        } finally {
+          notifying = false;
+        }
+      }, NOTIFY_EVERY_MS)
+    : undefined;
+  if (bot) {
+    void (async () => {
+      const botDeps = {
+        client: bot,
+        takeToken: (h: string, now: number) => store.takeTelegramToken(h, now),
+        link: (slot: Parameters<typeof store.linkTelegramChat>[0], chatId: string) => store.linkTelegramChat(slot, chatId),
+        unlink: (chatId: string) => store.unlinkTelegramChat(chatId),
+        log: (line: string) => console.log(line),
+        now: Date.now,
+      };
+      // getUpdates does not work while a webhook is set.
+      await bot.call("deleteWebhook", {}).catch((e: unknown) => console.error((e as Error).message));
+      let offset = 0;
+      while (running) {
+        try {
+          offset = await pollOnce(botDeps, offset);
+        } catch (e) {
+          console.error(`telegram polling: ${(e as Error).message}`);
+          await new Promise((r) => setTimeout(r, 5_000));
+        }
+      }
+    })();
+  } else console.log("telegram is off: BALCON_TELEGRAM_BOT_TOKEN is not set");
+
   const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
   const stop = () => {
     clearInterval(releaseLoop);
@@ -325,6 +396,8 @@ async function main(): Promise<void> {
     clearInterval(fallbackAnchorLoop);
     clearInterval(autoOpenLoop);
     if (topUpLoop) clearInterval(topUpLoop);
+    if (notifyLoop) clearInterval(notifyLoop);
+    running = false;
     server.close(() => {
       store.close();
       process.exit(0);

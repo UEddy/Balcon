@@ -45,6 +45,12 @@ export const COPY = {
     title: "Let them know",
     help: "Optional. Some people prefer their heirs not to know yet.",
     message: "I've named you in Balcon. If anything ever happens to me, open this link and prove it's you.",
+    // With Balcon's Telegram bot on, the link connects the heir's Telegram instead of opening the claim page.
+    messageTelegram: "I've named you in Balcon. Open this link and press Start: if anything is ever left to you, Balcon will tell you on Telegram.",
+    helpTelegram: "Optional. Some people prefer their heirs not to know yet. The link connects their Telegram to Balcon once, so Balcon can tell them if anything is ever left to them. It says nothing about what or how much.",
+    backupItem: (n: number) => `Backup heir for valuable ${n}`,
+    manual: "Copy this message and send it however you like:",
+    markTold: "Mark as told",
     button: "Let them know",
     told: "Told",
     notTold: "Not told",
@@ -53,6 +59,12 @@ export const COPY = {
     item: (n: number, total: number) => `Valuable ${n} of ${total}`,
   },
   checkIn: "Check in with your wallet (fee paid by Balcon)",
+  reminders: {
+    intro: "Get a reminder on Telegram before each check-in deadline.",
+    button: "Get reminders on Telegram",
+    open: "Open Telegram",
+    pressStart: "Then press Start. Send /stop to the bot to turn reminders off.",
+  },
   oneTap: {
     checkIn: "Check in",
     setUp: "Set up one-tap check-in on this device (wallet signs once)",
@@ -631,6 +643,7 @@ const ERRORS: Record<string, string> = {
   "no-match": "Your proof does not match the owner's record for this valuable.",
   "credential-expired": "Your Concordium ID credential has expired or expires this month.",
   "item-attested": "This valuable has already been claimed.",
+  "telegram-off": "Telegram messages are not turned on for Balcon yet.",
   "item-declined": "This valuable has already been declined and now goes where the owner chose.",
   "no-fallback": "The owner did not choose what happens if this valuable is declined, so it can only be claimed.",
   "same-heir": "Choose someone other than this valuable's own heir.",

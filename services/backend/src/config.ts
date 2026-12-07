@@ -41,6 +41,12 @@ const schema = z.object({
   /** Groq API key for the handover plan's wording. Optional: without it the plan uses Balcon's fixed templates. */
   // Optional: empty means unset, and the handover plan uses its fixed templates.
   GROQ_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[A-Za-z0-9_-]{20,200}$/, "letters, digits, _ and - only").optional()),
+  /**
+   * Telegram bot from @BotFather: its token (secret) and its username. Both or
+   * neither; unset turns Telegram messages off.
+   */
+  BALCON_TELEGRAM_BOT_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, "a bot token from @BotFather").optional()),
+  BALCON_TELEGRAM_BOT_USERNAME: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[A-Za-z][A-Za-z0-9_]{3,31}$/, "the bot's username, without @").refine((v) => /bot$/i.test(v), "a bot username ends in bot").optional()),
   BALCON_DB_PATH: z.string().min(1).default("/var/lib/balcon/balcon.db"),
   /** Turns on the ID app test page's endpoints. Each test anchors a request, which costs the executor a fee. */
   BALCON_IDTEST_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
@@ -54,7 +60,7 @@ const bothOrNeither = (c: { BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD?: bigint | unde
   (c.BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD === undefined) === (c.BALCON_SPONSOR_TOP_UP_MICROCCD === undefined);
 
 /** Names of variables that hold secrets: never printed. */
-export const SECRET_VARS = ["BALCON_EXECUTOR_KEY", "BALCON_SPONSOR_KEY", "BALCON_NOTES_KEY", "GROQ_API_KEY"] as const;
+export const SECRET_VARS = ["BALCON_EXECUTOR_KEY", "BALCON_SPONSOR_KEY", "BALCON_NOTES_KEY", "GROQ_API_KEY", "BALCON_TELEGRAM_BOT_TOKEN"] as const;
 
 export class ConfigError extends Error {
   constructor(readonly problems: string[]) {
@@ -71,6 +77,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const result = schema.safeParse(env, { reportInput: false });
   if (result.success) {
     if (!bothOrNeither(result.data)) throw new ConfigError(["BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD and BALCON_SPONSOR_TOP_UP_MICROCCD: set both or neither"]);
+    if ((result.data.BALCON_TELEGRAM_BOT_TOKEN === undefined) !== (result.data.BALCON_TELEGRAM_BOT_USERNAME === undefined)) {
+      throw new ConfigError(["BALCON_TELEGRAM_BOT_TOKEN and BALCON_TELEGRAM_BOT_USERNAME: set both or neither"]);
+    }
     return result.data;
   }
   const problems = result.error.issues.map((issue) => {

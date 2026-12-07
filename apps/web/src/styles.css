@@ -1886,6 +1886,31 @@ button.chooser-close:hover:not(:disabled) {
   align-items: center;
   gap: 4px;
 }
+.tell-manual {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+.tell-manual textarea {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+.tell-manual .link {
+  justify-self: start;
+}
+.reminders {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.decline-confirm {
+  margin: 8px 0 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
 .tell-copied {
   flex-basis: 100%;
   font-size: 0.875rem;
