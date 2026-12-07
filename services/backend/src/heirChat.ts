@@ -26,12 +26,14 @@ export type ChatDeps = Pick<HandoverDeps, "access" | "readEstate" | "openNote" |
 };
 
 export interface ActionEntry {
-  estate: { index: bigint; subindex: bigint };
-  itemId: number;
-  action: "heir-chat" | "paperwork";
-  /** SHA-256 hex of the answer or draft as shown. */
+  /** The estate and valuable the action is about; none for a sponsor top-up. */
+  estate?: { index: bigint; subindex: bigint };
+  itemId?: number;
+  action: "heir-chat" | "paperwork" | "sponsor-top-up" | "open-claims";
+  /** SHA-256 hex of the answer or draft as shown, or of the action's record (amount, transaction). */
   outputHash: string;
-  wording: "model" | "template";
+  /** "rule" for actions the agent takes by fixed rules, with no wording at all. */
+  wording: "model" | "template" | "rule";
   model: string | null;
   at: number;
 }

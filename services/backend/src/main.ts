@@ -25,6 +25,8 @@ import { handoverPlan, issueAccess } from "./handover.js";
 import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
+import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
 
 const RELEASE_EVERY_MS = 30_000;
 const PRUNE_NOTES_EVERY_MS = 3_600_000;
@@ -43,9 +45,9 @@ async function main(): Promise<void> {
   const executor = signingAccount(config.BALCON_EXECUTOR_ACCOUNT, config.BALCON_EXECUTOR_KEY);
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
-  const chain = new NodeChain(grpc, executor);
-  // One daily cap for everything Balcon pays: sponsored transactions and the daily agent log anchor.
+  // One daily cap for everything Balcon pays: sponsored transactions, opening claims, top-ups and the daily agent log anchor.
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
+  const chain = new NodeChain(grpc, executor, (fee, what) => spendCap.reserve(fee, what));
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
   const claims = new ClaimService(
     chain,
@@ -229,11 +231,60 @@ async function main(): Promise<void> {
   };
   const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
 
+  // The agent opens claims itself once a check-in deadline has passed; the heir's button stays as a fallback.
+  let opening = false;
+  const autoOpenLoop = setInterval(async () => {
+    if (opening) return;
+    opening = true;
+    try {
+      await openOverdue({
+        estates: () => store.knownEstates(),
+        isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+        readEstate: (e) => chain.readEstate(e),
+        limit: (e) => openLimiter.take(`${e.index},${e.subindex}`),
+        opened: (e, deadline) => store.openedClaims(e, deadline),
+        open: (e) => chain.openChallenge(e),
+        record: (e, deadline, tx) => store.setOpenedClaims(e, deadline, tx),
+        watch: (e) => store.watch(e),
+        logAction: (e) => store.logAction(e),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+    } finally {
+      opening = false;
+    }
+  }, AUTO_OPEN_EVERY_MS);
+
+  // Balcon earns fees over x402 and pays its own costs, including sponsoring.
+  const topUpSettings =
+    config.BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD !== undefined && config.BALCON_SPONSOR_TOP_UP_MICROCCD !== undefined
+      ? { belowMicroCcd: config.BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD, amountMicroCcd: config.BALCON_SPONSOR_TOP_UP_MICROCCD, dailyCapMicroCcd: config.BALCON_SPONSOR_DAILY_CAP_MICROCCD }
+      : undefined;
+  const topUpCheck = () =>
+    topUpSettings &&
+    topUpSponsor({
+      settings: topUpSettings,
+      sponsorBalance: () => chain.availableBalance(sponsorAccount.address),
+      executorBalance: () => chain.availableBalance(executor.address),
+      feesEarned: () => store.feesEarned(),
+      toppedUp: (day) => store.toppedUp(day),
+      send: (amount, reserve, submitted) => chain.transfer(sponsorAccount.address, amount, reserve, submitted),
+      reserve: (fee, what) => spendCap.reserve(fee, what),
+      record: (t) => store.recordTopUp(t),
+      logAction: (e) => store.logAction(e),
+      log: (line) => console.log(line),
+      now: Date.now,
+    });
+  const topUpLoop = topUpSettings ? setInterval(() => void topUpCheck(), TOP_UP_CHECK_MS) : undefined;
+  if (!topUpSettings) console.log("sponsor top-ups are off: BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD is not set");
+
   const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
   const stop = () => {
     clearInterval(releaseLoop);
     clearInterval(pruneLoop);
     clearInterval(logAnchorLoop);
+    clearInterval(autoOpenLoop);
+    if (topUpLoop) clearInterval(topUpLoop);
     server.close(() => {
       store.close();
       process.exit(0);

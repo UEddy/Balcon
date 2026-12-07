@@ -108,6 +108,8 @@ export class NodeChain implements ClaimChain, ChainReader {
   constructor(
     private readonly grpc: ConcordiumGRPCClient,
     private readonly executor: SigningAccount,
+    /** Reserves a fee against the sponsor daily cap; throws to refuse. Used for openChallenge, which anyone can trigger. */
+    private readonly reserve?: (maxFeeMicroCcd: bigint, what: string) => void,
   ) {}
 
   getBlockItemStatus(hash: TransactionHash.Type) {
@@ -120,7 +122,7 @@ export class NodeChain implements ClaimChain, ChainReader {
     return TransactionHash.toHexString(hash);
   }
 
-  private update(estate: EstateRef, entrypoint: string, parameter: Parameter.Type): Promise<string> {
+  private update(estate: EstateRef, entrypoint: string, parameter: Parameter.Type, reserve?: (maxFeeMicroCcd: bigint) => void): Promise<string> {
     return this.queue.run(async () => {
       const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
       const signable = Transaction.updateContract(
@@ -134,6 +136,7 @@ export class NodeChain implements ClaimChain, ChainReader {
       )
         .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
+      if (reserve) reserve(await this.maxFee(signable));
       const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
       const hash = await this.grpc.sendTransaction(finalized);
       return this.confirm(hash, entrypoint);
@@ -204,8 +207,37 @@ export class NodeChain implements ClaimChain, ChainReader {
     return this.update(estate, "release", releaseParameter(itemId));
   }
 
+  /** Opens claims; the fee is reserved against the sponsor daily cap first, whoever asked for it. */
   openChallenge(estate: EstateRef) {
-    return this.update(estate, "openChallenge", Parameter.empty());
+    const reserve = this.reserve;
+    return this.update(estate, "openChallenge", Parameter.empty(), reserve && ((fee) => reserve(fee, "openChallenge")));
+  }
+
+  private async maxFee(tx: Transaction.Type): Promise<bigint> {
+    return convertEnergyToMicroCcd(Transaction.getEnergyCost(tx), await this.grpc.getBlockChainParameters()).microCcdAmount;
+  }
+
+  /** An account's available balance: what it can transfer or pay fees with. */
+  async availableBalance(account: AccountAddress.Type): Promise<bigint> {
+    return (await this.grpc.getAccountInfo(account)).accountAvailableBalance.microCcdAmount;
+  }
+
+  /**
+   * Sends CCD from the executor to another account (a sponsor top-up). The
+   * maximum fee is reserved first; submitted runs once the node accepts it.
+   */
+  transfer(to: AccountAddress.Type, amountMicroCcd: bigint, reserve: (maxFeeMicroCcd: bigint) => void, submitted: (txHash: string) => void): Promise<string> {
+    return this.queue.run(async () => {
+      const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
+      const signable = Transaction.transfer({ amount: CcdAmount.fromMicroCcd(amountMicroCcd), toAddress: to })
+        .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
+        .build();
+      reserve(await this.maxFee(signable));
+      const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
+      const hash = await this.grpc.sendTransaction(finalized);
+      submitted(TransactionHash.toHexString(hash));
+      return this.confirm(hash, "sponsor top-up");
+    });
   }
 
   /**

@@ -2,7 +2,8 @@
  * Backend storage on Node's built-in SQLite. Holds nominee salts, sealed
  * notes (encrypted; the notes key is never stored here), and which
  * payments have bought a year for which owner account, the sponsor's spend per day, passkey
- * public keys and session token hashes. No keys,
+ * public keys and session token hashes, the agent's action log, its sponsor
+ * top-ups and the claims it opened. No keys,
  * no personal data.
  */
 import { DatabaseSync } from "node:sqlite";
@@ -14,6 +15,7 @@ import type { PasskeyStore } from "./auth.js";
 import type { WebAuthnCredential } from "@simplewebauthn/server";
 import { createHash } from "node:crypto";
 import type { AccessStore, HeirAccess } from "./handover.js";
+import type { TopUpRecord } from "./topUp.js";
 import type { ActionEntry } from "./heirChat.js";
 
 export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore, AccessStore {
@@ -95,19 +97,55 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         tx_hash TEXT NOT NULL,
         at INTEGER NOT NULL
       ) STRICT;
-      CREATE TABLE IF NOT EXISTS agent_log (
-        seq INTEGER PRIMARY KEY,
-        at INTEGER NOT NULL,
+      CREATE TABLE IF NOT EXISTS sponsor_top_up (
+        tx_hash TEXT PRIMARY KEY,
+        day TEXT NOT NULL,
+        amount_micro_ccd TEXT NOT NULL,
+        at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS opened_claims (
         estate_index TEXT NOT NULL,
         estate_subindex TEXT NOT NULL,
-        item_id INTEGER NOT NULL,
-        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork')),
+        deadline INTEGER NOT NULL,
+        tx_hash TEXT NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex, deadline)
+      ) STRICT;
+    `);
+    this.migrateAgentLog();
+  }
+
+  /**
+   * The action log also holds sponsor top-ups and claims the agent opened. A
+   * log made before that only allowed heir chat and paperwork rows, each about
+   * one valuable; it is rebuilt once, keeping every row and its hashes.
+   */
+  private migrateAgentLog(): void {
+    const table = `(
+        seq INTEGER PRIMARY KEY,
+        at INTEGER NOT NULL,
+        estate_index TEXT,
+        estate_subindex TEXT,
+        item_id INTEGER,
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims')),
         output_hash TEXT NOT NULL,
         wording TEXT NOT NULL,
         model TEXT,
         record_hash TEXT NOT NULL,
         chain_hash TEXT NOT NULL
-      ) STRICT;
+      ) STRICT`;
+    const existing = (this.db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_log'").get() as { sql: string } | undefined)?.sql;
+    if (!existing) {
+      this.db.exec(`CREATE TABLE agent_log ${table};`);
+      return;
+    }
+    if (existing.includes("'sponsor-top-up'")) return;
+    this.db.exec(`
+      BEGIN;
+      CREATE TABLE agent_log_next ${table};
+      INSERT INTO agent_log_next SELECT * FROM agent_log;
+      DROP TABLE agent_log;
+      ALTER TABLE agent_log_next RENAME TO agent_log;
+      COMMIT;
     `);
   }
 
@@ -302,8 +340,8 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
   logAction(e: ActionEntry): string {
     const record = JSON.stringify({
       action: e.action,
-      contract: `${e.estate.index},${e.estate.subindex}`,
-      item: e.itemId,
+      contract: e.estate ? `${e.estate.index},${e.estate.subindex}` : null,
+      item: e.itemId ?? null,
       output: e.outputHash,
       wording: e.wording,
       model: e.model,
@@ -316,7 +354,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       const chain = createHash("sha256").update(Buffer.from(prev + recordHash, "hex")).digest("hex");
       this.db
         .prepare("INSERT INTO agent_log (at, estate_index, estate_subindex, item_id, action, output_hash, wording, model, record_hash, chain_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(e.at, String(e.estate.index), String(e.estate.subindex), e.itemId, e.action, e.outputHash, e.wording, e.model, recordHash, chain);
+        .run(e.at, e.estate ? String(e.estate.index) : null, e.estate ? String(e.estate.subindex) : null, e.itemId ?? null, e.action, e.outputHash, e.wording, e.model, recordHash, chain);
       return chain;
     }
   }
@@ -347,6 +385,42 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       recordHash: r.record_hash,
       chainHash: r.chain_hash,
     }));
+  }
+
+  /** Every fee counted so far: setup fees and years, in microCCD. */
+  feesEarned(): bigint {
+    const rows = this.db.prepare("SELECT amount_micro_ccd FROM year_payment").all() as { amount_micro_ccd: string }[];
+    return rows.reduce((sum, r) => sum + BigInt(r.amount_micro_ccd), 0n);
+  }
+
+  /** What the executor has sent the sponsor from its fees, in all or on one UTC day. */
+  toppedUp(day?: string): bigint {
+    const rows = (day === undefined
+      ? this.db.prepare("SELECT amount_micro_ccd FROM sponsor_top_up").all()
+      : this.db.prepare("SELECT amount_micro_ccd FROM sponsor_top_up WHERE day = ?").all(day)) as { amount_micro_ccd: string }[];
+    return rows.reduce((sum, r) => sum + BigInt(r.amount_micro_ccd), 0n);
+  }
+
+  recordTopUp(t: TopUpRecord): void {
+    this.db.prepare("INSERT INTO sponsor_top_up VALUES (?, ?, ?, ?)").run(t.txHash, t.day, t.amountMicroCcd.toString(), t.at);
+  }
+
+  /** Estates this backend holds a nominee salt for: the ones the agent looks after. */
+  knownEstates(): EstateRef[] {
+    const rows = this.db.prepare("SELECT DISTINCT estate_index, estate_subindex FROM nominee_secret").all() as { estate_index: string; estate_subindex: string }[];
+    return rows.map((r) => ({ index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }));
+  }
+
+  /** The transaction that opened claims on an estate for one missed deadline, if the agent sent it. */
+  openedClaims(estate: EstateRef, deadline: number): string | undefined {
+    const r = this.db
+      .prepare("SELECT tx_hash FROM opened_claims WHERE estate_index = ? AND estate_subindex = ? AND deadline = ?")
+      .get(String(estate.index), String(estate.subindex), deadline) as { tx_hash: string } | undefined;
+    return r?.tx_hash;
+  }
+
+  setOpenedClaims(estate: EstateRef, deadline: number, txHash: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO opened_claims VALUES (?, ?, ?, ?)").run(String(estate.index), String(estate.subindex), deadline, txHash);
   }
 
   close(): void {

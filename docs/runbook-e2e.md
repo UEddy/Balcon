@@ -64,8 +64,9 @@ Use the PC for the heir page and the phone only for the ID app. This is the path
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| PC browser (any window) | none | Open https://trybalcon.vercel.app/heir, enter claim number **N**, press **Look up**. | "Owner checking in" and "The owner has missed a check-in." with an **Open claims** button. If it still says claims open after a missed check-in, wait 10 seconds and press Look up again. |
-| PC browser | none | Press **Open claims**. | "Claims are open. Transaction: <hash>". Record as **R7a**. Each valuable now has **Claim this valuable**. |
+| PC browser (any window) | none | Open https://trybalcon.vercel.app/heir, enter claim number **N**, press **Look up**. | Balcon opens claims itself within about 40 seconds of the missed deadline, so you will usually see each valuable with **Claim this valuable** already. If you see "The owner has missed a check-in." with an **Open claims** button instead, go to the next row. |
+| PC browser | none | Only if the button shows: press **Open claims**. | "Claims are open. Transaction: <hash>". Record as **R7a**. Each valuable now has **Claim this valuable**. |
+| Droplet over SSH | none | Only if Balcon opened claims itself: `journalctl -u balcon-backend --since "15 min ago" --no-pager \| grep "claims opened"` | `claims opened on <INDEX,0> after the check-in deadline passed: <hash>`. Record the hash as **R7a**. |
 | PC browser and phone | Concordium ID app | Press **Connect Concordium ID app**. A QR code appears. On the phone open the **Concordium ID app** and scan it with the app's own scanner (not the phone camera). Approve the connection in the app. | "Concordium ID app connected." |
 | PC browser and phone | Concordium ID app | Next to **Demo CCD** press **Claim this valuable**. When the page says "Open the Concordium ID app and approve the request", approve the proof in the app. | "Claim confirmed", the payout account (your ID app account) and three hashes: proof request, proof check, claim. Record as **R7b**, **R7c**, **R7d**. Under them: "Keep using this browser: it holds your key to the handover plan for this valuable." |
 | PC browser and phone | Concordium ID app | Same for **Demo gold**. | Three more hashes. Record as **R7e**, **R7f**, **R7g**. |

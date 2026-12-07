@@ -1,6 +1,6 @@
 /**
  * Once a day, the agent's action log head (a hash chain over every heir chat
- * answer and paperwork draft) is registered on-chain with register_data, so
+ * answer, paperwork draft, sponsor top-up and claim the agent opened) is registered on-chain with register_data, so
  * the log as it stood that day can be checked against the chain. The fee is
  * reserved against the sponsor's daily cap first; if the cap is spent, nothing
  * is sent and the next run tries again.

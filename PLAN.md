@@ -77,7 +77,7 @@ flowchart TB
   exec -- "attestClaim, release, fees from setup fee" --> contract
 ```
 
-Money leaves the estate contract only for an attested heir. The owner pays the executor over x402, and the executor spends that CCD on the attestClaim and release fees so the heir pays nothing and signs nothing. Only the contract moves estate funds, and only to the heir the executor attested.
+Money leaves the estate contract only for an attested heir. The owner pays the executor over x402, and Balcon earns fees over x402 and pays its own costs, including sponsoring: the attestClaim and release fees, so the heir pays nothing and signs nothing, and top-ups to the sponsor account from those earnings. Only the contract moves estate funds, and only to the heir the executor attested.
 
 ## Executor agent
 
@@ -91,7 +91,8 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 | Handover plan | After on-chain release | Steps and a letter draft for each released item. The model (openai/gpt-oss-120b on Groq, Zero Data Retention on) gets only the item's kind and whether a note exists, and writes with placeholders; the droplet fills in the decrypted note, amount, payout account and release transaction locally. The first opening of each plan is logged with register_data |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
-| Pays its own way | Throughout | Earns the setup and yearly fees over x402 in CCD and spends them on the attestClaim, release and anchor fees, so the heir pays nothing |
+| Opens claims | When a check-in deadline passes | Sends openChallenge itself once the deadline and a 10 second margin have passed, with the heir's button as a fallback; once per missed deadline, logged |
+| Pays its own way | Throughout | Earns fees over x402 and pays its own costs, including sponsoring: the attestClaim, release and anchor fees, and sponsor top-ups from its fee earnings when the sponsor runs below a set balance, within the daily cap and logged; never estate funds |
 
 **Hard limits on the agent**
 

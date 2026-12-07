@@ -50,3 +50,30 @@ describe("store", () => {
     expect(s.paidUntil("B")).toBeUndefined();
   });
 });
+
+describe("agent log migration", () => {
+  it("rebuilds an older log once, keeping its rows and hashes, and then takes top-ups and openings", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const path = join(mkdtempSync(join(tmpdir(), "balcon-")), "old.db");
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE agent_log (
+        seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, estate_index TEXT NOT NULL, estate_subindex TEXT NOT NULL,
+        item_id INTEGER NOT NULL, action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork')), output_hash TEXT NOT NULL,
+        wording TEXT NOT NULL, model TEXT, record_hash TEXT NOT NULL, chain_hash TEXT NOT NULL) STRICT;
+      INSERT INTO agent_log VALUES (1, 5, '1', '0', 0, 'heir-chat', 'ab', 'template', NULL, 'r1', 'c1');`);
+    old.close();
+    const s = new Store(path);
+    expect(s.agentLog()).toEqual([{ seq: 1, action: "heir-chat", outputHash: "ab", recordHash: "r1", chainHash: "c1" }]);
+    s.logAction({ action: "sponsor-top-up", outputHash: "cd".repeat(32), wording: "rule", model: null, at: 6 });
+    s.logAction({ estate: { index: 1n, subindex: 0n }, action: "open-claims", outputHash: "ef".repeat(32), wording: "rule", model: null, at: 7 });
+    expect(s.agentLog().map((r) => r.action)).toEqual(["heir-chat", "sponsor-top-up", "open-claims"]);
+    s.close();
+    // Opening it again changes nothing.
+    const again = new Store(path);
+    expect(again.agentLog()).toHaveLength(3);
+    again.close();
+  });
+});
