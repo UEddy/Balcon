@@ -7,10 +7,12 @@ import {
   QUESTION_MAX,
   askHeirGuide,
   claimItem,
+  declineItem,
   lookupWithId,
   handoverPlan,
   paperworkDraft,
   type ClaimResult,
+  type DeclineResult,
   type EstateRef,
   type HandoverPlan,
   type HeirAnswer,
@@ -29,10 +31,11 @@ interface EstateJson {
   lastCheckin: string;
   checkinIntervalMs: string;
   challengePeriodMs: string;
-  items: { id: number; kind: string; amountMicroCcd: string; attestation: { heir: string; at: string } | null; released: boolean }[];
+  items: { id: number; kind: string; amountMicroCcd: string; attestation: { heir: string; at: string } | null; released: boolean; declined?: boolean }[];
 }
 
 const STEP_TEXT = COPY.heirSteps;
+const DC = COPY.decline;
 const LK = COPY.heirLookup;
 
 /** Plain heir screen: the heir pays nothing and signs nothing; they approve one proof in the ID app. */
@@ -43,6 +46,9 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [view, setView] = useState<EstateJson>();
   const [step, setStep] = useState<keyof typeof STEP_TEXT>();
   const [result, setResult] = useState<ClaimResult>();
+  const [declined, setDeclined] = useState<DeclineResult>();
+  // The valuable the heir is asked to confirm declining; a link with d=1 asks for its item.
+  const [confirmDecline, setConfirmDecline] = useState<number>();
   const [plan, setPlan] = useState<HandoverPlan>();
   const [planLoading, setPlanLoading] = useState(false);
   const [planToken, setPlanToken] = useState<string>();
@@ -97,6 +103,29 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       if (estate) setView(ok<EstateJson>(await fetchApi.get(`/api/estates/${estate.index}/${estate.subindex}`)));
     } catch (e) {
       setError(errorText(e));
+    }
+  };
+
+  // A link opens straight to its valuables; with d=1 it also asks whether to decline that one.
+  useEffect(() => {
+    if (!link.estate) return;
+    void load();
+    if (link.decline && link.itemId !== undefined) setConfirmDecline(link.itemId);
+  }, []);
+
+  const decline = async (itemId: number) => {
+    if (!estate) return;
+    setError("");
+    setResult(undefined);
+    setDeclined(undefined);
+    try {
+      setDeclined(await declineItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep));
+      setConfirmDecline(undefined);
+      await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setStep(undefined);
     }
   };
 
@@ -275,7 +304,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               {view.items.map((i, n) => (
                 <li key={i.id}>
                   {COPY.valuableOf(n + 1, view.items.length)}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}{" "}
-                  {i.released ? `(${COPY.handedOver})` : i.attestation ? `(${COPY.claimedBy(i.attestation.heir)})` : null}
+                  {i.released ? `(${COPY.handedOver})` : i.attestation ? `(${COPY.claimedBy(i.attestation.heir)})` : i.declined ? `(${DC.declined})` : null}{" "}
                   {estate && i.released && handoverToken(localStorage, estate, i.id) && (
                     <button disabled={planLoading} onClick={() => void openPlan(handoverToken(localStorage, estate, i.id)!)}>
                       {COPY.openPlan}
@@ -285,6 +314,26 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                     <button disabled={!connected || !!step} onClick={() => void claim(i.id)}>
                       {COPY.claim}
                     </button>
+                  )}
+                  {view.status.kind === "Challenge" && !i.attestation && !i.released && !i.declined && confirmDecline !== i.id && (
+                    <button className="secondary" disabled={!!step} onClick={() => setConfirmDecline(i.id)}>
+                      {DC.button}
+                    </button>
+                  )}
+                  {confirmDecline === i.id && !i.declined && !i.attestation && !i.released && (
+                    <div role="group" aria-label={DC.confirmTitle} className="decline-confirm">
+                      <p>
+                        <strong>{DC.confirmTitle}</strong>
+                      </p>
+                      <p>{DC.confirm}</p>
+                      {!connected && <p>{DC.connectFirst}</p>}
+                      <button disabled={!connected || !!step} onClick={() => void decline(i.id)}>
+                        {DC.yes}
+                      </button>{" "}
+                      <button className="secondary" disabled={!!step} onClick={() => setConfirmDecline(undefined)}>
+                        {DC.no}
+                      </button>
+                    </div>
                   )}
                 </li>
               ))}
@@ -324,8 +373,22 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
         </section>
 
         <div id="receive" className="receive">
-          {!step && !result && !plan && <p className="receive-empty">{HN.receiveEmpty}</p>}
-          {step && <p>{STEP_TEXT[step]}</p>}
+          {!step && !result && !declined && !plan && <p className="receive-empty">{HN.receiveEmpty}</p>}
+          {step && <p>{confirmDecline !== undefined && step !== "looking" ? DC.steps[step] : STEP_TEXT[step]}</p>}
+          {declined && (
+            <section>
+              <h2>{DC.done}</h2>
+              <p>{DC.goesTo[declined.fallback]}</p>
+              <p>
+                {DC.record} <code>{declined.requestAnchorTx}</code>, {DC.check} <code>{declined.auditAnchorTx}</code>, {DC.declineTx} <code>{declined.declineTx}</code>
+                {declined.attestTx && (
+                  <>
+                    , {DC.attest} <code>{declined.attestTx}</code>
+                  </>
+                )}
+              </p>
+            </section>
+          )}
           {result && (
             <section>
               <h2>{COPY.claimDone}</h2>

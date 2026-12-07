@@ -21,7 +21,17 @@ import type { EstateRef } from "./claims.js";
 import type { FallbackRow } from "./store.js";
 
 const hex32 = z.string().regex(/^[0-9a-f]{64}$/);
-const base58Account = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{50}$/);
+const base58Account = z
+  .string()
+  .regex(/^[1-9A-HJ-NP-Za-km-z]{50}$/)
+  .refine((a) => {
+    try {
+      AccountAddress.fromBase58(a);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 /** A charity's label: plain words, shown to the owner and the heir. */
 const label = z.string().trim().min(1).max(60).regex(/^[\p{L}\p{N} .,&'()-]+$/u);
 

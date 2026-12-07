@@ -44,6 +44,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - **Liveness watch:** dashboard warnings as the deadline nears.
 - **Handover plan, paperwork drafts and heir chat:** for a released valuable only, for the heir it was released to. The model (`openai/gpt-oss-120b` on Groq, Zero Data Retention on) gets the kind of valuable and, for the chat, the heir's question after redaction; it never sees notes, names, document numbers, salts, commitments or addresses. Placeholders are filled on the droplet. Without a key, fixed templates answer. The model has no tools, and everything it receives or returns is treated as data. Paperwork drafts never contain the owner's note. Heir questions lose identifiers and anything repeating the note before they leave, the heir sees exactly what was sent, answers are rate-limited per account, and each answer's SHA-256 goes into a hash-chained action log. Tests in `services/backend/test/handover.test.ts` fail if any forbidden data reaches a request.
 - **Opens claims on its own:** once a check-in deadline has passed, the agent sends `openChallenge` itself, with the same checks as the heir's button (Balcon's own module, rate limits, the sponsor's daily cap), once per missed deadline, and logs it.
+- **If they decline:** per valuable the owner picks a backup heir (proven by Concordium ID like any heir), a charity (a Concordium account the owner enters; on testnet any account labelled as the charity) or another of their heirs. The choice holds commitments only, and its SHA-256 is registered on-chain at setup (`GET /api/estates/{index}/{subindex}/fallbacks` lists the records to check). Declining takes the same ID proof as claiming, under its own request. The decline is anchored on-chain, naming the proof check and the fallback record it follows; then the agent attests the fallback, and the same waiting period runs before release. One decline per valuable.
 - **Pays its own way:** earns fees over x402 and pays its own costs, including sponsoring: attestation, release and anchoring fees, and topping up the sponsor account from its fee earnings when it runs low, within the daily cap. Every top-up goes into the action log. It never touches estate funds, which only the contract holds.
 
 ## Record keeping
@@ -57,6 +58,7 @@ Every proof request and proof check, every claim, release and handover opening, 
 ## Honest limits
 
 - The executor is trusted for the off-chain proof check: it verifies the heir's proof, then attests the claim on-chain.
+- If an heir declines, the contract trusts the agent to follow the owner's fallback, as it trusts it to check the proof. The choice and the decline are both on-chain, so anyone can check it did.
 - The droplet can technically decrypt sealed notes and the commitment salts.
 - Testnet identities are not real identity documents.
 - Valuables held by the contract are CCD only, until stablecoin support.

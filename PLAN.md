@@ -366,6 +366,7 @@ The executor agent is the one trusted party. Balcon limits what it can do and ma
 **Honest limits (stated in the README and the video)**
 
 - The contract trusts the executor's off-chain proof check. It cannot verify the ZK proof itself.
+- The contract trusts the agent to follow the owner's fallback when an heir declines, as it trusts it to check the proof. The fallback choice and each decline are anchored on-chain.
 - Testnet identity providers do not check real documents, so the demo heir is a test identity.
 - The estate holds CCD, not stablecoins, because contracts cannot hold PLTs. Protocol-Level Locks (mainnet 27 Jan 2027) are the path to stablecoin estates.
 - Off-chain items are only as safe as the instructions the owner writes. For valuables held elsewhere, Balcon hands over what the heir needs to collect them, not the valuables themselves.
