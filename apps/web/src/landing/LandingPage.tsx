@@ -7,9 +7,9 @@ import { startScrollMotion } from "./scrollMotion";
 
 const L = COPY.landing;
 
-function Chapter({ num, title, art, children }: { num: string; title: string; art?: ReactNode; children: ReactNode }) {
+function Chapter({ num, title, art, className, children }: { num: string; title: string; art?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className="chapter" aria-label={title}>
+    <section className={className ? `chapter ${className}` : "chapter"} aria-label={title}>
       <div className="aside reveal">
         <div className="num">{num}</div>
         {art && <div className="disc">{art}</div>}
@@ -200,7 +200,7 @@ export function LandingPage() {
           </figure>
         </Chapter>
 
-        <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />}>
+        <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />} className="band">
           <ol className="steps stagger">
             {L.shift.steps.map((s, i) => (
               <li key={s.k} style={{ "--i": i } as CSSProperties}>

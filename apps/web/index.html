@@ -44,8 +44,8 @@
     <script>
       (function () {
         try {
-          if (location.pathname !== "/" || sessionStorage.getItem("balcon-intro") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-          sessionStorage.setItem("balcon-intro", "1");
+          if (location.pathname !== "/" || localStorage.getItem("balcon-intro") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+          localStorage.setItem("balcon-intro", "1");
           var d = document.createElement("div");
           d.id = "intro";
           d.setAttribute("aria-hidden", "true");
