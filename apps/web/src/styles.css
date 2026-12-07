@@ -1848,3 +1848,80 @@ button.chooser-close:hover:not(:disabled) {
     opacity: 0;
   }
 }
+
+/* Heir page: "No number? Check with your ID." */
+.lookup {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.lookup p {
+  max-width: 52ch;
+  color: var(--ink-2);
+}
+.lookup ul {
+  padding-left: 1.1em;
+}
+
+/* Owner dashboard: "Let them know", per saved valuable. */
+.tell-help {
+  color: var(--muted);
+}
+.tell-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 24px;
+  border-top: 1px solid var(--line);
+}
+.tell-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tell-name {
+  min-width: 9em;
+}
+.tell-actions {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tell-copied {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.pill {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}
+.pill.told {
+  border-color: color-mix(in srgb, var(--brass) 60%, transparent);
+  color: var(--brass-deep);
+}
+button.link {
+  min-height: 0;
+  padding: 6px 4px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 400;
+}
+button.link:hover:not(:disabled) {
+  background: none;
+  color: var(--ink);
+}

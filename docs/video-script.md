@@ -13,7 +13,7 @@ Voiceover for ElevenLabs, one calm voice. Story: before, shift, after. Screen re
 3. 0:10 Four words in Instrument Serif on cream, one after another in time with the voice: "Which bank", "which drawer", "which app", "which password". (5 s)
 4. 0:15 Landing page, section 02 For someone: "Left unnamed, it stays where it is.", then a slow push on the sealed demo note "For Ada". (3 s)
 5. 0:18 Slow push on a paper note in cream and ink: "safe box 12, key with Aunt Test", typed, then blurred. (4 s)
-6. 0:22 Landing page hero on desktop: "Everything you leave reaches the right person." while the check-in animation plays once. (8 s)
+6. 0:22 Landing page hero on desktop: "What you leave behind finds its way home." while the check-in animation plays once. (8 s)
 
 ## 0:30 to 1:45 The shift
 
@@ -45,12 +45,12 @@ If the check-ins stop, claims open. Your heir opens the Concordium ID app and ap
 ## 2:40 to 3:00 Close
 
 **Voice:**
-"Balcon. Two small fees, never a percentage. Testnet today; stablecoins, an audit and licensed professional executors on the way to mainnet. Everything you leave reaches the right person."
+"Balcon. Two small fees, never a percentage. Testnet today; stablecoins, an audit and licensed professional executors on the way to mainnet. What you leave behind finds its way home."
 
 **Shots:**
 1. 2:40 Pricing section: 1,000 CCD and 500 CCD. (7 s)
 2. 2:47 "For professionals who handle inheritances." section. (5 s)
-3. 2:52 The wordmark on cream; "Everything you leave reaches the right person." and trybalcon.vercel.app. (8 s)
+3. 2:52 The wordmark on cream; "What you leave behind finds its way home." and trybalcon.vercel.app. (8 s)
 
 ## Production notes
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
@@ -7,12 +7,14 @@ import {
   QUESTION_MAX,
   askHeirGuide,
   claimItem,
+  lookupWithId,
   handoverPlan,
   paperworkDraft,
   type ClaimResult,
   type EstateRef,
   type HandoverPlan,
   type HeirAnswer,
+  type LookupMatch,
   type PaperworkDraft,
 } from "../estate/flows";
 import { handoverToken, saveHandoverToken } from "./handoverToken";
@@ -29,6 +31,7 @@ interface EstateJson {
 }
 
 const STEP_TEXT = COPY.heirSteps;
+const LK = COPY.heirLookup;
 
 /** Plain heir screen: the heir pays nothing and signs nothing; they approve one proof in the ID app. */
 export function HeirPage({ wallet }: { wallet: WalletStore }) {
@@ -48,8 +51,39 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [opening, setOpening] = useState(false);
   const [openTx, setOpenTx] = useState<string>();
   const [error, setError] = useState("");
+  // "No number? Check with your ID": wanted once the heir asks, run once the ID app is connected.
+  const [lookupWanted, setLookupWanted] = useState(false);
+  const [lookup, setLookup] = useState<{ found: true; matches: LookupMatch[] } | { found: false }>();
   const estate: EstateRef | undefined = /^\d+$/.test(index) ? { index, subindex: "0" } : undefined;
   const connected = state.status === "connected" && state.kind === "idapp";
+
+  const runLookup = async () => {
+    setError("");
+    setLookup(undefined);
+    try {
+      setLookup(await lookupWithId(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, setStep));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setStep(undefined);
+      setLookupWanted(false);
+    }
+  };
+
+  useEffect(() => {
+    if (lookupWanted && connected && !step) void runLookup();
+    // Starts only when the heir asked and the ID app has just connected.
+  }, [lookupWanted, connected]);
+
+  const openMatch = async (m: LookupMatch) => {
+    setIndex(m.estate.index);
+    setError("");
+    try {
+      setView(ok<EstateJson>(await fetchApi.get(`/api/estates/${m.estate.index}/${m.estate.subindex}`)));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
 
   const load = async () => {
     setError("");
@@ -160,6 +194,43 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
           <small id="claim-number-help">{COPY.heirNumberHelp}</small>
           <button type="submit">{COPY.lookUp}</button>
         </form>
+        <div className="lookup">
+          <p>{LK.intro}</p>
+          <button
+            className="secondary"
+            disabled={!!step}
+            onClick={() => {
+              if (connected) void runLookup();
+              else {
+                setLookupWanted(true);
+                void wallet.connect("idapp");
+              }
+            }}
+          >
+            {LK.button}
+          </button>
+          {lookup && (
+            <div aria-live="polite">
+              {!lookup.found ? (
+                <p>{LK.nothing}</p>
+              ) : (
+                <>
+                  <p>{LK.found}</p>
+                  <ul>
+                    {lookup.matches.map((m) => (
+                      <li key={`${m.estate.index}-${m.itemId}`}>
+                        {LK.item(m.estate.index, m.itemId)}: {LK.state[m.state]}{" "}
+                        <button className="secondary" onClick={() => void openMatch(m)}>
+                          {LK.open}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       {view && (
@@ -205,14 +276,14 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
         </section>
       )}
 
-      <section className={view ? "step unlocked" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view}>
+      <section className={view || lookupWanted ? "step unlocked" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view && !lookupWanted}>
         <h2 id="step-prove" className="step-title">
           <span className="step-num" aria-hidden="true">
             2
           </span>
           {COPY.heirFlow.prove}
         </h2>
-        {!view ? (
+        {!view && !lookupWanted ? (
           <p className="locked-note">
             <LockIcon /> {COPY.heirFlow.locked}
           </p>

@@ -125,6 +125,18 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
     return { salt: new Uint8Array(row.salt), attribute: row.attribute as CommittedAttribute };
   }
 
+  /** Every stored salt for one attribute, for the heir lookup. Commitments and salts only; nothing about the heir. */
+  secretsFor(attribute: CommittedAttribute): { estate: EstateRef; commitment: Uint8Array; salt: Uint8Array }[] {
+    const rows = this.db
+      .prepare("SELECT estate_index, estate_subindex, commitment, salt FROM nominee_secret WHERE attribute = ?")
+      .all(attribute) as { estate_index: string; estate_subindex: string; commitment: Uint8Array; salt: Uint8Array }[];
+    return rows.map((r) => ({
+      estate: { index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) },
+      commitment: new Uint8Array(r.commitment),
+      salt: new Uint8Array(r.salt),
+    }));
+  }
+
   addPasskey(c: WebAuthnCredential & { account: string }): void {
     this.db.prepare("INSERT INTO passkey VALUES (?, ?, ?, ?, ?)").run(c.id, c.account, c.publicKey, c.counter, JSON.stringify(c.transports ?? []));
   }

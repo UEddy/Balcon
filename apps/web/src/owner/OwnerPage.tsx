@@ -8,6 +8,7 @@ import { createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey
 import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
+import { LetThemKnow } from "./LetThemKnow";
 import { CheckInPanel, keyStore } from "./CheckInPanel";
 
 export interface EstateJson {
@@ -276,6 +277,8 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                   </button>
                 </>
               )}
+
+              {view && <LetThemKnow estate={estate} items={view.items} />}
 
               <h3>{COPY.checkInTitle}</h3>
               {view && (

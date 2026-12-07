@@ -10,6 +10,7 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
 3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
 4. **Claims open.** If the owner misses the deadline, anyone can open claims (`openChallenge`). The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
+   Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
 5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
 
 ## Concordium components
@@ -64,7 +65,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - Stablecoin valuables and fees.
 - A security audit of the contract and the executor.
 - Key custody: the executor key, the notes key and the salts split or moved to hardware; notes and salts in separate custody.
-- Email and backup-contact outreach before a deadline.
+- Reaching heirs: push notifications for heirs who install Balcon, plus email and SMS outreach, and backup contacts warned before a deadline.
 - Non-custodial onboarding through the Concordium ID app SDK.
 - Professional executor licences for notaries, lawyers and wealth managers.
 
