@@ -33,27 +33,22 @@
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch (e) {}
     </script>
+    <script>
+      // Before the first paint: the landing page arrives prerendered in #root,
+      // so it shows at once; on any other path that copy is hidden until the
+      // app renders. The header mark draws on the first page of a visit only.
+      try {
+        var d = document.documentElement;
+        if ((location.pathname.replace(/\/+$/, "") || "/") !== "/") d.dataset.route = "other";
+        if (sessionStorage.getItem("balcon-mark-drawn")) d.dataset.markDrawn = "1";
+        else sessionStorage.setItem("balcon-mark-drawn", "1");
+      } catch (e) {}
+    </script>
     <style>
-      /* The opening, home page only, once a session, never under reduced motion:
-         the loop mark draws on ink, then its circle opens into the page. CSS only,
-         over the page while it starts; it never takes a tap. */
-      @property --hole { syntax: "<length>"; inherits: false; initial-value: 0px; }
-      #intro { position: fixed; inset: 0; z-index: 1000; pointer-events: none; background: #12100e;
-        --cx: calc(50% - 29px); --cy: calc(50% - 5px);
-        -webkit-mask: radial-gradient(circle at var(--cx) var(--cy), transparent var(--hole), #000 calc(var(--hole) + 1px));
-        mask: radial-gradient(circle at var(--cx) var(--cy), transparent var(--hole), #000 calc(var(--hole) + 1px));
-        animation: intro-open 900ms cubic-bezier(0.7, 0, 0.2, 1) 1050ms forwards, intro-gone 1ms linear 1950ms forwards; }
-      #intro svg { position: absolute; left: 50%; top: 50%; width: 132px; height: 76px; margin: -38px 0 0 -66px; overflow: visible;
-        animation: intro-fade 500ms ease 1050ms forwards; }
-      #intro path { fill: none; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1 2; stroke-dashoffset: 1; }
-      #intro .lead { stroke: #efe7da; animation: intro-draw 800ms cubic-bezier(0.6, 0, 0.2, 1) 150ms forwards; }
-      #intro .tail { stroke: #c6a167; animation: intro-draw 350ms ease-out 800ms forwards; }
-      @keyframes intro-draw { to { stroke-dashoffset: 0; } }
-      @keyframes intro-fade { to { opacity: 0; scale: 1.08; } }
-      @keyframes intro-open { to { --hole: 150vmax; } }
-      @keyframes intro-gone { to { visibility: hidden; } }
+      html[data-route="other"] #root { visibility: hidden; }
+      html[data-route="other"][data-booted] #root { visibility: visible; }
     </style>
-    <meta name="description" content="What you leave behind finds its way home. Balcon hands each of your valuables only to the person who proves who they are with Concordium ID. Concordium testnet." />
+    <meta name="description" content="Everything you leave reaches the right person. Balcon hands each of your valuables only to the person who proves who they are with Concordium ID. Concordium testnet." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -62,21 +57,7 @@
     <title>Balcon</title>
   </head>
   <body>
-    <script>
-      (function () {
-        try {
-          if (location.pathname !== "/" || localStorage.getItem("balcon-intro") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-          localStorage.setItem("balcon-intro", "1");
-          var d = document.createElement("div");
-          d.id = "intro";
-          d.setAttribute("aria-hidden", "true");
-          d.innerHTML = '<svg viewBox="3.5 13.5 57 33"><path class="lead" pathLength="1" d="M6 44 H12 C22 44 30 38 30 28 C30 20 24 16 19 16 C13 16 9 21 9 27 C9 37 18 44 28 44" /><path class="tail" pathLength="1" d="M28 44 H58" /></svg>';
-          document.body.appendChild(d);
-          setTimeout(function () { d.remove(); }, 2100);
-        } catch (e) {}
-      })();
-    </script>
-    <div id="root"></div>
+    <div id="root"><!--prerender--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

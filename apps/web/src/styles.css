@@ -33,6 +33,43 @@
   font-display: swap;
 }
 
+/* Fallback faces sized to the brand fonts (widths measured on the hero's own
+   text), so the page reads the same before the fonts arrive and nothing moves
+   when they do. Times or Liberation Serif, and Noto Serif on Android; Arial or
+   Liberation Sans, and Roboto on Android. */
+@font-face {
+  font-family: "Instrument Serif Fallback";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif");
+  size-adjust: 82.61%;
+  ascent-override: 119.83%;
+  descent-override: 37.52%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Instrument Serif Fallback Noto";
+  src: local("Noto Serif"), local("NotoSerif-Regular"), local("NotoSerif");
+  size-adjust: 70.22%;
+  ascent-override: 140.98%;
+  descent-override: 44.14%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans");
+  size-adjust: 102.28%;
+  ascent-override: 98.75%;
+  descent-override: 29.33%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback Roboto";
+  src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular");
+  size-adjust: 103.12%;
+  ascent-override: 97.94%;
+  descent-override: 29.09%;
+  line-gap-override: 0%;
+}
+
 :root {
   --ink: #14110f;
   --ink-2: #2a2520;
@@ -46,8 +83,8 @@
   --line-strong: rgba(20, 17, 15, 0.28);
   --danger: #8f2d1f;
   --ok: #2f5d3a;
-  --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Instrument Serif", "Instrument Serif Fallback", "Instrument Serif Fallback Noto", "Iowan Old Style", Georgia, serif;
+  --sans: "Geist", "Geist Fallback", "Geist Fallback Roboto", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --radius: 14px;
   --gutter: clamp(20px, 5vw, 48px);
@@ -208,13 +245,13 @@ main.narrow {
   stroke: var(--brass);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mark.draw path {
+  html:not([data-mark-drawn]) .mark.draw path {
     stroke-dasharray: 1 2;
   }
-  .mark.draw .m-lead {
+  html:not([data-mark-drawn]) .mark.draw .m-lead {
     animation: mark-draw 620ms cubic-bezier(0.45, 0, 0.2, 1) 120ms both;
   }
-  .mark.draw .m-tail {
+  html:not([data-mark-drawn]) .mark.draw .m-tail {
     animation: mark-draw 300ms var(--ease) 740ms both;
   }
 }
@@ -270,7 +307,7 @@ button.theme-toggle svg {
 }
 .net {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--brass-deep);
@@ -283,19 +320,82 @@ button.theme-toggle svg {
 .footer {
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 .footer-inner {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 24px var(--gutter) 40px;
+  padding: 48px var(--gutter) 32px;
+  display: grid;
+  gap: 32px;
+}
+.footer-line {
+  margin: 12px 0 0;
+  max-width: 26ch;
+  color: var(--ink-2);
+}
+.footer-cols {
+  display: grid;
+  gap: 24px;
+}
+.footer-title {
+  margin: 0 0 4px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.footer-col a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.footer-col a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-base {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
   justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+}
+.footer-base p {
+  margin: 0;
 }
 .footer a {
   color: inherit;
+}
+@media (min-width: 720px) {
+  .footer-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 48px;
+  }
+  .footer-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .footer-base {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 720px) and (pointer: fine) {
+  .footer-col a {
+    min-height: 36px;
+  }
 }
 
 /* Type */
@@ -562,7 +662,7 @@ img {
 }
 .steps .k {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--brass-deep);
@@ -629,31 +729,6 @@ blockquote {
   max-width: 60ch;
 }
 
-/* Gentle entrance, transform and opacity only */
-@media (prefers-reduced-motion: no-preference) {
-  .rise {
-    animation: rise 700ms var(--ease) both;
-  }
-  .rise.d1 {
-    animation-delay: 80ms;
-  }
-  .rise.d2 {
-    animation-delay: 160ms;
-  }
-  .rise.d3 {
-    animation-delay: 240ms;
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -692,6 +767,20 @@ main.landing > section.chapter > div > h2 {
     white-space: nowrap;
   }
   .net {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .topbar-inner {
+    gap: 10px;
+  }
+  .button.nav-start {
+    padding: 7px 12px;
+  }
+}
+/* The smallest phones: "For judges" stays in the footer. */
+@media (max-width: 374px) {
+  .nav a[href="/judges"] {
     display: none;
   }
 }
@@ -1213,6 +1302,7 @@ button:not(.secondary):not(.chip):not(.copy):not(.theme-toggle) {
   min-height: 38px;
   padding: 7px 14px;
   font-size: 0.875rem;
+  white-space: nowrap;
 }
 .button.large {
   min-height: 52px;
@@ -1318,7 +1408,7 @@ button:not(.secondary):not(.chip):not(.copy):not(.theme-toggle) {
 }
 .note-card figcaption {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--brass-deep);
@@ -1499,7 +1589,7 @@ button.chooser-close:hover:not(:disabled) {
 }
 .choice-tag {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--brass-deep);
@@ -1666,7 +1756,7 @@ button.chooser-close:hover:not(:disabled) {
   gap: 14px;
   margin: 22px 0 14px;
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1725,7 +1815,7 @@ button.chooser-close:hover:not(:disabled) {
 }
 .pill {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: 3px 9px;
@@ -1753,84 +1843,325 @@ button.link:hover:not(:disabled) {
   color: var(--ink);
 }
 
-/* Hero windows: the product loops seen through two openings, an arch (a
-   doorway: what you leave finds its way home) for the heir's side and a
-   soft square for the owner's, laid over its corner. Fixed boxes:
-   nothing shifts while they load. */
-.windows {
-  position: relative;
+/* The hero animation. Its static drawing is the final frame. */
+.hero-anim {
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  max-width: 500px;
-  margin: 12px auto 0;
-  padding-bottom: 22%;
+  max-width: 520px;
+  margin: 8px auto 0;
 }
-.window {
-  position: relative;
-  margin: 0;
+/* Labels are HTML at a readable size, whatever width the drawing has. */
+.hero-anim .ha-label {
+  font-size: 0.8125rem;
 }
-.window .loop {
+@media (min-width: 960px) {
+  .hero-anim {
+    margin-top: 0;
+  }
+  .hero-anim .ha-label {
+    font-size: 0.875rem;
+  }
+}
+.ha-row {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 4 / 5;
-  object-fit: cover;
-  object-position: 50% 0%;
-  background: var(--card);
+  overflow: visible;
+  margin: 6px 0 14px;
 }
-.window figcaption {
-  margin-top: 12px;
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
+.ha-rail-row {
+  margin: 4px 0 6px;
 }
-.w-main {
-  width: 78%;
-  margin-left: auto;
+.ha-verified-label {
+  align-self: flex-end;
+  margin-top: -8px;
+  transform-origin: center;
 }
-.w-main .loop {
-  border-radius: 999px 999px 18px 18px;
-  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-lift);
+.ha-tick {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
 }
-.w-main figcaption {
-  text-align: right;
+.ha-missed {
+  fill: var(--line-strong);
 }
-.w-side {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 44%;
+.ha-track {
+  fill: var(--paper-2);
 }
-.w-side .loop {
-  aspect-ratio: 1;
-  object-position: 50% 0%;
-  border-radius: 34%;
-  outline: 6px solid var(--paper);
-  box-shadow: var(--shadow-lift);
+.ha-fill {
+  fill: var(--brass);
+  transform-box: fill-box;
+  transform-origin: left center;
 }
-.w-side figcaption {
-  text-align: center;
+.ha-verified circle {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
 }
-@media (min-width: 960px) {
-  .windows {
-    margin-top: 0;
-  }
+.ha-verified path {
+  fill: none;
+  stroke: var(--brass-deep);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ha-verified,
+.ha-verified-label {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ha-rail {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+.ha-valuable {
+  fill: var(--brass);
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Layered scroll: the small window drifts up a little faster than the page. */
-  @supports (animation-timeline: view()) {
-    .w-side {
-      animation: drift linear both;
-      animation-timeline: view();
-      animation-range: exit -20% exit 100%;
-    }
+  .ha-all {
+    animation: ha-all 14s infinite;
+  }
+  .ha-t0 {
+    animation: ha-t0 14s infinite;
+  }
+  .ha-t1 {
+    animation: ha-t1 14s infinite;
+  }
+  .ha-t2 {
+    animation: ha-t2 14s infinite;
+  }
+  .ha-t3 {
+    animation: ha-t3 14s infinite;
+  }
+  .ha-t4 {
+    animation: ha-t4 14s infinite;
+  }
+  .ha-missed {
+    animation: ha-missed 14s infinite;
+  }
+  .ha-fill {
+    animation: ha-fill 14s infinite;
+  }
+  .ha-verified,
+  .ha-verified-label {
+    animation: ha-verified 14s infinite;
+  }
+  .ha-valuable {
+    animation: ha-move 14s infinite;
   }
 }
-@keyframes drift {
-  to {
-    translate: 0 -64px;
+@keyframes ha-all {
+  0%,
+  93% {
+    opacity: 1;
   }
+  97%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ha-t0 {
+  0%,
+  2% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  5%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t1 {
+  0%,
+  6% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  9%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t2 {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  13%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t3 {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  17%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-t4 {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  21%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-missed {
+  0%,
+  25% {
+    opacity: 0;
+  }
+  29%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes ha-fill {
+  0%,
+  31% {
+    transform: scaleX(0);
+    animation-timing-function: linear;
+  }
+  58%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes ha-verified {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scale(0.85);
+    animation-timing-function: var(--ease);
+  }
+  65%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ha-move {
+  0%,
+  67% {
+    transform: translateX(-490px);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  85%,
+  100% {
+    transform: none;
+  }
+}
+
+
+/* Questions: an accordion, one answer open at a time. The answer's height
+   eases open by its grid row; hidden answers are out of the tab order. */
+main.landing > section.chapter.faq > div > h2 {
+  font-size: clamp(1.9rem, 4.6vw, 3rem);
+}
+.faq-list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.faq-item {
+  border-bottom: 1px solid var(--line);
+}
+.faq-item h3 {
+  margin: 0;
+  font-size: inherit;
+}
+button.faq-q {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 16px 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: clamp(1.25rem, 2.4vw, 1.5rem);
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: left;
+}
+button.faq-q:hover:not(:disabled) {
+  background: none;
+  color: var(--brass-deep);
+}
+button.faq-q:focus-visible {
+  outline: 2px solid var(--brass-deep);
+  outline-offset: 2px;
+}
+.faq-icon {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.faq-icon::before,
+.faq-icon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: transform 280ms var(--ease);
+}
+.faq-icon::after {
+  transform: rotate(90deg);
+}
+.faq-item.open .faq-icon::after {
+  transform: rotate(0deg);
+}
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 280ms var(--ease),
+    visibility 0s linear 280ms;
+}
+.faq-item.open .faq-panel {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows 280ms var(--ease),
+    visibility 0s;
+}
+.faq-panel > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.faq-panel p {
+  margin: 0;
+  padding: 0 2px 22px;
+  max-width: 62ch;
+  color: var(--ink-2);
 }
 
 /* The close: generous room around the last call. */
@@ -1848,7 +2179,7 @@ main.connect {
 .connect-tag {
   margin: 36px 0 12px;
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--brass-deep);
@@ -2330,7 +2661,7 @@ kbd {
 }
 .component-detail-label {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--brass-deep);
@@ -2491,7 +2822,7 @@ kbd {
     padding: 4px 2px;
     border-radius: 12px;
     color: var(--muted);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 500;
     letter-spacing: 0.01em;
     text-decoration: none;

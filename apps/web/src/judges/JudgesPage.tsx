@@ -115,7 +115,7 @@ export function JudgesPage() {
         </div>
       </section>
 
-      <section className="j-limits">
+      <section id="limits" className="j-limits">
         <h2>{J.limitsTitle}</h2>
         <ul>
           {J.limits.map((l) => (

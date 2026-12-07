@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender.mjs",
     "dev": "vite"
   },
   "devDependencies": {

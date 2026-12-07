@@ -336,11 +336,42 @@ export const COPY = {
   footer: {
     testnet: "Concordium testnet only. The CCD and identities are test ones, and the demo notes are made up.",
     source: "Source code",
+    line: "Everything you leave reaches the right person.",
+    label: "Site",
+    columns: [
+      {
+        title: "Product",
+        links: [
+          { label: "Protect my valuables", href: "/app" },
+          { label: "Something was left to me", href: "/heir" },
+        ],
+      },
+      {
+        title: "Trust",
+        links: [
+          { label: "How it works", href: "/#how" },
+          { label: "FAQ", href: "/#faq" },
+          { label: "Privacy", href: "https://github.com/UEddy/Balcon#sealed-notes" },
+          { label: "Honest limits", href: "/judges#limits" },
+        ],
+      },
+      {
+        title: "Build",
+        links: [
+          { label: "Source code", href: "https://github.com/UEddy/Balcon" },
+          { label: "Contract on testnet.ccdscan.io", href: "contract" },
+          { label: "Agent Card", href: "/.well-known/agent-card.json" },
+          { label: "For judges", href: "/judges" },
+        ],
+      },
+    ],
+    copyright: "© 2026 Balcon",
   },
   landing: {
     eyebrow: "Inheritance on Concordium",
-    title: "What you leave behind",
-    titleEm: "finds its way home.",
+    title: "Everything you leave reaches",
+    titleEm: "the right person",
+    titleEnd: ".",
     lede: "Choose who receives each of your valuables. If your check-ins stop, Balcon hands each one only to the person who proves their identity with Concordium ID.",
     before: {
       num: "01 Before",
@@ -399,11 +430,20 @@ export const COPY = {
       body: "Professional executor licences are on the path to mainnet: run Balcon for your clients, with your name on the handover. They are not offered on testnet.",
     },
     close: "Start with one valuable.",
-    windows: {
-      owner: "You check in",
-      heir: "They receive it",
-      ownerLabel: "Balcon's check-in screen: one tap, then Checked in.",
-      heirLabel: "Balcon's heir screen: the ID app proof is checked, then Claim confirmed.",
+    faq: {
+      num: "08 Questions",
+      title: "Questions people ask.",
+      items: [
+        { q: "What if I forget to check in?", a: "Balcon warns you before the deadline. If you still miss it, claims open, then a waiting period starts. One check-in during that period cancels every open claim." },
+        { q: "Can Balcon take my money?", a: "No. The contract pays only the heir whose identity proof matched your record, and only after the waiting period. Balcon's fees are paid separately and never come from your valuables." },
+        { q: "What does my heir need?", a: "The free Concordium ID app. They need no CCD and sign nothing." },
+        { q: "What if my heir doesn't know they were named?", a: "You can let them know with a link. If you don't, they can still check with their Concordium ID once your check-ins have stopped." },
+        { q: "Who can read my notes?", a: "Your notes are sealed in your browser and opened for your heir only after the handover. Today Balcon's server holds the key that does this; moving it into separate custody comes before mainnet." },
+        { q: "What can I leave?", a: "CCD can wait in the contract and pass straight to your heir. For anything else (gold, property, shares, accounts) you leave a sealed note saying where it is and who to contact. Never write seed phrases or passwords; Balcon blocks them." },
+        { q: "What does it cost?", a: "1,000 CCD once to set up, then 500 CCD a year. Never a percentage of what you leave." },
+        { q: "Can I change my mind?", a: "Yes. While you're checking in you can add valuables, change who receives each one and what your note says, or withdraw your CCD. Once claims open, check in to cancel them first." },
+        { q: "Is this live?", a: "Balcon runs on Concordium testnet with test CCD and test identities." },
+      ],
     },
     anim: {
       label: "Check-ins stop, the waiting period passes, the heir is verified, and the valuable moves to them.",
