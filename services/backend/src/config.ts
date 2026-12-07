@@ -47,6 +47,10 @@ const schema = z.object({
    */
   BALCON_TELEGRAM_BOT_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, "a bot token from @BotFather").optional()),
   BALCON_TELEGRAM_BOT_USERNAME: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[A-Za-z][A-Za-z0-9_]{3,31}$/, "the bot's username, without @").refine((v) => /bot$/i.test(v), "a bot username ends in bot").optional()),
+  /** What another agent pays for one claim status answer, in microCCD. 0 turns the endpoint off. */
+  BALCON_A2A_FEE_MICROCCD: z.preprocess((v) => (v === "" ? undefined : v), u64.default(1_000_000n)),
+  /** Concordium's Agent Registry service, used to check callers' badges. */
+  BALCON_AGENT_REGISTRY_URL: z.url({ protocol: /^https$/ }).default("https://agent-registry-mcp.concordium.com"),
   BALCON_DB_PATH: z.string().min(1).default("/var/lib/balcon/balcon.db"),
   /** Turns on the ID app test page's endpoints. Each test anchors a request, which costs the executor a fee. */
   BALCON_IDTEST_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),

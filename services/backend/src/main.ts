@@ -27,6 +27,7 @@ import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
 import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
+import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
 
@@ -162,9 +163,33 @@ async function main(): Promise<void> {
 
   const fallbackLimiter = new RateLimiter(60, 2000, 3_600_000);
   const telegramLimiter = new RateLimiter(60, 2000, 3_600_000);
+  const a2aLimiter = new RateLimiter(30, 600, 3_600_000);
+  const badges = new BadgeVerifier(registryClient(config.BALCON_AGENT_REGISTRY_URL));
   const bot = config.BALCON_TELEGRAM_BOT_TOKEN ? telegramClient(config.BALCON_TELEGRAM_BOT_TOKEN) : undefined;
   const app = createApp({
     claims,
+    ...(config.BALCON_A2A_FEE_MICROCCD > 0n
+      ? {
+          a2a: (estate: { index: bigint; subindex: bigint }, badge: string | undefined, payment: string | undefined) =>
+            answerStatus(
+              {
+                terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_A2A_FEE_MICROCCD },
+                verifier: badges,
+                chain: grpc,
+                isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+                readEstate: (e) => chain.readEstate(e),
+                declined: (e, id) => store.decline(e, id) !== undefined,
+                usePayment: (tx, b, amount, at) => store.useA2aPayment(tx, b, amount, at),
+                limit: (b) => a2aLimiter.take(b),
+                logAction: (e) => store.logAction(e),
+                now: Date.now,
+              },
+              estate,
+              badge,
+              payment,
+            ),
+        }
+      : {}),
     telegram: {
       link: (account, estate, role, commitmentHex) =>
         telegramLink(

@@ -15,6 +15,7 @@ import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
 import { NoteBody, uploadNote, type NoteDeps } from "./notes.js";
 import { FallbackBody, type FallbackRefusal } from "./fallback.js";
 import type { LinkRefusal } from "./telegram.js";
+import { BADGE_HEADER, type A2aOutcome } from "./a2a.js";
 import type { EstateJson, TxJson } from "./reads.js";
 import { PAYMENT_HEADERS, encodeHeader, type YearOutcome, type yearStatus } from "./x402.js";
 import type { HandoverPlan, HandoverRefusal } from "./handover.js";
@@ -79,6 +80,8 @@ export interface AppDeps {
   telegram?: {
     link(sessionAccount: string | undefined, estate: { index: bigint; subindex: bigint }, role: "heir" | "owner", commitmentHex?: string): Promise<{ ok: true; url: string; expiresAt: number } | { ok: false; reason: LinkRefusal }>;
   };
+  /** Paid status answers for other agents with a Verified by Concordium badge. Optional so tests can leave it out. */
+  a2a?: (estate: { index: bigint; subindex: bigint }, badge: string | undefined, payment: string | undefined) => Promise<A2aOutcome>;
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
@@ -193,6 +196,17 @@ export function createApp(deps: AppDeps) {
   });
   app.post("/api/estates/:index/:subindex/telegram/owner-link", async (req, res) => {
     await telegramLink(req, res, "owner");
+  });
+
+  // Agent to agent: the public status of an estate's claims, for a small x402 fee, to agents with a testnet badge.
+  app.get("/api/a2a/estates/:index/:subindex/status", async (req, res) => {
+    if (!deps.a2a) throw new HttpError(404, "not-found");
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    const r = await deps.a2a(estate, req.get(BADGE_HEADER), PAYMENT_HEADERS.map((h) => req.get(h)).find((v) => v !== undefined));
+    res.set("Cache-Control", "no-store");
+    if (r.status === 402) return void res.set("PAYMENT-REQUIRED", encodeHeader(r.body)).status(402).json(r.body);
+    if (r.status === 200) res.set("PAYMENT-RESPONSE", encodeHeader(r.paymentResponse));
+    res.status(r.status).json(r.body);
   });
 
   // Anyone may read the choices, recompute each hash and find it on-chain. Commitments only: no names, no numbers.
