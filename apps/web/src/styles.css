@@ -2434,3 +2434,155 @@ kbd {
     max-width: 1440px;
   }
 }
+
+/* ---------- Phones: a native-feeling app ---------- */
+
+/* The heir page has a tab bar on phones and no sidebar anywhere. */
+@media (min-width: 1280px) {
+  .section-nav.tabs-only {
+    display: none;
+  }
+}
+.receive-empty {
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+#find,
+#prove,
+#receive {
+  scroll-margin-top: 84px;
+}
+
+/* A tab bar along the bottom, clear of the home indicator, in /app and /heir. */
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1279px) {
+  .section-nav,
+  .section-nav.tabs-only {
+    display: block;
+    position: fixed;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+    background: color-mix(in srgb, var(--paper) 90%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(16px);
+    backdrop-filter: saturate(1.4) blur(16px);
+    border-top: 1px solid var(--line);
+  }
+  .section-nav ul {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  .section-nav a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .section-nav a[aria-current] {
+    color: var(--ink);
+  }
+  .section-nav a[aria-current] svg {
+    color: var(--brass-deep);
+  }
+  .section-nav a:active {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+  .section-nav-foot {
+    display: none;
+  }
+  /* Room for the bar under the last section and the footer. */
+  .app-shell,
+  .heir-shell {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  .app-grid > .panel,
+  #find,
+  #prove,
+  #receive {
+    scroll-margin-top: 76px;
+  }
+}
+
+/* Touch: every control at least 44px, nothing that needs a hover. */
+@media (pointer: coarse) {
+  button,
+  .button,
+  select,
+  input:not([type="checkbox"]):not([type="radio"]),
+  button.chip {
+    min-height: 44px;
+  }
+  button.theme-toggle {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  button.link {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .nav a,
+  .footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* "Add Balcon to your home screen", phones only, until dismissed. */
+.install-hint {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-areas: "icon text" "close close";
+  column-gap: 14px;
+  align-items: start;
+  margin: 28px 0 0;
+  padding: 16px 16px 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--highlight), var(--shadow);
+}
+.install-hint img {
+  grid-area: icon;
+  border-radius: 10px;
+}
+.install-hint > div {
+  grid-area: text;
+  min-width: 0;
+}
+.install-title {
+  margin: 0 0 2px;
+  font-family: var(--serif);
+  font-size: 1.1875rem;
+  line-height: 1.2;
+}
+.install-how {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.install-hint .secondary {
+  margin: 8px 0 0;
+}
+.install-close {
+  grid-area: close;
+  justify-self: end;
+  font-size: 0.875rem;
+  color: var(--muted);
+}

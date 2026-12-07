@@ -6,6 +6,27 @@
     <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#12100e" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Balcon" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <script>
+      // Installing is offered on phones only: the manifest link and the service
+      // worker are added for a coarse pointer on a narrow screen, never on desktop.
+      try {
+        if (matchMedia("(pointer: coarse) and (max-width: 820px)").matches) {
+          var m = document.createElement("link");
+          m.rel = "manifest";
+          m.href = "/manifest.webmanifest";
+          document.head.appendChild(m);
+          if ("serviceWorker" in navigator) {
+            addEventListener("load", function () {
+              navigator.serviceWorker.register("/sw.js").catch(function () {});
+            });
+          }
+        }
+      } catch (e) {}
+    </script>
     <script>
       try {
         var t = localStorage.getItem("balcon-theme");

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type NavIcon = "valuables" | "checkin" | "heirs" | "payments" | "settings" | "find" | "prove" | "receive";
 
@@ -64,10 +64,13 @@ export interface NavItem {
 /**
  * In-page navigation for /app and /heir. One list of links to the page's
  * sections: a left sidebar on wide screens, a tab bar along the bottom on
- * phones (CSS decides). The link for the section in view is marked current.
+ * phones (CSS decides; tabsOnly has no sidebar). The link for the section in view is marked current.
  */
-export function SectionNav({ items, label, footer }: { items: NavItem[]; label: string; footer?: ReactNode }) {
+export function SectionNav({ items, label, footer, tabsOnly }: { items: NavItem[]; label: string; footer?: ReactNode; tabsOnly?: boolean }) {
   const [current, setCurrent] = useState(items[0]?.id);
+  // A tapped link stays current while the page scrolls to it, even if a short
+  // page cannot bring that section up to the reading line.
+  const pinned = useRef(0);
   const ids = items.map((i) => i.id).join(" ");
 
   useEffect(() => {
@@ -83,7 +86,7 @@ export function SectionNav({ items, label, footer }: { items: NavItem[]; label: 
           else inView.delete(e.target.id);
         }
         const first = order.find((id) => inView.has(id));
-        if (first) setCurrent(first);
+        if (first && Date.now() > pinned.current) setCurrent(first);
       },
       { rootMargin: "-33% 0px -66% 0px" },
     );
@@ -95,11 +98,14 @@ export function SectionNav({ items, label, footer }: { items: NavItem[]; label: 
   }, [ids]);
 
   return (
-    <nav className="section-nav" aria-label={label}>
+    <nav className={tabsOnly ? "section-nav tabs-only" : "section-nav"} aria-label={label}>
       <ul>
         {items.map((i) => (
           <li key={i.id}>
-            <a href={`#${i.id}`} aria-current={current === i.id ? "location" : undefined} onClick={() => setCurrent(i.id)}>
+            <a href={`#${i.id}`} aria-current={current === i.id ? "location" : undefined} onClick={() => {
+                pinned.current = Date.now() + 1200;
+                setCurrent(i.id);
+              }}>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 {ICONS[i.icon]}
               </svg>

@@ -248,6 +248,13 @@ export const COPY = {
     receiveTitle: "Receive",
     receiveEmpty: "Once your claim is confirmed, your note and handover plan open here.",
   },
+  install: {
+    title: "Add Balcon to your home screen",
+    ios: "In Safari, tap the Share button, then Add to Home Screen.",
+    other: "Open your browser's menu, then choose Add to Home screen or Install app.",
+    button: "Add to home screen",
+    dismiss: "Not now",
+  },
   shortcuts: {
     title: "Keyboard shortcuts",
     open: "Keyboard shortcuts",

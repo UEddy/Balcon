@@ -14,6 +14,7 @@ import { CheckInPanel, keyStore } from "./CheckInPanel";
 import { SectionNav } from "../ui/SectionNav";
 import { ShortcutsHelp, type ShortcutsHelpHandle } from "./ShortcutsHelp";
 import { useShortcuts } from "./shortcuts";
+import { InstallHint } from "../ui/InstallHint";
 
 export interface EstateJson {
   owner: string;
@@ -161,6 +162,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
           <span className="choice-body">{COPY.owner.heirHint}</span>
           <Arrow />
         </a>
+        <InstallHint />
       </main>
     );
   }
@@ -372,6 +374,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
             )}
           </section>
         </div>
+        <InstallHint />
       </main>
     </div>
   );
