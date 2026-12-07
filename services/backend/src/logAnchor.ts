@@ -5,13 +5,15 @@
  * reserved against the sponsor's daily cap first; if the cap is spent, nothing
  * is sent and the next run tries again.
  */
+import type { Spend } from "./spendCap.js";
+
 export interface LogAnchorDeps {
   head(): { seq: number; chainHash: string } | undefined;
   last(): { day: string; chainHash: string } | undefined;
   /** Sends register_data; reserve is called with the maximum fee before anything is sent and may throw to refuse. */
-  anchor(hash: Uint8Array, reserve: (maxFeeMicroCcd: bigint) => void): Promise<string>;
+  anchor(hash: Uint8Array, reserve: (maxFeeMicroCcd: bigint) => Spend | void): Promise<string>;
   /** Reserves against the sponsor daily cap; throws when the cap is spent. */
-  reserve(maxFeeMicroCcd: bigint, what: string): void;
+  reserve(maxFeeMicroCcd: bigint, what: string): Spend | void;
   record(a: { day: string; seq: number; chainHash: string; txHash: string; at: number }): void;
   now(): number;
   log(line: string): void;

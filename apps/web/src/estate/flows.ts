@@ -77,8 +77,10 @@ export async function waitForTx(api: Api, hash: string, w: Waiter): Promise<Esta
 }
 
 async function sponsored(api: Api, wallet: FlowWallet, body: Record<string, unknown>, w: Waiter) {
-  const { transaction } = ok<{ transaction: unknown }>(await api.post("/api/sponsor", { sender: wallet.account(), ...body }));
+  const { transaction, spendId } = ok<{ transaction: unknown; spendId?: string }>(await api.post("/api/sponsor", { sender: wallet.account(), ...body }));
   const hash = await wallet.sendSponsored(Transaction.signableFromJSON(transaction));
+  // Lets Balcon count the real fee against its daily cap instead of the maximum. Best effort.
+  if (spendId) await api.post("/api/sponsor/submitted", { spendId, txHash: hash }).catch(() => undefined);
   return { hash, contract: await waitForTx(api, hash, w) };
 }
 

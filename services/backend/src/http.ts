@@ -46,7 +46,9 @@ export interface AppDeps {
   lookup?: Pick<LookupService, "start" | "complete">;
   sponsor: {
     plan(req: SponsorRequest): Promise<SponsorPlan>;
-    sign(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<unknown>;
+    sign(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<{ transaction: unknown; spendId: string }>;
+    /** The owner's wallet sent the sponsored transaction: its hash, so the real fee replaces the reservation. */
+    submitted?(spendId: string, txHash: string): boolean;
   };
   heartbeat: {
     check(req: HeartbeatRequest, sessionAccount: string | undefined): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }>;
@@ -260,7 +262,13 @@ export function createApp(deps: AppDeps) {
     const body = parse(SponsorRequest, req.body);
     const plan = await deps.sponsor.plan(body);
     if (!plan.ok) throw new HttpError(refusalStatus(plan.reason), plan.reason);
-    res.json({ transaction: await deps.sponsor.sign(plan, AccountAddress.fromBase58(body.sender)) });
+    const signed = await deps.sponsor.sign(plan, AccountAddress.fromBase58(body.sender));
+    res.json({ transaction: signed.transaction, spendId: signed.spendId });
+  });
+
+  app.post("/api/sponsor/submitted", (req, res) => {
+    const body = parse(z.object({ spendId: z.uuid(), txHash: z.string().regex(/^[0-9a-fA-F]{64}$/) }).strict(), req.body);
+    res.set("Cache-Control", "no-store").json({ recorded: deps.sponsor.submitted?.(body.spendId, body.txHash) ?? false });
   });
 
   app.post("/api/heartbeat", async (req, res) => {

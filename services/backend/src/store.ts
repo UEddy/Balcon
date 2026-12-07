@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { EstateRef, NomineeSecret, SecretStore } from "./claims.js";
 import { COMMITTED_ATTRIBUTES, type CommittedAttribute } from "./commitment.js";
 import { addYear, type YearLedger } from "./yearFee.js";
-import type { SpendLedger } from "./spendCap.js";
+import type { Reservation, ReservationEnd, SpendLedger } from "./spendCap.js";
 import type { PasskeyStore } from "./auth.js";
 import type { WebAuthnCredential } from "@simplewebauthn/server";
 import { createHash } from "node:crypto";
@@ -88,6 +88,19 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       CREATE TABLE IF NOT EXISTS sponsor_spend (
         day TEXT PRIMARY KEY,
         micro_ccd TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS spend_reservation (
+        id TEXT PRIMARY KEY,
+        day TEXT NOT NULL,
+        amount_micro_ccd TEXT NOT NULL,
+        what TEXT NOT NULL,
+        sender TEXT,
+        nonce TEXT,
+        sponsored INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        tx_hash TEXT UNIQUE,
+        state TEXT NOT NULL CHECK (state IN ('open', 'settled', 'released', 'kept')),
+        final_micro_ccd TEXT
       ) STRICT;
       CREATE TABLE IF NOT EXISTS year_payment (
         tx_hash TEXT PRIMARY KEY,
@@ -314,6 +327,50 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db.exec("ROLLBACK");
       throw e;
     }
+  }
+
+  openReservation(r: Reservation): void {
+    this.db
+      .prepare("INSERT INTO spend_reservation VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'open', NULL)")
+      .run(r.id, r.day, r.amountMicroCcd.toString(), r.what, r.sender ?? null, r.nonce === undefined ? null : r.nonce.toString(), r.sponsored ? 1 : 0, r.expiresAt);
+  }
+
+  setReservationTx(id: string, txHash: string): boolean {
+    try {
+      return this.db.prepare("UPDATE spend_reservation SET tx_hash = ? WHERE id = ? AND state = 'open' AND tx_hash IS NULL").run(txHash.toLowerCase(), id).changes === 1;
+    } catch {
+      // The hash is already another reservation's.
+      return false;
+    }
+  }
+
+  closeReservation(id: string, end: ReservationEnd, finalMicroCcd: bigint): Reservation | undefined {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.db.prepare("SELECT * FROM spend_reservation WHERE id = ? AND state = 'open'").get(id) as ReservationRow | undefined;
+      if (!row) {
+        this.db.exec("ROLLBACK");
+        return undefined;
+      }
+      const spent = BigInt((this.db.prepare("SELECT micro_ccd FROM sponsor_spend WHERE day = ?").get(row.day) as { micro_ccd: string } | undefined)?.micro_ccd ?? "0");
+      const next = spent - BigInt(row.amount_micro_ccd) + finalMicroCcd;
+      this.db.prepare("INSERT INTO sponsor_spend VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET micro_ccd = excluded.micro_ccd").run(row.day, (next < 0n ? 0n : next).toString());
+      this.db.prepare("UPDATE spend_reservation SET state = ?, final_micro_ccd = ? WHERE id = ?").run(end, finalMicroCcd.toString(), id);
+      this.db.exec("COMMIT");
+      return reservationOf(row);
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  openReservations(): Reservation[] {
+    return (this.db.prepare("SELECT * FROM spend_reservation WHERE state = 'open' ORDER BY expires_at").all() as unknown as ReservationRow[]).map(reservationOf);
+  }
+
+  /** What the cap has counted on one UTC day, in microCCD. */
+  spent(day: string): bigint {
+    return BigInt((this.db.prepare("SELECT micro_ccd FROM sponsor_spend WHERE day = ?").get(day) as { micro_ccd: string } | undefined)?.micro_ccd ?? "0");
   }
 
   add(day: string, amountMicroCcd: bigint, capMicroCcd: bigint): { ok: boolean; spentMicroCcd: bigint } {
@@ -611,4 +668,30 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
   close(): void {
     this.db.close();
   }
+}
+
+interface ReservationRow {
+  id: string;
+  day: string;
+  amount_micro_ccd: string;
+  what: string;
+  sender: string | null;
+  nonce: string | null;
+  sponsored: number;
+  expires_at: number;
+  tx_hash: string | null;
+}
+
+function reservationOf(r: ReservationRow): Reservation {
+  return {
+    id: r.id,
+    day: r.day,
+    amountMicroCcd: BigInt(r.amount_micro_ccd),
+    what: r.what,
+    ...(r.sender !== null ? { sender: r.sender } : {}),
+    ...(r.nonce !== null ? { nonce: BigInt(r.nonce) } : {}),
+    ...(r.sponsored ? { sponsored: true } : {}),
+    expiresAt: r.expires_at,
+    ...(r.tx_hash !== null ? { txHash: r.tx_hash } : {}),
+  };
 }
