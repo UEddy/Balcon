@@ -5,7 +5,8 @@
  * follows the wallet's account and chain changes, and refuses to send anything
  * unless the wallet is on Concordium testnet with an account selected.
  */
-import { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, DataBlob, Energy, ReceiveName, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, ContractName, DataBlob, Energy, ModuleReference, Parameter, ReceiveName, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import { forWallet } from "./sponsoredRequest";
 import { moduleSchemaFromBase64, type WalletConnection, type WalletConnectionDelegate, type WalletConnector } from "@concordium/wallet-connectors";
 
 /** cwallet: the Concordium Wallet over WalletConnect with the ID app's namespace, diagnostic on /idtest. */
@@ -139,7 +140,29 @@ export class WalletStore implements WalletConnectionDelegate {
   /** Signs a transaction the sponsor already co-signed, and submits it. Returns the transaction hash. */
   async sendSponsored(transaction: Transaction.Signable): Promise<string> {
     const { connection, account } = this.ready();
-    return connection.signAndSendSponsoredTransaction(AccountAddress.fromBase58(account), transaction);
+    return connection.signAndSendSponsoredTransaction(AccountAddress.fromBase58(account), forWallet(transaction));
+  }
+
+  /**
+   * Creates a contract with the owner paying the network fee: the fallback
+   * when the wallet cannot take a sponsored request. The parameter goes as
+   * JSON with the module schema; without a schema the wallet replaces an init
+   * parameter with an empty one.
+   */
+  async sendInitContract(moduleRefHex: string, initName: string, parameterJson: unknown, moduleSchemaBase64: string, energy: bigint): Promise<string> {
+    const { connection, account } = this.ready();
+    return connection.signAndSendTransaction(
+      account,
+      AccountTransactionType.InitContract,
+      {
+        amount: CcdAmount.zero(),
+        moduleRef: ModuleReference.fromHexString(moduleRefHex),
+        initName: ContractName.fromString(initName),
+        param: Parameter.empty(),
+        maxContractExecutionEnergy: Energy.create(energy),
+      } as never,
+      { parameters: parameterJson as never, schema: moduleSchemaFromBase64(moduleSchemaBase64) },
+    );
   }
 
   /** Sends a plain CCD transfer from the connected account (the wallet pays its own fee). Returns the hash. */

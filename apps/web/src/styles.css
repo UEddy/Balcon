@@ -3443,3 +3443,8 @@ ol.draft-items li {
 ol.draft-items button {
   flex: none;
 }
+.step-actions .create .self-pay-line {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}

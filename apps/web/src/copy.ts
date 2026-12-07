@@ -347,6 +347,8 @@ export const COPY = {
       every: (n: string, unit: string) => `Every ${n} ${unit}`,
       edit: "Change",
       create: "Create",
+      selfPay: "Pay the network fee myself",
+      selfPayLine: "Your wallet couldn't take a Balcon-paid request, so you'll pay a small network fee instead.",
       feeNote: (count: number, total: string) =>
         count === 0
           ? "Your wallet confirms once. Balcon pays the network fee."

@@ -4,7 +4,7 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey, saveMap, sessionAccount, yearStatus, type AppConfig, type EstateRef, type FlowWallet, type YearStatus } from "../estate/flows";
+import { SponsoredCreateFailed, createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey, saveMap, sessionAccount, yearStatus, type AppConfig, type EstateRef, type FlowWallet, type YearStatus } from "../estate/flows";
 import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, commitPending, commitTo, keepPending, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
@@ -69,6 +69,8 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const [error, setError] = useState("");
   const [openIndex, setOpenIndex] = useState("");
   const [copied, setCopied] = useState(false);
+  // Shown after a Balcon-paid create fails: the owner can pay the network fee instead.
+  const [selfPay, setSelfPay] = useState(false);
   const help = useRef<ShortcutsHelpHandle>(null);
 
   const flowWallet: FlowWallet = {
@@ -78,6 +80,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
     canSendMemo: () => wallet.canSendMemo(),
     sendTransferWithMemo: (to, micro, memo) => wallet.sendTransferWithMemo(to, micro, memo),
     signMessage: (m) => wallet.signMessage(m),
+    sendInitContract: (ref, name, params, schema, energy) => wallet.sendInitContract(ref, name, params, schema, energy),
   };
 
   const run = async (label: string, f: () => Promise<string | void>) => {
@@ -277,14 +280,26 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
       return COPY.owner.saved(tx);
     });
 
-  const create = () =>
+  const create = (selfPaid = false) =>
     run("create", async () => {
       const R = S.review;
       const oneTap = Number(plan.oneTap);
       if (!validOneTap(oneTap)) throw new Error(S.timing.oneTapRange(ONE_TAP_MIN, ONE_TAP_MAX));
       const settings = { checkinIntervalMs: choiceMs(plan.checkin, checkinPresets), challengePeriodMs: choiceMs(plan.waiting, waitingPresets), maxHeartbeatStreak: oneTap };
       setProgress(R.creating);
-      const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
+      let r: Awaited<ReturnType<typeof createWithDeviceKey>>;
+      try {
+        r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter, selfPaid);
+      } catch (e) {
+        // The wallet could not take a Balcon-paid request: offer the same create with the owner paying the fee.
+        if (e instanceof SponsoredCreateFailed) {
+          console.warn("sponsored create failed:", e.reason);
+          setSelfPay(true);
+          return;
+        }
+        throw e;
+      }
+      setSelfPay(false);
       choose(r.estate, true);
       const oneTapNote = r.oneTap ? ` ${COPY.createdOneTap}` : "";
       if (draft.length === 0) {
@@ -418,10 +433,21 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
             </dl>
             <StepActions back={stepPath("valuables")}>
               <div className="create">
-                <button disabled={!!busy || !paymentDone} onClick={() => void create()}>
-                  {R.create}
-                </button>
-                <small>{R.feeNote(draft.length, formatCcd(draftTotal))}</small>
+                {selfPay ? (
+                  <>
+                    <p role="status" className="self-pay-line">{R.selfPayLine}</p>
+                    <button disabled={!!busy || !paymentDone} onClick={() => void create(true)}>
+                      {R.selfPay}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button disabled={!!busy || !paymentDone} onClick={() => void create()}>
+                      {R.create}
+                    </button>
+                    <small>{R.feeNote(draft.length, formatCcd(draftTotal))}</small>
+                  </>
+                )}
               </div>
             </StepActions>
           </>
