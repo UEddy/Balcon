@@ -9,7 +9,7 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
 2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
 3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
-4. **Claims open.** If the owner misses the deadline, anyone can open claims (`openChallenge`). The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
+4. **Claims open.** If the owner misses the deadline, Balcon opens claims itself (`openChallenge`) once the deadline has passed; anyone else can too, and the heir's page keeps an Open claims button as a fallback. The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
    Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
 5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
 
@@ -43,7 +43,15 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 
 - **Liveness watch:** dashboard warnings as the deadline nears.
 - **Handover plan, paperwork drafts and heir chat:** for a released valuable only, for the heir it was released to. The model (`openai/gpt-oss-120b` on Groq, Zero Data Retention on) gets the kind of valuable and, for the chat, the heir's question after redaction; it never sees notes, names, document numbers, salts, commitments or addresses. Placeholders are filled on the droplet. Without a key, fixed templates answer. The model has no tools, and everything it receives or returns is treated as data. Paperwork drafts never contain the owner's note. Heir questions lose identifiers and anything repeating the note before they leave, the heir sees exactly what was sent, answers are rate-limited per account, and each answer's SHA-256 goes into a hash-chained action log. Tests in `services/backend/test/handover.test.ts` fail if any forbidden data reaches a request.
-- **Pays its own way:** earns the fees over x402 and spends them on attestation, release and anchoring fees, so heirs pay nothing.
+- **Opens claims on its own:** once a check-in deadline has passed, the agent sends `openChallenge` itself, with the same checks as the heir's button (Balcon's own module, rate limits, the sponsor's daily cap), once per missed deadline, and logs it.
+- **Tells heirs and warns owners on Telegram:** a bot cannot message anyone first, so "Let them know" sends a one-time link that opens Balcon's bot; pressing Start links that chat to the heir's slot. Only the chat id is kept, never a name, and only the SHA-256 of each link token. When claims open, each linked heir gets one message with no details of what, how much or from whom ("Something was left to you. Open Balcon to receive it or to decline it."), with Accept and Decline buttons. After a decline, the backup or other heir is told. Owners who link get one reminder per stage before each check-in deadline (half the time gone, a fifth left, missed, claims open). /stop removes every link of a chat.
+- **If they decline:** per valuable the owner picks a backup heir (proven by Concordium ID like any heir), a charity (a Concordium account the owner enters; on testnet any account labelled as the charity) or another of their heirs. The choice holds commitments only, and its SHA-256 is registered on-chain at setup (`GET /api/estates/{index}/{subindex}/fallbacks` lists the records to check). Declining takes the same ID proof as claiming, under its own request. The decline is anchored on-chain, naming the proof check and the fallback record it follows; then the agent attests the fallback, and the same waiting period runs before release. One decline per valuable.
+- **Answers other agents:** agents with a Verified by Concordium badge on testnet can ask the public status of an estate's claims (open or not, and per valuable waiting, open, claimed, declined or released; never amounts, accounts or notes), paying a small fee per answer over x402 from their agent wallet. See [docs/a2a.md](docs/a2a.md).
+- **Pays its own way:** earns fees over x402 and pays its own costs, including sponsoring: attestation, release and anchoring fees, and topping up the sponsor account from its fee earnings when it runs low, within the daily cap. Every top-up goes into the action log. It never touches estate funds, which only the contract holds.
+
+## Record keeping
+
+Every proof request and proof check, every claim, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain with `register_data` or recorded by the contract. Declines join them when they are built. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
 
 ## Pricing
 
@@ -52,6 +60,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 ## Honest limits
 
 - The executor is trusted for the off-chain proof check: it verifies the heir's proof, then attests the claim on-chain.
+- If an heir declines, the contract trusts the agent to follow the owner's fallback, as it trusts it to check the proof. The choice and the decline are both on-chain, so anyone can check it did.
 - The droplet can technically decrypt sealed notes and the commitment salts.
 - Testnet identities are not real identity documents.
 - Valuables held by the contract are CCD only, until stablecoin support.
@@ -65,7 +74,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - Stablecoin valuables and fees.
 - A security audit of the contract and the executor.
 - Key custody: the executor key, the notes key and the salts split or moved to hardware; notes and salts in separate custody.
-- Reaching heirs: push notifications for heirs who install Balcon, plus email and SMS outreach, and backup contacts warned before a deadline.
+- Reaching owners and heirs: verified Balcon accounts on WhatsApp, iMessage business messaging, email, SMS and social media, plus owner reminders at timed intervals with a spam cap, all built on the owner and heir connection made at setup.
 - Non-custodial onboarding through the Concordium ID app SDK.
 - Professional executor licences for notaries, lawyers and wealth managers.
 
@@ -75,6 +84,10 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - `services/backend`: the executor (claims, sponsor, x402, notes, agent tasks), deployed to a droplet as release `backend-<commit>`.
 - `apps/web`: the site on Vercel.
 - `docs`: the end-to-end runbook, the run record, agent registration, the Concordium Wallet investigation, the video script and slides, screenshots.
+
+## Brand
+
+The loop mark and the wordmark: an ink line that makes one loop and carries on in brass, passed on from left to right, beside "Balcon" in Instrument Serif. No arch and no keyhole. Balcon comes from blanco, white, so the light theme is snow white with ink and heirloom brass. The kit (mark, wordmark, app icon, avatar, social card, banner, light and dark) is in `docs/brand/kit`.
 
 ## Fonts
 

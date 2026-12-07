@@ -221,5 +221,5 @@ export const VOICEOVER = [
   { id: "vo14", at: 119.8, text: "Sponsored transactions: Balcon pays the network fees, so you never need CCD to check in." },
   { id: "vo15", at: 125, text: "x402: the setup and yearly fee, paid in CCD in one transfer." },
   { id: "vo16", at: 130.3, text: "And the Agent Registry, where Balcon's executor is listed and marked Verified." },
-  { id: "vo17", at: 137.5, text: "Balcon. What you leave behind finds its way home." },
+  { id: "vo17", at: 137.5, text: "Balcon. Everything you leave reaches the right person." },
 ] as const;

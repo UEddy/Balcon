@@ -57,6 +57,8 @@ export interface LookupDeps {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   floorMs?: number;
+  /** Whose proof a valuable needs now (after a decline, the fallback heir's); undefined when nobody's. Defaults to its own heir. */
+  claimant?: (estate: EstateRef, item: { id: number; nomineeCommitment: Uint8Array }) => Uint8Array | undefined;
   /** Operational log. Never receives the proven value or which estate matched. */
   log?: (line: string) => void;
 }
@@ -144,7 +146,8 @@ export class LookupService {
     for (const hit of hits) {
       const view = await this.deps.chain.readEstate(hit.estate);
       for (const item of view.items) {
-        if (!sameHash(item.nomineeCommitment, hit.commitment)) continue;
+        const claimant = this.deps.claimant ? this.deps.claimant(hit.estate, item) : item.nomineeCommitment;
+        if (!claimant || !sameHash(claimant, hit.commitment)) continue;
         const toThisHeir = !!item.attestation && AccountAddress.equals(item.attestation.heir, info.account);
         let state: LookupMatch["state"] | undefined;
         if (item.released) state = toThisHeir ? "released" : undefined;

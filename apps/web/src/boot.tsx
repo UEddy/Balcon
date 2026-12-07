@@ -1,6 +1,6 @@
 /** The app itself: the page for the current path inside the shared Shell. Loaded by main.tsx. */
 import { StrictMode, Suspense, lazy, startTransition } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { LandingPage } from "./landing/LandingPage";
 import { JudgesPage } from "./judges/JudgesPage";
 import { Shell } from "./ui/Shell";
@@ -23,15 +23,25 @@ function Page() {
   return <LandingPage />;
 }
 
-// The first render runs as a transition, so React renders in short slices
-// and yields to the browser between them instead of one long task.
-const root = createRoot(document.getElementById("root")!);
-startTransition(() => {
-  root.render(
-    <StrictMode>
-      <Shell>
-        <Page />
-      </Shell>
-    </StrictMode>,
-  );
-});
+const tree = (
+  <StrictMode>
+    <Shell>
+      <Page />
+    </Shell>
+  </StrictMode>
+);
+const el = document.getElementById("root")!;
+
+if (path === "/" && el.firstElementChild) {
+  // The landing page arrived prerendered (scripts/prerender.mjs), so it is
+  // already on screen: React takes over the same markup instead of replacing it.
+  hydrateRoot(el, tree);
+} else {
+  // Any other page: drop the prerendered landing page (hidden by index.html
+  // until now), then render. The first render runs as a transition, so React
+  // renders in short slices and yields to the browser between them.
+  el.textContent = "";
+  document.documentElement.dataset.booted = "1";
+  const root = createRoot(el);
+  startTransition(() => root.render(tree));
+}

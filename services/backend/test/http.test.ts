@@ -56,6 +56,32 @@ async function start(over: Partial<AppDeps> = {}) {
 const estate = { index: "7001", subindex: "0" };
 
 describe("http api", () => {
+  it("starts declines under their own purpose and maps refusals; fallbacks are owner-set and public to read", async () => {
+    const purposes: unknown[] = [];
+    const { post, base } = await start({
+      claims: {
+        startClaim: async (...a: unknown[]) => {
+          purposes.push(a[3]);
+          return { claimId: "c1", request: {}, anchorTx: "aa" };
+        },
+        completeDecline: async () => {
+          throw new ClaimRefused("no-fallback");
+        },
+      } as unknown as ClaimService,
+      fallbacks: {
+        set: async (account) => (account ? { ok: true, recordHash: "11", record: "{}" } : { ok: false, reason: "not-logged-in" }),
+        list: () => [{ heir: "ab".repeat(32), record: "{}", recordHash: "11", anchorTx: null }],
+      },
+    });
+    expect((await post("/api/declines/start", { estate, itemId: 0, connectionId: "wc" })).body).toEqual({ claimId: "c1", request: {}, anchorTx: "aa" });
+    expect(purposes).toEqual(["decline"]);
+    expect(await post("/api/declines/complete", { claimId: "00000000-0000-4000-8000-000000000000", presentation: {} })).toEqual({ status: 422, body: { error: "no-fallback" } });
+    const choice = { kind: "charity", account: OWNER, label: "Testnet charity" };
+    expect(await post("/api/estates/7001/0/fallbacks", { itemCommitmentHex: "ab".repeat(32), choice })).toEqual({ status: 401, body: { error: "not-logged-in" } });
+    expect((await post("/api/estates/7001/0/fallbacks", { itemCommitmentHex: "ab".repeat(32), choice: { ...choice, label: "<b>" } })).status).toBe(400);
+    expect(await (await fetch(base + "/api/estates/7001/0/fallbacks")).json()).toEqual({ fallbacks: [{ heir: "ab".repeat(32), record: "{}", recordHash: "11", anchorTx: null }] });
+  });
+
   it("opens claims through the executor, with refusals mapped", async () => {
     const { post } = await start();
     expect(await post("/api/estates/7001/0/open-claims", {})).toEqual({ status: 200, body: { opened: true, tx: "66".repeat(32) } });

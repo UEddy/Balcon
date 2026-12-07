@@ -32,6 +32,30 @@ describe("config", () => {
     expect(c.BALCON_YEARLY_FEE_MICROCCD).toBe(500_000_000n);
   });
 
+  it("takes sponsor top-up settings as a pair, and leaves top-ups off without them", () => {
+    expect(loadConfig(env).BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD).toBeUndefined();
+    const c = loadConfig({ ...env, BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD: "50000000", BALCON_SPONSOR_TOP_UP_MICROCCD: "100000000" });
+    expect(c.BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD).toBe(50_000_000n);
+    expect(c.BALCON_SPONSOR_TOP_UP_MICROCCD).toBe(100_000_000n);
+    expect(() => loadConfig({ ...env, BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD: "50000000" })).toThrow(/set both or neither/);
+    expect(() => loadConfig({ ...env, BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD: "1", BALCON_SPONSOR_TOP_UP_MICROCCD: "0" })).toThrow(ConfigError);
+  });
+
+  it("takes the Telegram bot as a pair, never prints its token, and leaves Telegram off without it", () => {
+    const token = "123456789:" + "AbC_d-".repeat(6);
+    expect(loadConfig(env).BALCON_TELEGRAM_BOT_TOKEN).toBeUndefined();
+    const c = loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token, BALCON_TELEGRAM_BOT_USERNAME: "BalconTestBot" });
+    expect(c.BALCON_TELEGRAM_BOT_USERNAME).toBe("BalconTestBot");
+    expect(JSON.stringify(describeConfig(c))).not.toContain(token);
+    expect(() => loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token })).toThrow(/set both or neither/);
+    expect(() => loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token, BALCON_TELEGRAM_BOT_USERNAME: "Balcon" })).toThrow(ConfigError);
+    try {
+      loadConfig({ ...env, BALCON_TELEGRAM_BOT_TOKEN: token + "!", BALCON_TELEGRAM_BOT_USERNAME: "BalconTestBot" });
+    } catch (e) {
+      expect(String(e)).not.toContain(token);
+    }
+  });
+
   it("refuses any network other than testnet", () => {
     expect(() => loadConfig({ ...env, BALCON_NETWORK: "mainnet" })).toThrow(ConfigError);
   });

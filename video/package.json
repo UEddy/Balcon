@@ -2,7 +2,7 @@
   "name": "balcon-video",
   "private": true,
   "license": "MPL-2.0",
-  "description": "Product loops for the Balcon site and the Balcon promo, rendered with Remotion from Balcon's own screens and wording.",
+  "description": "The Balcon promo and product loops, rendered with Remotion from Balcon's own screens and wording.",
   "scripts": {
     "studio": "remotion studio",
     "render": "node render.mjs",

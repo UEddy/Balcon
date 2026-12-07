@@ -102,6 +102,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Layout at 360 px, nothing past the screen edge (Chrome from the runner image)
+        run: npm run test:layout -w apps/web
       - name: Agent Card is served byte for byte as recorded
         run: test "$(sha256sum apps/web/dist/.well-known/agent-card.json | cut -d' ' -f1)" = "$(tr -d '\n' < apps/web/agent-card.sha256)"
       - name: Package the backend for the droplet

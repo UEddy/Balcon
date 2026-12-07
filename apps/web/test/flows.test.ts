@@ -291,5 +291,22 @@ describe("heir flow", () => {
     expect(claimLinkPath(ESTATE, 3)).toBe("/heir?v=7001&i=3");
     expect(readClaimLink("?v=x")).toEqual({});
     expect(readClaimLink("?estate=7001&item=3")).toEqual({});
+    expect(readClaimLink("?v=7001&i=3&d=1")).toEqual({ estate: ESTATE, itemId: 3, decline: true });
+  });
+
+  it("declines with the same ID proof, under its own request, and records the owner's fallback choice", async () => {
+    const { declineItem, setFallback } = await import("../src/estate/flows");
+    const { api, calls } = fakeApi((_m, path) =>
+      path === "/api/declines/start"
+        ? res(200, { claimId: "d-1", request: { r: 2 } })
+        : path === "/api/declines/complete"
+          ? res(200, { declined: true, requestAnchorTx: "a", auditAnchorTx: "b", declineTx: "c", fallback: "charity", attestTx: "d" })
+          : res(200, { recordHash: "11" }),
+    );
+    const r = await declineItem(api, { connectionId: () => "topic", requestPresentationV1: async (req) => ({ answer: req }) }, ESTATE, 2, () => {});
+    expect(r.fallback).toBe("charity");
+    expect(calls.map((c) => c.path)).toEqual(["/api/declines/start", "/api/declines/complete"]);
+    expect(await setFallback(api, ESTATE, "ab".repeat(32), { kind: "backup", commitmentHex: "cd".repeat(32) })).toEqual({ recordHash: "11" });
+    expect(calls.at(-1)).toMatchObject({ path: "/api/estates/7001/0/fallbacks", body: { itemCommitmentHex: "ab".repeat(32), choice: { kind: "backup", commitmentHex: "cd".repeat(32) } } });
   });
 });

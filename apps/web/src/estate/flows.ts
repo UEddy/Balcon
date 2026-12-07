@@ -30,6 +30,8 @@ export interface AppConfig {
   yearlyFeeMicroCcd: string;
   /** Executor's P-256 public key that notes are sealed to (65 bytes, hex). */
   notesPublicKeyHex: string;
+  /** The username of Balcon's Telegram bot, or null when Telegram is off. */
+  telegramBot?: string | null;
 }
 
 /** The wallet operations the flows use (WalletStore provides them). */
@@ -422,4 +424,37 @@ export async function claimItem(
   const presentation = await idApp.requestPresentationV1(request);
   onStep("checking");
   return ok(await api.post("/api/claims/complete", { claimId, presentation }));
+}
+
+/** What the owner chose for one heir, if they decline. */
+export type FallbackChoice = { kind: "backup"; commitmentHex: string } | { kind: "charity"; account: string; label: string } | { kind: "other-heir"; commitmentHex: string };
+
+/** Records the owner's "If they decline" choice; Balcon anchors its hash on testnet. */
+export async function setFallback(api: Api, estate: EstateRef, itemCommitmentHex: string, choice: FallbackChoice): Promise<{ recordHash: string }> {
+  return ok(await api.post(`/api/estates/${estate.index}/${estate.subindex}/fallbacks`, { itemCommitmentHex, choice }));
+}
+
+export interface DeclineResult {
+  declined: true;
+  requestAnchorTx: string;
+  auditAnchorTx: string;
+  declineTx: string;
+  fallback: FallbackChoice["kind"];
+  attestTx?: string;
+}
+
+/** Declining takes the same ID proof as claiming, under its own request. */
+export async function declineItem(
+  api: Api,
+  idApp: { connectionId(): string; requestPresentationV1(request: unknown): Promise<unknown> },
+  estate: EstateRef,
+  itemId: number,
+  onStep: (step: "anchoring" | "waiting-for-app" | "checking") => void,
+): Promise<DeclineResult> {
+  onStep("anchoring");
+  const { claimId, request } = ok<{ claimId: string; request: unknown }>(await api.post("/api/declines/start", { estate, itemId, connectionId: idApp.connectionId() }));
+  onStep("waiting-for-app");
+  const presentation = await idApp.requestPresentationV1(request);
+  onStep("checking");
+  return ok(await api.post("/api/declines/complete", { claimId, presentation }));
 }

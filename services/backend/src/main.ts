@@ -25,6 +25,11 @@ import { handoverPlan, issueAccess } from "./handover.js";
 import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
+import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
+import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
+import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
+import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
 
 const RELEASE_EVERY_MS = 30_000;
 const PRUNE_NOTES_EVERY_MS = 3_600_000;
@@ -43,10 +48,21 @@ async function main(): Promise<void> {
   const executor = signingAccount(config.BALCON_EXECUTOR_ACCOUNT, config.BALCON_EXECUTOR_KEY);
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
-  const chain = new NodeChain(grpc, executor);
-  // One daily cap for everything Balcon pays: sponsored transactions and the daily agent log anchor.
+  // One daily cap for everything Balcon pays: sponsored transactions, opening claims, top-ups and the daily agent log anchor.
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
+  const chain = new NodeChain(grpc, executor, (fee, what) => spendCap.reserve(fee, what));
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
+  // The owner's "If they decline" choices are anchored on-chain; each fee is reserved against the daily cap.
+  let anchoringFallbacks = false;
+  const anchorFallbacksNow = async () => {
+    if (anchoringFallbacks) return;
+    anchoringFallbacks = true;
+    try {
+      await anchorFallbacks({ store, anchor: (hash) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "fallback anchor")), log: (line) => console.log(line) });
+    } finally {
+      anchoringFallbacks = false;
+    }
+  };
   const claims = new ClaimService(
     chain,
     store,
@@ -54,6 +70,11 @@ async function main(): Promise<void> {
     Date.now,
     (estate) => store.watch(estate),
     (estate, itemId, heir) => issueAccess(store, { estate, itemId, heir }, Date.now()),
+    {
+      ...storeDeclines(store),
+      anchor: (hash) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "decline anchor")),
+      logAction: (e) => store.logAction(e),
+    },
   );
   // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
   const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
@@ -63,6 +84,7 @@ async function main(): Promise<void> {
     resourceId: config.BALCON_APP_ORIGIN,
     limit: () => lookupLimiter.take("lookup"),
     dailyLimit: 300,
+    claimant: (estate, item) => claims.claimantOf(estate, item),
     log: (line) => console.log(line),
   });
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
@@ -139,8 +161,71 @@ async function main(): Promise<void> {
     now: Date.now,
   };
 
+  const fallbackLimiter = new RateLimiter(60, 2000, 3_600_000);
+  const telegramLimiter = new RateLimiter(60, 2000, 3_600_000);
+  const a2aLimiter = new RateLimiter(30, 600, 3_600_000);
+  const badges = new BadgeVerifier(registryClient(config.BALCON_AGENT_REGISTRY_URL));
+  const bot = config.BALCON_TELEGRAM_BOT_TOKEN ? telegramClient(config.BALCON_TELEGRAM_BOT_TOKEN) : undefined;
   const app = createApp({
     claims,
+    ...(config.BALCON_A2A_FEE_MICROCCD > 0n
+      ? {
+          a2a: (estate: { index: bigint; subindex: bigint }, badge: string | undefined, payment: string | undefined) =>
+            answerStatus(
+              {
+                terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_A2A_FEE_MICROCCD },
+                verifier: badges,
+                chain: grpc,
+                isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+                readEstate: (e) => chain.readEstate(e),
+                declined: (e, id) => store.decline(e, id) !== undefined,
+                usePayment: (tx, b, amount, at) => store.useA2aPayment(tx, b, amount, at),
+                limit: (b) => a2aLimiter.take(b),
+                logAction: (e) => store.logAction(e),
+                now: Date.now,
+              },
+              estate,
+              badge,
+              payment,
+            ),
+        }
+      : {}),
+    telegram: {
+      link: (account, estate, role, commitmentHex) =>
+        telegramLink(
+          {
+            botUsername: bot ? config.BALCON_TELEGRAM_BOT_USERNAME : undefined,
+            estateOwner,
+            knowsCommitment: (e, c) => store.get(e, c) !== undefined,
+            putToken: (h, t) => store.putTelegramToken(h, t),
+            limit: (key) => telegramLimiter.take(key),
+            now: Date.now,
+          },
+          account,
+          estate,
+          role,
+          commitmentHex,
+        ),
+    },
+    fallbacks: {
+      set: (account, estate, body) =>
+        setFallback(
+          {
+            estateOwner,
+            executor: executor.address,
+            yearActive: ownerYearActive,
+            knowsCommitment: (e, c) => store.get(e, c) !== undefined,
+            putFallback: (e, c, record, hash, at) => store.putFallback(e, c, record, hash, at),
+            anchorSoon: () => void anchorFallbacksNow(),
+            limit: (key) => fallbackLimiter.take(key),
+            now: Date.now,
+          },
+          account,
+          estate,
+          body,
+        ),
+      list: (estate) => fallbackJson(store.fallbacks(estate)),
+    },
     lookup,
     handover: (token) => handoverPlan(handoverDeps, token),
     paperwork: (token, document) => paperworkDraft({ ...handoverDeps, logAction: (e) => store.logAction(e) }, token, document),
@@ -169,10 +254,11 @@ async function main(): Promise<void> {
         setupFeeMicroCcd: config.BALCON_SETUP_FEE_MICROCCD.toString(),
         yearlyFeeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD.toString(),
         notesPublicKeyHex,
+        telegramBot: bot ? (config.BALCON_TELEGRAM_BOT_USERNAME ?? null) : null,
       }),
       estate: async (estate) => {
         if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
-        return estateJson(estate, await sponsor.readEstate(estate));
+        return estateJson(estate, await sponsor.readEstate(estate), (itemId) => store.decline(estate, itemId) !== undefined);
       },
       tx: (hash) => txJson(grpc, hash),
     },
@@ -227,13 +313,116 @@ async function main(): Promise<void> {
     now: Date.now,
     log: (line: string) => console.log(line),
   };
+  const fallbackAnchorLoop = setInterval(() => void anchorFallbacksNow(), FALLBACK_ANCHOR_EVERY_MS);
   const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
+
+  // The agent opens claims itself once a check-in deadline has passed; the heir's button stays as a fallback.
+  let opening = false;
+  const autoOpenLoop = setInterval(async () => {
+    if (opening) return;
+    opening = true;
+    try {
+      await openOverdue({
+        estates: () => store.knownEstates(),
+        isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+        readEstate: (e) => chain.readEstate(e),
+        limit: (e) => openLimiter.take(`${e.index},${e.subindex}`),
+        opened: (e, deadline) => store.openedClaims(e, deadline),
+        open: (e) => chain.openChallenge(e),
+        record: (e, deadline, tx) => store.setOpenedClaims(e, deadline, tx),
+        watch: (e) => store.watch(e),
+        logAction: (e) => store.logAction(e),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+    } finally {
+      opening = false;
+    }
+  }, AUTO_OPEN_EVERY_MS);
+
+  // Balcon earns fees over x402 and pays its own costs, including sponsoring.
+  const topUpSettings =
+    config.BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD !== undefined && config.BALCON_SPONSOR_TOP_UP_MICROCCD !== undefined
+      ? { belowMicroCcd: config.BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD, amountMicroCcd: config.BALCON_SPONSOR_TOP_UP_MICROCCD, dailyCapMicroCcd: config.BALCON_SPONSOR_DAILY_CAP_MICROCCD }
+      : undefined;
+  const topUpCheck = () =>
+    topUpSettings &&
+    topUpSponsor({
+      settings: topUpSettings,
+      sponsorBalance: () => chain.availableBalance(sponsorAccount.address),
+      executorBalance: () => chain.availableBalance(executor.address),
+      feesEarned: () => store.feesEarned(),
+      toppedUp: (day) => store.toppedUp(day),
+      send: (amount, reserve, submitted) => chain.transfer(sponsorAccount.address, amount, reserve, submitted),
+      reserve: (fee, what) => spendCap.reserve(fee, what),
+      record: (t) => store.recordTopUp(t),
+      logAction: (e) => store.logAction(e),
+      log: (line) => console.log(line),
+      now: Date.now,
+    });
+  const topUpLoop = topUpSettings ? setInterval(() => void topUpCheck(), TOP_UP_CHECK_MS) : undefined;
+  if (!topUpSettings) console.log("sponsor top-ups are off: BALCON_SPONSOR_TOP_UP_BELOW_MICROCCD is not set");
+
+  // Telegram: long polling for /start and /stop, and a pass that sends what is due.
+  let running = true;
+  let notifying = false;
+  const notifyLoop = bot
+    ? setInterval(async () => {
+        if (notifying) return;
+        notifying = true;
+        try {
+          await notifyPass({
+            client: bot,
+            origin: config.BALCON_APP_ORIGIN,
+            estates: () => store.telegramEstates(),
+            isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+            readEstate: (e) => chain.readEstate(e),
+            claimant: (e, item) => claims.claimantOf(e, item),
+            chats: (slot) => store.telegramChats(slot),
+            mark: (key, at) => store.markTelegramSent(key, at),
+            unmark: (key) => store.unmarkTelegramSent(key),
+            log: (line) => console.log(line),
+            now: Date.now,
+          });
+        } finally {
+          notifying = false;
+        }
+      }, NOTIFY_EVERY_MS)
+    : undefined;
+  if (bot) {
+    void (async () => {
+      const botDeps = {
+        client: bot,
+        takeToken: (h: string, now: number) => store.takeTelegramToken(h, now),
+        link: (slot: Parameters<typeof store.linkTelegramChat>[0], chatId: string) => store.linkTelegramChat(slot, chatId),
+        unlink: (chatId: string) => store.unlinkTelegramChat(chatId),
+        log: (line: string) => console.log(line),
+        now: Date.now,
+      };
+      // getUpdates does not work while a webhook is set.
+      await bot.call("deleteWebhook", {}).catch((e: unknown) => console.error((e as Error).message));
+      let offset = 0;
+      while (running) {
+        try {
+          offset = await pollOnce(botDeps, offset);
+        } catch (e) {
+          console.error(`telegram polling: ${(e as Error).message}`);
+          await new Promise((r) => setTimeout(r, 5_000));
+        }
+      }
+    })();
+  } else console.log("telegram is off: BALCON_TELEGRAM_BOT_TOKEN is not set");
 
   const server = app.listen(config.BALCON_HTTP_PORT, "127.0.0.1", () => console.log(`listening on 127.0.0.1:${config.BALCON_HTTP_PORT}`));
   const stop = () => {
     clearInterval(releaseLoop);
     clearInterval(pruneLoop);
     clearInterval(logAnchorLoop);
+    clearInterval(fallbackAnchorLoop);
+    clearInterval(autoOpenLoop);
+    if (topUpLoop) clearInterval(topUpLoop);
+    if (notifyLoop) clearInterval(notifyLoop);
+    running = false;
     server.close(() => {
       store.close();
       process.exit(0);

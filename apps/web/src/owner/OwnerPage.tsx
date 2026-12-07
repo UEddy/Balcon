@@ -9,7 +9,7 @@ import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
 import { Arrow } from "../ui/GetStarted";
-import { LetThemKnow } from "./LetThemKnow";
+import { LetThemKnow, TelegramReminders } from "./LetThemKnow";
 import { CheckInPanel, keyStore } from "./CheckInPanel";
 import { SectionNav } from "../ui/SectionNav";
 import { ShortcutsHelp, type ShortcutsHelpHandle } from "./ShortcutsHelp";
@@ -22,7 +22,7 @@ export interface EstateJson {
   lastCheckin: string;
   checkinIntervalMs: string;
   challengePeriodMs: string;
-  items: { id: number; kind: string; amountMicroCcd: string; attestation: unknown; released: boolean }[];
+  items: { id: number; kind: string; amountMicroCcd: string; nomineeCommitmentHex: string; attestation: unknown; released: boolean }[];
   heartbeatKeyHex: string | null;
   heartbeatNonce: string;
   heartbeatStreak: number;
@@ -286,7 +286,10 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
           <section id="checkin" className="panel p-checkin">
             <h2>{COPY.checkInTitle}</h2>
             {owned && estate && view ? (
-              <CheckInPanel estate={estate} view={view} loggedIn={!!session} busy={!!busy} run={run} flowWallet={flowWallet} refresh={() => refresh(estate)} />
+              <>
+                <CheckInPanel estate={estate} view={view} loggedIn={!!session} busy={!!busy} run={run} flowWallet={flowWallet} refresh={() => refresh(estate)} />
+                {config?.telegramBot && session && <TelegramReminders api={fetchApi} estate={estate} />}
+              </>
             ) : (
               <p className="muted">{N.checkinEmpty}</p>
             )}
@@ -294,7 +297,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
 
           <section id="heirs" className="panel p-heirs">
             <h2>{N.heirsTitle}</h2>
-            {owned && estate && view && view.items.length > 0 ? <LetThemKnow estate={estate} items={view.items} /> : <p className="muted">{N.heirsEmpty}</p>}
+            {owned && estate && view && view.items.length > 0 ? <LetThemKnow api={fetchApi} estate={estate} items={view.items} telegramBot={config?.telegramBot} /> : <p className="muted">{N.heirsEmpty}</p>}
           </section>
 
           <section id="payments" className="panel p-payments">

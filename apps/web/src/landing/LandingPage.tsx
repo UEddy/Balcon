@@ -2,14 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { COPY } from "../copy";
 import { GetStarted } from "../ui/GetStarted";
 import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
-import { Loop } from "./Loop";
+import { HeroAnimation } from "./HeroAnimation";
+import { Faq } from "./Faq";
 import { startScrollMotion } from "./scrollMotion";
 
 const L = COPY.landing;
 
-function Chapter({ num, title, art, className, children }: { num: string; title: string; art?: ReactNode; className?: string; children: ReactNode }) {
+function Chapter({ id, num, title, art, className, children }: { id?: string; num: string; title: string; art?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={className ? `chapter ${className}` : "chapter"} aria-label={title}>
+    <section id={id} className={className ? `chapter ${className}` : "chapter"} aria-label={title}>
       <div className="aside reveal">
         <div className="num">{num}</div>
         {art && <div className="disc">{art}</div>}
@@ -29,7 +30,8 @@ const REDUCED = typeof window !== "undefined" && window.matchMedia("(prefers-red
  * is plain words; then it measures where the browser broke the lines and
  * renders one box per line, so the reveal animates two or three boxes rather
  * than every word, and the measuring is spread out instead of all on load. It
- * measures again after the fonts load and when its width changes.
+ * measures again after the fonts load and when its width changes. Under
+ * reduced motion it stays plain words, the same markup as the prerendered page.
  */
 function SplitHeading({ text }: { text: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -86,7 +88,6 @@ function SplitHeading({ text }: { text: string }) {
     };
   }, []);
 
-  if (REDUCED) return <h2>{text}</h2>;
   return (
     <h2 className="split" ref={ref} aria-label={text}>
       {lines
@@ -140,9 +141,9 @@ function Handover() {
 
 function Actions() {
   return (
-    <p className="actions">
+    <div className="actions">
       <GetStarted className="button large" />
-    </p>
+    </div>
   );
 }
 
@@ -155,24 +156,18 @@ export function LandingPage() {
     <main className="landing" ref={root}>
       <header className="hero">
         <div className="hero-text">
-          <p className="eyebrow rise">{L.eyebrow}</p>
-          <h1 className="rise d1">
+          <p className="eyebrow">{L.eyebrow}</p>
+          <h1>
             {L.title} <em>{L.titleEm}</em>
+            {L.titleEnd}
           </h1>
-          <p className="lede rise d2">{L.lede}</p>
-          <div className="hero-actions rise d3">
+          <p className="lede">{L.lede}</p>
+          <div className="hero-actions">
             <Actions />
           </div>
         </div>
-        <div className="hero-visual windows">
-          <figure className="window w-main">
-            <Loop name="claim" label={L.windows.heirLabel} />
-            <figcaption>{L.windows.heir}</figcaption>
-          </figure>
-          <figure className="window w-side">
-            <Loop name="checkin" label={L.windows.ownerLabel} />
-            <figcaption>{L.windows.owner}</figcaption>
-          </figure>
+        <div className="hero-visual">
+          <HeroAnimation />
         </div>
       </header>
 
@@ -200,7 +195,7 @@ export function LandingPage() {
           </figure>
         </Chapter>
 
-        <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />} className="band">
+        <Chapter id="how" num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />} className="band">
           <ol className="steps stagger">
             {L.shift.steps.map((s, i) => (
               <li key={s.k} style={{ "--i": i } as CSSProperties}>
@@ -256,6 +251,8 @@ export function LandingPage() {
           <Actions />
         </div>
       </section>
+
+      <Faq />
     </main>
   );
 }

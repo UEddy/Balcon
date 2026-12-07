@@ -6,7 +6,7 @@
 export type Theme = "light" | "dark";
 
 const KEY = "balcon-theme";
-const BG: Record<Theme, string> = { light: "#f4efe6", dark: "#12100e" };
+const BG: Record<Theme, string> = { light: "#ffffff", dark: "#12100e" };
 
 export function currentTheme(): Theme {
   const set = document.documentElement.dataset.theme;

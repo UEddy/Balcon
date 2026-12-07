@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "build": "vite build",
+    "test:layout": "vitest run --config vitest.layout.config.ts",
+    "build": "vite build && node scripts/prerender.mjs",
     "dev": "vite"
   },
   "devDependencies": {

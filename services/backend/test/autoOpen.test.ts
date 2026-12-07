@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { AccountAddress } from "@concordium/web-sdk";
+import { openOverdue, type AutoOpenDeps } from "../src/autoOpen.js";
+import { OPEN_MARGIN_MS, type EstateRef } from "../src/claims.js";
+import type { EstateView } from "../src/contract.js";
+import { RateLimiter } from "../src/sponsor.js";
+import { Store } from "../src/store.js";
+
+const addr = (n: number) => AccountAddress.fromBuffer(new Uint8Array(32).fill(n).buffer);
+const NOW = Date.UTC(2026, 11, 7, 12);
+const ESTATE: EstateRef = { index: 9000n, subindex: 0n };
+const OTHER: EstateRef = { index: 9001n, subindex: 0n };
+const INTERVAL = 180_000;
+
+function view(over: Partial<EstateView> = {}): EstateView {
+  return {
+    owner: addr(1),
+    executor: addr(2),
+    checkinIntervalMs: BigInt(INTERVAL),
+    challengePeriodMs: 120_000n,
+    lastCheckin: new Date(NOW - 600_000),
+    status: { kind: "Active" },
+    items: [],
+    heartbeatKey: undefined,
+    heartbeatNonce: 0n,
+    heartbeatStreak: 0,
+    maxHeartbeatStreak: 2,
+    ...over,
+  };
+}
+
+function setup(o: { views?: Map<string, EstateView>; balcon?: (e: EstateRef) => boolean; openFails?: boolean } = {}) {
+  const store = new Store(":memory:");
+  const views = o.views ?? new Map([[`${ESTATE.index}`, view()]]);
+  let now = NOW;
+  const opened: EstateRef[] = [];
+  const logs: string[] = [];
+  const limiter = new RateLimiter(1, 60, 60_000, () => now);
+  const deps: AutoOpenDeps = {
+    estates: () => [...views.keys()].map((k) => ({ index: BigInt(k), subindex: 0n })),
+    isBalconEstate: async (e) => (o.balcon ? o.balcon(e) : true),
+    readEstate: async (e) => views.get(`${e.index}`)!,
+    limit: (e) => limiter.take(`${e.index},${e.subindex}`),
+    opened: (e, d) => store.openedClaims(e, d),
+    open: async (e) => {
+      if (o.openFails) throw new Error("rejected");
+      opened.push(e);
+      // The contract now shows the claim period.
+      views.set(`${e.index}`, view({ status: { kind: "Challenge", since: new Date(now) } }));
+      return "cc".repeat(32);
+    },
+    record: (e, d, tx) => store.setOpenedClaims(e, d, tx),
+    watch: (e) => store.watch(e),
+    logAction: (e) => store.logAction(e),
+    log: (l) => logs.push(l),
+    now: () => now,
+  };
+  return { store, deps, opened, logs, views, setNow: (t: number) => (now = t) };
+}
+
+describe("the agent opens claims on its own", () => {
+  it("opens once the deadline and the margin have passed, then watches and logs it", async () => {
+    const lastCheckin = NOW - INTERVAL - OPEN_MARGIN_MS - 1;
+    const t = setup({ views: new Map([[`${ESTATE.index}`, view({ lastCheckin: new Date(lastCheckin) })]]) });
+    expect(await openOverdue(t.deps)).toEqual([{ estate: ESTATE, txHash: "cc".repeat(32) }]);
+    expect(t.store.watched()).toEqual([ESTATE]);
+    expect(t.store.openedClaims(ESTATE, lastCheckin + INTERVAL)).toBe("cc".repeat(32));
+    expect(t.store.agentLog().map((r) => r.action)).toEqual(["open-claims"]);
+  });
+
+  it("never opens before the deadline, nor within the margin after it", async () => {
+    for (const late of [-60_000, 0, OPEN_MARGIN_MS]) {
+      const t = setup({ views: new Map([[`${ESTATE.index}`, view({ lastCheckin: new Date(NOW - INTERVAL - late) })]]) });
+      expect(await openOverdue(t.deps)).toEqual([]);
+      expect(t.opened).toHaveLength(0);
+    }
+  });
+
+  it("never opens the same missed deadline twice", async () => {
+    const t = setup();
+    expect(await openOverdue(t.deps)).toHaveLength(1);
+    // The claim period shows: nothing to do.
+    t.setNow(NOW + 120_000);
+    expect(await openOverdue(t.deps)).toEqual([]);
+    // Even if a read still showed the estate Active for the same deadline (a lagging node), it is not sent again.
+    t.views.set(`${ESTATE.index}`, view());
+    t.setNow(NOW + 240_000);
+    expect(await openOverdue(t.deps)).toEqual([]);
+    expect(t.opened).toHaveLength(1);
+  });
+
+  it("opens again for a new deadline after the owner checked in and missed again", async () => {
+    const t = setup();
+    expect(await openOverdue(t.deps)).toHaveLength(1);
+    t.views.set(`${ESTATE.index}`, view({ lastCheckin: new Date(NOW + 60_000) }));
+    t.setNow(NOW + 60_000 + INTERVAL + OPEN_MARGIN_MS + 1);
+    expect(await openOverdue(t.deps)).toHaveLength(1);
+    expect(t.opened).toHaveLength(2);
+  });
+
+  it("never opens claims on another module's contract", async () => {
+    const t = setup({ views: new Map([[`${ESTATE.index}`, view()], [`${OTHER.index}`, view()]]), balcon: (e) => e.index === ESTATE.index });
+    expect(await openOverdue(t.deps)).toEqual([{ estate: ESTATE, txHash: "cc".repeat(32) }]);
+    expect(t.opened).toEqual([ESTATE]);
+  });
+
+  it("leaves claim periods and settled estates alone", async () => {
+    const t = setup({
+      views: new Map([
+        [`${ESTATE.index}`, view({ status: { kind: "Challenge", since: new Date(NOW - 1000) } })],
+        [`${OTHER.index}`, view({ status: { kind: "Settled" } })],
+      ]),
+    });
+    expect(await openOverdue(t.deps)).toEqual([]);
+  });
+
+  it("keeps to the button's rate limit, shared per estate", async () => {
+    const t = setup();
+    t.deps.limit(ESTATE);
+    expect(await openOverdue(t.deps)).toEqual([]);
+    t.setNow(NOW + 61_000);
+    expect(await openOverdue(t.deps)).toHaveLength(1);
+  });
+
+  it("records nothing when the transaction fails, so the next pass can try again", async () => {
+    const t = setup({ openFails: true });
+    expect(await openOverdue(t.deps)).toEqual([]);
+    expect(t.store.agentLog()).toHaveLength(0);
+    expect(t.logs.some((l) => l.includes("failed: rejected"))).toBe(true);
+  });
+});
