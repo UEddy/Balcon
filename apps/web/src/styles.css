@@ -2039,3 +2039,398 @@ main.connect {
     transform: translateY(28px);
   }
 }
+
+/* ---------- Desktop: built for a large screen ---------- */
+
+/* Type steps up on large screens. */
+@media (min-width: 1280px) {
+  body {
+    font-size: 17px;
+  }
+  h1 {
+    font-size: 4rem;
+  }
+  h2 {
+    font-size: 2.5rem;
+  }
+  h3 {
+    font-size: 1.5rem;
+  }
+  .lede {
+    font-size: 1.3125rem;
+  }
+  main,
+  .topbar-inner,
+  .footer-inner {
+    max-width: 1240px;
+  }
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 40px;
+  }
+}
+
+/* Dashboard: sections as panels; a sidebar and two columns from 1280px. */
+.app-main h1 {
+  margin-bottom: 0.3em;
+}
+.app-status:empty {
+  display: none;
+}
+.app-status p {
+  margin: 0 0 12px;
+}
+.app-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 20px;
+}
+.app-grid > .panel {
+  min-width: 0;
+  margin: 0;
+  scroll-margin-top: 96px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--highlight), var(--shadow);
+  padding: clamp(20px, 3vw, 28px);
+}
+.panel > h2:first-child {
+  font-size: 1.625rem;
+}
+.panel .muted {
+  color: var(--muted);
+  margin: 0;
+}
+.section-nav {
+  display: none;
+}
+.section-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+.section-nav svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (min-width: 1280px) {
+  .app-shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    column-gap: 40px;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+  }
+  .app-shell > .app-main {
+    max-width: none;
+    margin: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .section-nav {
+    display: block;
+    position: sticky;
+    top: 72px;
+    align-self: start;
+    padding-top: 56px;
+  }
+  .section-nav ul {
+    display: grid;
+    gap: 2px;
+  }
+  .section-nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    color: var(--ink-2);
+    text-decoration: none;
+    transition:
+      background-color 160ms var(--ease),
+      color 160ms var(--ease);
+  }
+  .section-nav a:hover {
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    color: var(--ink);
+  }
+  .section-nav a[aria-current] {
+    background: var(--card);
+    color: var(--ink);
+    box-shadow:
+      inset 2px 0 0 var(--brass),
+      var(--highlight);
+  }
+  .section-nav a[aria-current] svg {
+    color: var(--brass-deep);
+  }
+  .section-nav-foot {
+    margin-top: 28px;
+    padding: 18px 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  .app-grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-areas:
+      "valuables checkin"
+      "valuables heirs"
+      "valuables payments"
+      "settings settings";
+    grid-template-rows: auto auto 1fr auto;
+    gap: 20px;
+  }
+  .app-grid > .panel {
+    align-self: start;
+  }
+  .p-valuables {
+    grid-area: valuables;
+  }
+  .p-checkin {
+    grid-area: checkin;
+  }
+  .p-heirs {
+    grid-area: heirs;
+  }
+  .p-payments {
+    grid-area: payments;
+  }
+  .p-settings {
+    grid-area: settings;
+  }
+}
+button.link.keys-hint {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* Keyboard shortcuts list, in a sheet (phones) or a small centred panel. */
+dialog.sheet {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+}
+dialog.sheet::backdrop {
+  background: rgba(20, 17, 15, 0.42);
+}
+.sheet-panel {
+  padding: 12px 22px calc(22px + env(safe-area-inset-bottom));
+}
+.sheet-panel h2 {
+  font-size: 1.75rem;
+}
+.keys {
+  display: block;
+  margin: 8px 0 20px;
+}
+.keys > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.keys dt,
+.keys dd {
+  margin: 0;
+}
+kbd {
+  display: inline-block;
+  min-width: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow: 0 1px 0 var(--line-strong);
+  background: var(--paper);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+@media (min-width: 720px) {
+  dialog.sheet {
+    margin: auto;
+    width: min(480px, calc(100% - 48px));
+    border-bottom: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  dialog.sheet .chooser-grip {
+    display: none;
+  }
+  .sheet-panel {
+    padding: 28px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.sheet[open] {
+    animation: sheet-in 260ms var(--ease);
+  }
+}
+
+/* /judges: two columns where it reads naturally. */
+.components {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-width: none;
+  display: grid;
+  gap: 12px;
+}
+.component {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.component > strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 1.1875rem;
+  line-height: 1.2;
+}
+.component > span {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.component-detail {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+.component-detail ul {
+  margin: 4px 0 0;
+  padding-left: 1.1em;
+}
+.component-detail-label {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass-deep);
+}
+/* With a mouse, the run details open over the card on hover or focus. */
+@media (hover: hover) and (pointer: fine) {
+  .component-detail {
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    top: calc(100% - 12px);
+    z-index: 2;
+    margin: 0;
+    padding: 12px 18px 14px;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: var(--paper);
+    box-shadow: var(--shadow-lift);
+    opacity: 0;
+    translate: 0 -6px;
+    pointer-events: none;
+    transition:
+      opacity 160ms var(--ease),
+      translate 200ms var(--ease);
+  }
+  .component:hover,
+  .component:focus-within {
+    z-index: 3;
+    border-color: color-mix(in srgb, var(--brass) 60%, transparent);
+  }
+  .component:hover .component-detail,
+  .component:focus-within .component-detail {
+    opacity: 1;
+    translate: 0 0;
+    pointer-events: auto;
+  }
+}
+.component:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+@media (min-width: 720px) {
+  .components {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  main.judges {
+    max-width: 1160px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "head head"
+      "contract verify"
+      "timings verify"
+      "components components"
+      "run run"
+      "limits identity";
+    gap: 20px;
+    align-items: start;
+  }
+  main.judges > section {
+    margin: 0;
+  }
+  main.judges > .j-head {
+    grid-area: head;
+    max-width: 62ch;
+  }
+  .j-contract {
+    grid-area: contract;
+  }
+  .j-verify {
+    grid-area: verify;
+  }
+  .j-timings {
+    grid-area: timings;
+  }
+  .j-components {
+    grid-area: components;
+  }
+  .j-run {
+    grid-area: run;
+  }
+  .j-limits {
+    grid-area: limits;
+  }
+  .j-identity {
+    grid-area: identity;
+  }
+  .j-contract dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .j-contract dd {
+    margin-bottom: 10px;
+  }
+  .components {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .shell:has(.app-shell) .topbar-inner,
+  .shell:has(.app-shell) .footer-inner {
+    max-width: 1440px;
+  }
+}

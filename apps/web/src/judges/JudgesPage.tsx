@@ -1,23 +1,28 @@
 import { COPY } from "../copy";
 import { explorerModule, explorerTx } from "../explorer";
 import { Hash } from "../ui/Hash";
-import { CONTRACT_RELEASE, MODULE_DEPLOY_TX, MODULE_REF, RUN } from "./run";
+import { CONTRACT_RELEASE, MODULE_DEPLOY_TX, MODULE_REF, RUN, type RunRef } from "./run";
 
 const J = COPY.judges;
 const IDENTITY_SOURCE = "https://docs.concordium.com/en/mainnet/technical-reference/glossary.html";
 
+/** For each component in COPY.judges.components, the recorded run's steps that use it. */
+const COMPONENT_RUN: RunRef[][] = [["R1", "R3"], ["R7b", "R7c", "R7d"], ["R7b", "R7c"], ["R3", "R5"], ["R5"], ["R9a", "R9b"], ["R2"], ["R4"], []];
+
 /** Everything a judge needs to check Balcon, on one page. */
 export function JudgesPage() {
   return (
-    <main className="narrow">
-      <h1>{J.title}</h1>
-      {J.summary.map((s) => (
-        <p key={s} className="lede">
-          {s}
-        </p>
-      ))}
+    <main className="narrow judges">
+      <header className="j-head">
+        <h1>{J.title}</h1>
+        {J.summary.map((s) => (
+          <p key={s} className="lede">
+            {s}
+          </p>
+        ))}
+      </header>
 
-      <section>
+      <section className="j-contract">
         <h2>{J.contractTitle}</h2>
         <dl>
           <dt>{J.moduleRef}</dt>
@@ -35,7 +40,7 @@ export function JudgesPage() {
         </dl>
       </section>
 
-      <section>
+      <section className="j-verify">
         <h2>{J.verifyTitle}</h2>
         <ol>
           {J.verify.map((v) => (
@@ -47,35 +52,45 @@ export function JudgesPage() {
         </ol>
       </section>
 
-      <section>
+      <section className="j-components">
         <h2>{J.componentsTitle}</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                {J.componentHead.map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {J.components.map(([c, w]) => (
-                <tr key={c}>
-                  <td>{c}</td>
-                  <td>{w}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="components">
+          {J.components.map(([c, w], i) => {
+            const steps = (COMPONENT_RUN[i] ?? []).map((ref) => ({ ref, tx: RUN.find((r) => r.ref === ref)?.tx }));
+            return (
+              <li key={c} className="component" tabIndex={steps.length ? 0 : undefined}>
+                <strong>{c}</strong>
+                <span>{w}</span>
+                {steps.length > 0 && (
+                  <div className="component-detail">
+                    <span className="component-detail-label">{J.runDetail}</span>
+                    <ul>
+                      {steps.map((st) => (
+                        <li key={st.ref}>
+                          {J.runSteps[st.ref]}
+                          {st.tx && (
+                            <>
+                              {" "}
+                              <Hash value={st.tx} href={explorerTx(st.tx)} />
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
-      <section>
+      <section className="j-timings">
         <h2>{J.timingsTitle}</h2>
         <p>{J.timings}</p>
       </section>
 
-      <section>
+      <section className="j-run">
         <h2>{J.runTitle}</h2>
         <div className="table-wrap">
           <table>
@@ -100,7 +115,7 @@ export function JudgesPage() {
         </div>
       </section>
 
-      <section>
+      <section className="j-limits">
         <h2>{J.limitsTitle}</h2>
         <ul>
           {J.limits.map((l) => (
@@ -109,7 +124,7 @@ export function JudgesPage() {
         </ul>
       </section>
 
-      <section>
+      <section className="j-identity">
         <h2>{J.identityTitle}</h2>
         <blockquote>{J.identityQuote}</blockquote>
         <p>
