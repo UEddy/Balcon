@@ -36,8 +36,16 @@ function startOnce(root: HTMLElement): () => void {
     },
     { rootMargin: "0px 0px -15% 0px" },
   );
+  // Anything already on screen when this starts (the page arrives
+  // prerendered) stays as it is: it is marked done before the hidden start
+  // state applies, so nothing that was painted disappears.
+  const targets = root.querySelectorAll<HTMLElement>("h2.split, .stagger, .handover, [data-count], .chapter .aside .disc");
+  targets.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) el.classList.add("in");
+    else io.observe(el);
+  });
   root.classList.add("motion-once");
-  root.querySelectorAll("h2.split, .stagger, .handover, [data-count], .chapter .aside .disc").forEach((el) => io.observe(el));
 
   return () => {
     io.disconnect();
@@ -72,7 +80,6 @@ function countUp(el: HTMLElement, value: string): () => void {
 }
 
 function startFallback(root: HTMLElement): () => void {
-  root.classList.add("js-motion");
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
@@ -83,7 +90,13 @@ function startFallback(root: HTMLElement): () => void {
     },
     { rootMargin: "0px 0px -12% 0px" },
   );
-  root.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  // As in startOnce: sections already on screen stay shown.
+  root.querySelectorAll<HTMLElement>(".reveal").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) el.classList.add("in");
+    else io.observe(el);
+  });
+  root.classList.add("js-motion");
 
   const track = root.querySelector<HTMLElement>(".chapters");
   const fill = root.querySelector<HTMLElement>(".progress-fill");
