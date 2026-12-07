@@ -2,17 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { COPY } from "../copy";
 import { GetStarted } from "../ui/GetStarted";
 import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
-import { HeroAnimation } from "./HeroAnimation";
+import { Loop } from "./Loop";
 import { startScrollMotion } from "./scrollMotion";
 
 const L = COPY.landing;
 
-function Chapter({ num, title, art, children }: { num: string; title: string; art?: ReactNode; children: ReactNode }) {
+function Chapter({ num, title, art, className, children }: { num: string; title: string; art?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className="chapter" aria-label={title}>
+    <section className={className ? `chapter ${className}` : "chapter"} aria-label={title}>
       <div className="aside reveal">
         <div className="num">{num}</div>
-        {art}
+        {art && <div className="disc">{art}</div>}
       </div>
       <div className="reveal">
         <SplitHeading text={title} />
@@ -164,8 +164,15 @@ export function LandingPage() {
             <Actions />
           </div>
         </div>
-        <div className="hero-visual rise d2">
-          <HeroAnimation />
+        <div className="hero-visual windows">
+          <figure className="window w-main">
+            <Loop name="claim" label={L.windows.heirLabel} />
+            <figcaption>{L.windows.heir}</figcaption>
+          </figure>
+          <figure className="window w-side">
+            <Loop name="checkin" label={L.windows.ownerLabel} />
+            <figcaption>{L.windows.owner}</figcaption>
+          </figure>
         </div>
       </header>
 
@@ -178,7 +185,22 @@ export function LandingPage() {
           <p className="lede">{L.before.body}</p>
         </Chapter>
 
-        <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />}>
+        <Chapter num={L.note.num} title={L.note.title}>
+          <p className="lede">{L.note.body}</p>
+          <figure className="note-card">
+            <figcaption>{L.note.card.label}</figcaption>
+            <blockquote>
+              <p className="note-to">{L.note.card.to}</p>
+              <p>{L.note.card.text}</p>
+              <p className="note-from">{L.note.card.from}</p>
+            </blockquote>
+            <svg className="note-seal" viewBox="3.5 13.5 57 33" aria-hidden="true" focusable="false">
+              <path d="M6 44 H12 C22 44 30 38 30 28 C30 20 24 16 19 16 C13 16 9 21 9 27 C9 37 18 44 28 44 H58" />
+            </svg>
+          </figure>
+        </Chapter>
+
+        <Chapter num={L.shift.num} title={L.shift.title} art={<IlloCheckIn />} className="band">
           <ol className="steps stagger">
             {L.shift.steps.map((s, i) => (
               <li key={s.k} style={{ "--i": i } as CSSProperties}>

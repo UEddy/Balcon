@@ -382,6 +382,31 @@ export async function handoverPlan(api: Api, token: string): Promise<HandoverPla
   return p;
 }
 
+/** One valuable the heir lookup found; estate numbers stay strings, as in claim links. */
+export interface LookupMatch {
+  estate: { index: string; subindex: string };
+  itemId: number;
+  state: "open" | "claimed" | "released";
+}
+
+/**
+ * "No number? Check with your ID": the same anchored ID app proof as a claim.
+ * found: false is the one neutral answer the backend gives in every case where
+ * there is nothing to collect yet.
+ */
+export async function lookupWithId(
+  api: Api,
+  idApp: { connectionId(): string; requestPresentationV1(request: unknown): Promise<unknown> },
+  onStep: (step: "anchoring" | "waiting-for-app" | "looking") => void,
+): Promise<{ found: true; matches: LookupMatch[] } | { found: false }> {
+  onStep("anchoring");
+  const { lookupId, request } = ok<{ lookupId: string; request: unknown }>(await api.post("/api/lookup/start", { connectionId: idApp.connectionId() }));
+  onStep("waiting-for-app");
+  const presentation = await idApp.requestPresentationV1(request);
+  onStep("looking");
+  return ok(await api.post("/api/lookup/complete", { lookupId, presentation }));
+}
+
 export async function claimItem(
   api: Api,
   idApp: { connectionId(): string; requestPresentationV1(request: unknown): Promise<unknown> },

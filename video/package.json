@@ -1,0 +1,23 @@
+{
+  "name": "balcon-video",
+  "private": true,
+  "license": "MPL-2.0",
+  "description": "Product loops for the Balcon site and the Balcon promo, rendered with Remotion from Balcon's own screens and wording.",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "node render.mjs",
+    "typecheck": "../node_modules/.bin/tsc --noEmit -p .",
+    "promo:preview": "remotion render src/index.ts promo out/promo-preview.mp4 --codec=h264 --crf=26 --scale=0.5",
+    "promo": "remotion render src/index.ts promo out/balcon.mp4 --codec=h264 --crf=18"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3"
+  }
+}

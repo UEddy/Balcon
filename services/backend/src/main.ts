@@ -10,6 +10,7 @@ import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
 import { IdTestService } from "./idtest.js";
+import { LookupService } from "./lookup.js";
 import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
@@ -54,6 +55,16 @@ async function main(): Promise<void> {
     (estate) => store.watch(estate),
     (estate, itemId, heir) => issueAccess(store, { estate, itemId, heir }, Date.now()),
   );
+  // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
+  const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
+  const lookup = new LookupService({
+    chain,
+    secrets: store,
+    resourceId: config.BALCON_APP_ORIGIN,
+    limit: () => lookupLimiter.take("lookup"),
+    dailyLimit: 300,
+    log: (line) => console.log(line),
+  });
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
   const openLimiter = new RateLimiter(1, 60, 60_000);
@@ -130,6 +141,7 @@ async function main(): Promise<void> {
 
   const app = createApp({
     claims,
+    lookup,
     handover: (token) => handoverPlan(handoverDeps, token),
     paperwork: (token, document) => paperworkDraft({ ...handoverDeps, logAction: (e) => store.logAction(e) }, token, document),
     heirChat: (token, question) => heirChat({ ...handoverDeps, logAction: (e) => store.logAction(e), limit: (heir) => chatLimiter.take(heir) }, token, question),

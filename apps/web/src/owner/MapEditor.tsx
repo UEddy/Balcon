@@ -82,26 +82,25 @@ export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemo
 
   return (
     <section>
-      <h2>{COPY.yourValuables}</h2>
       {items.length === 0 ? (
-        <>
-          <p>{COPY.noValuables}</p>
-          <p>{COPY.firstValuableHint}</p>
-        </>
+        <p>{COPY.firstValuableHint}</p>
       ) : (
-        <ol>
-          {items.map((i, n) => (
-            <li key={i.commitmentHex}>
-              {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}; {i.sealedHashHex === NO_SEALED_NOTE ? COPY.noNote : COPY.noteSealed}{" "}
-              <button onClick={() => onRemove(n)}>{COPY.remove}</button>
-            </li>
-          ))}
-        </ol>
+        <>
+          <h3>{COPY.draftTitle}</h3>
+          <ol>
+            {items.map((i, n) => (
+              <li key={i.commitmentHex}>
+                {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}; {i.sealedHashHex === NO_SEALED_NOTE ? COPY.noNote : COPY.noteSealed}{" "}
+                <button onClick={() => onRemove(n)}>{COPY.remove}</button>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
 
       <h3>{COPY.addValuable}</h3>
       <label>
-        {COPY.name} <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={checking} />
+        {COPY.name} <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={checking} data-shortcut="new" aria-keyshortcuts="N" />
       </label>
       <label>
         {COPY.kind}{" "}

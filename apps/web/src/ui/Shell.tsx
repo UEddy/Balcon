@@ -65,6 +65,8 @@ function ThemeToggle() {
 /** Header with the mark and wordmark, the page, and the footer, the same on every page. */
 export function Shell({ children }: { children: ReactNode }) {
   const path = window.location.pathname;
+  // Inside the app (owner dashboard, heir page and the rest) the person has already started.
+  const showStart = path === "/" || path === "/judges";
   return (
     <div className="shell">
       <header className="topbar">
@@ -78,7 +80,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <a href="/judges" aria-current={path === "/judges" ? "page" : undefined}>
               {COPY.nav.judges}
             </a>
-            <GetStarted className="button nav-start" />
+            {showStart && <GetStarted className="button nav-start" />}
           </nav>
           <ThemeToggle />
         </div>

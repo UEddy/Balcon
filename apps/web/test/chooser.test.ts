@@ -10,8 +10,8 @@ describe("Get started chooser", () => {
 
   it("uses the agreed wording", () => {
     expect(COPY.chooser.open).toBe("Get started");
-    expect(COPY.chooser.owner).toEqual({ title: "Protect my valuables", body: "Choose who receives what, and check in." });
-    expect(COPY.chooser.heir).toEqual({ title: "Something was left to me", body: "Prove it's you and receive it." });
+    expect(COPY.chooser.owner).toEqual({ tag: "For owners", title: "Protect my valuables", body: "Choose who receives what, and check in." });
+    expect(COPY.chooser.heir).toEqual({ tag: "For heirs", title: "Something was left to me", body: "Prove it's you and receive it." });
   });
 
   it("is one button that opens a dialog named by its title", () => {

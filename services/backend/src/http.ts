@@ -8,6 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { z } from "zod";
 import { AccountAddress } from "@concordium/web-sdk";
 import { ClaimRefused, CompleteClaimBody, type ClaimService } from "./claims.js";
+import { CompleteLookupBody, LookupRefused, StartLookupBody, type LookupService } from "./lookup.js";
 import { SpendCapReached } from "./spendCap.js";
 import { AuthRefused, WalletSignature, clearedSessionCookie, readSessionCookie, sessionCookie, type AuthService } from "./auth.js";
 import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
@@ -38,6 +39,8 @@ const StartClaimBody = z
 
 export interface AppDeps {
   claims: ClaimService;
+  /** "No number? Check with your ID." Optional so tests can leave it out. */
+  lookup?: Pick<LookupService, "start" | "complete">;
   sponsor: {
     plan(req: SponsorRequest): Promise<SponsorPlan>;
     sign(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<unknown>;
@@ -141,6 +144,19 @@ export function createApp(deps: AppDeps) {
   app.post("/api/claims/complete", async (req, res) => {
     const body = parse(CompleteClaimBody, req.body);
     res.json(await deps.claims.completeClaim(body.claimId, body.presentation));
+  });
+
+  app.post("/api/lookup/start", async (req, res) => {
+    if (!deps.lookup) throw new HttpError(404, "not-found");
+    const body = parse(StartLookupBody, req.body);
+    const r = await deps.lookup.start(body.connectionId, body.attribute);
+    res.set("Cache-Control", "no-store").json(wire({ lookupId: r.lookupId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/lookup/complete", async (req, res) => {
+    if (!deps.lookup) throw new HttpError(404, "not-found");
+    const body = parse(CompleteLookupBody, req.body);
+    res.set("Cache-Control", "no-store").json(await deps.lookup.complete(body.lookupId, body.presentation));
   });
 
   // The heir's handover plan. The access token travels in the body, never in a URL.
@@ -297,6 +313,7 @@ export function createApp(deps: AppDeps) {
     if (err instanceof AuthRefused) return void res.status(err.reason === "rate-limited" ? 429 : 401).json({ error: err.reason });
     if (err instanceof SpendCapReached) return void res.status(429).json({ error: "daily-cap" });
     if (err instanceof ClaimRefused) return void res.status(422).json({ error: err.reason });
+    if (err instanceof LookupRefused) return void res.status(err.reason === "rate-limited" || err.reason === "daily-limit" ? 429 : 422).json({ error: err.reason });
     if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {
       return void res.status(400).json({ error: "bad-request" });
     }

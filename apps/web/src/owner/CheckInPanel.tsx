@@ -121,7 +121,7 @@ export function CheckInPanel(props: {
       {state.kind === "ready" && (
         <>
           {state.lastBeforeCap ? <p role="status">{COPY.oneTap.lastBeforeCap}</p> : <p>{COPY.oneTap.left(state.left)}</p>}
-          <button disabled={busy} onClick={() => void tap()}>
+          <button disabled={busy} onClick={() => void tap()} data-shortcut="checkin" aria-keyshortcuts="C">
             {COPY.oneTap.checkIn}
           </button>
         </>

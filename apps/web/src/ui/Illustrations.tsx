@@ -29,6 +29,8 @@ function Frame({ className, children, small }: { className?: string; children: R
   );
 }
 
+const HEAD = "M46 160 L50 129 C33 119 25 98 27 73 C30 36 58 11 97 12 C133 13 156 37 158 66 L173 93 L160 97 L163 109 C163 117 157 121 148 121 L137 121 L135 160 Z";
+
 /** 01: a head in profile, holding a drawer, a bank card, a phone and a key. */
 export function IlloMind() {
   return (
@@ -36,7 +38,7 @@ export function IlloMind() {
       <Piece n={0}>
         <path
           className="i"
-          d="M46 160 L50 129 C33 119 25 98 27 73 C30 36 58 11 97 12 C133 13 156 37 158 66 L173 93 L160 97 L163 109 C163 117 157 121 148 121 L137 121 L135 160 Z"
+          d={HEAD}
         />
       </Piece>
       <Piece n={1}>
@@ -61,7 +63,7 @@ export function IlloMind() {
   );
 }
 
-/** 02: a hand taps a phone and a small brass check appears. */
+/** 03: a hand taps a phone and a small brass check appears. */
 export function IlloCheckIn() {
   return (
     <Frame>
@@ -85,7 +87,7 @@ export function IlloCheckIn() {
   );
 }
 
-/** 03: a sealed envelope passes from one hand to another. */
+/** 04: a sealed envelope passes from one hand to another. */
 export function IlloHandover() {
   return (
     <Frame>
@@ -110,7 +112,7 @@ export function IlloHandover() {
   );
 }
 
-/** 04: a seal stamped on a document. */
+/** 05: a seal stamped on a document. */
 export function IlloSeal() {
   const scallop = Array.from({ length: 32 }, (_, k) => {
     const a = (k / 32) * Math.PI * 2;
@@ -143,7 +145,7 @@ export function IlloSeal() {
   );
 }
 
-/** 06: a desk with a folder and a pen. */
+/** 07: a desk with a folder and a pen. */
 export function IlloDesk() {
   return (
     <Frame>

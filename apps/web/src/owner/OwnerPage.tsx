@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
@@ -8,7 +8,13 @@ import { createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey
 import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
+import { Arrow } from "../ui/GetStarted";
+import { LetThemKnow } from "./LetThemKnow";
 import { CheckInPanel, keyStore } from "./CheckInPanel";
+import { SectionNav } from "../ui/SectionNav";
+import { ShortcutsHelp, type ShortcutsHelpHandle } from "./ShortcutsHelp";
+import { useShortcuts } from "./shortcuts";
+import { InstallHint } from "../ui/InstallHint";
 
 export interface EstateJson {
   owner: string;
@@ -56,6 +62,19 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [days, setDays] = useState({ checkin: "30", checkinUnit: "days" as DurationUnit, challenge: "7", challengeUnit: "days" as DurationUnit, streak: "3" });
+  const help = useRef<ShortcutsHelpHandle>(null);
+  useShortcuts((s) => {
+    if (s === "help") {
+      help.current?.open();
+      return true;
+    }
+    const target = document.querySelector<HTMLElement>(`[data-shortcut="${s}"]:not(:disabled)`);
+    if (!target) return false;
+    target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (s === "checkin") target.click();
+    else target.focus({ preventScroll: true });
+    return true;
+  });
   const [openIndex, setOpenIndex] = useState("");
 
   const flowWallet: FlowWallet = {
@@ -113,190 +132,250 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   };
 
   if (state.status !== "connected") {
+    const busy = state.status === "connecting";
     return (
-      <main>
+      <main className="narrow connect">
         <h1>{COPY.owner.title}</h1>
         <p className="lede">{COPY.ownerIntro}</p>
-        <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("browser")}>
-          {COPY.owner.browserWallet}
-        </button>
-        <button className="secondary" disabled={state.status === "connecting"} onClick={() => void wallet.connect("walletconnect")}>
-          {COPY.owner.mobileWallet}
-        </button>
+        <p className="connect-tag">{COPY.owner.connectTag}</p>
+        <div className="connect-options" aria-busy={busy}>
+          <button className="connect-option" disabled={busy} onClick={() => void wallet.connect("browser")}>
+            <span className="choice-title">{COPY.owner.browserWallet}</span>
+            <span className="choice-body">{COPY.owner.browserWalletHint}</span>
+            <Arrow />
+          </button>
+          <button className="connect-option" disabled={busy} onClick={() => void wallet.connect("walletconnect")}>
+            <span className="choice-title">{COPY.owner.mobileWallet}</span>
+            <span className="choice-body">{COPY.owner.mobileWalletHint}</span>
+            <Arrow />
+          </button>
+        </div>
+        {busy && (
+          <p className="connect-status" role="status">
+            {COPY.owner.connecting}
+          </p>
+        )}
         {state.status === "error" && <p role="alert">{state.message}</p>}
-        <p>
-          <a href="/heir">{COPY.heirLink}</a>
-        </p>
+        <a className="connect-heir" href="/heir">
+          <span className="choice-tag">{COPY.owner.heirTag}</span>
+          <span className="choice-title">{COPY.heirLink}</span>
+          <span className="choice-body">{COPY.owner.heirHint}</span>
+          <Arrow />
+        </a>
+        <InstallHint />
       </main>
     );
   }
 
   const isOwner = view && account && view.owner === account;
   const loggedIn = session !== undefined && session === account;
+  const N = COPY.appNav;
+  const owned = !!(estate && view && isOwner);
 
   return (
-    <main>
-      <h1>{COPY.owner.title}</h1>
-      <p>
-        {COPY.owner.account} <code>{state.account ?? COPY.owner.noAccount}</code> {state.onTestnet ? COPY.owner.onTestnet : COPY.owner.switchToTestnet}{" "}
-        <button className="secondary" onClick={() => void wallet.disconnect()}>
-          {COPY.disconnect}
-        </button>
-      </p>
-      {config && (
-        <p>
-          {COPY.owner.executor} <code>{config.executor}</code>. {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
-        </p>
-      )}
+    <div className="app-shell">
+      <SectionNav
+        label={N.label}
+        items={[
+          { id: "valuables", label: N.valuables, icon: "valuables" },
+          { id: "checkin", label: N.checkin, icon: "checkin" },
+          { id: "heirs", label: N.heirs, icon: "heirs" },
+          { id: "payments", label: N.payments, icon: "payments" },
+          { id: "settings", label: N.settings, icon: "settings" },
+        ]}
+        footer={
+          <button type="button" className="link keys-hint" onClick={() => help.current?.open()}>
+            {COPY.shortcuts.hint}
+          </button>
+        }
+      />
+      <ShortcutsHelp ref={help} />
+      <main className="app-main">
+        <h1>{COPY.owner.title}</h1>
+        <div className="app-status" aria-live="polite">
+          {busy && <p>{COPY.working}</p>}
+          {message && <p>{message}</p>}
+          {error && <p role="alert">{error}</p>}
+        </div>
 
-      {account && year && (
-        <section>
-          <h2>{COPY.yearTitle}</h2>
-          {year.active && year.paidUntil && <p>{COPY.protectedUntil(new Date(year.paidUntil).toLocaleDateString())}</p>}
-          {!year.active && year.paidUntil && <p role="status">{COPY.lapsed}</p>}
-          {!year.paidUntil && <p>{COPY.payFirst}</p>}
-          {year.renewOpen && (
-            <>
-              {year.paidUntil && <p>{COPY.renewHelp}</p>}
-              <button
-                disabled={!!busy}
-                onClick={() =>
-                  void run("pay", async () => {
-                    const r = await payYear(fetchApi, flowWallet, loggedIn ? undefined : webauthn, realWaiter);
-                    await refreshYear(account);
-                    if (r.passkey === "linked") {
-                      setSession(account);
-                    } else if (!loggedIn) {
-                      // Wallets without memo support link the passkey with a message signature instead.
-                      setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
-                    }
-                    return COPY.owner.paid(COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString()), r.txHash);
-                  })
-                }
-              >
-                {!year.includesSetupFee
-                  ? COPY.renew(formatCcd(year.yearlyFeeMicroCcd))
-                  : (!loggedIn && wallet.canSendMemo() ? COPY.payFirstWithPasskey : COPY.payFirstYear)(
-                      formatCcd(year.dueMicroCcd),
-                      formatCcd(year.setupFeeMicroCcd),
-                      formatCcd(year.yearlyFeeMicroCcd),
+        <div className="app-grid">
+          <section id="valuables" className="panel p-valuables">
+            {!estate ? (
+              <>
+                <h2>{COPY.createTitle}</h2>
+                {!year?.active && (
+                  <p>
+                    {COPY.payFirst} <a href="#payments">{N.toPayments}</a>
+                  </p>
+                )}
+                <label>
+                  {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {unitSelect(days.checkinUnit, (u) => setDays({ ...days, checkinUnit: u }), COPY.checkinEvery)}
+                </label>
+                <label>
+                  {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} aria-describedby="waiting-help" /> {unitSelect(days.challengeUnit, (u) => setDays({ ...days, challengeUnit: u }), COPY.challengePeriod)}
+                </label>
+                <small id="waiting-help">{COPY.challengePeriodHelp}</small>
+                <label>
+                  {COPY.streakCap} <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
+                </label>
+                <button
+                  disabled={!!busy || !account || !year?.active}
+                  onClick={() =>
+                    void run("create", async () => {
+                      const settings = { checkinIntervalMs: durationMs(days.checkin, days.checkinUnit), challengePeriodMs: durationMs(days.challenge, days.challengeUnit), maxHeartbeatStreak: Number(days.streak) };
+                      const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
+                      choose(r.estate);
+                      return COPY.owner.setUp(r.estate.index, r.tx, r.oneTap ? COPY.createdOneTap : "");
+                    })
+                  }
+                >
+                  {COPY.create}
+                </button>
+                <h2>{COPY.openTitle}</h2>
+                <input placeholder={COPY.openPlaceholder} value={openIndex} onChange={(e) => setOpenIndex(e.target.value.trim())} />
+                <button disabled={!/^\d+$/.test(openIndex)} onClick={() => choose({ index: openIndex, subindex: "0" })}>
+                  {COPY.open}
+                </button>
+              </>
+            ) : (
+              <>
+                <h2>
+                  {COPY.yourValuables} {COPY.owner.number(estate.index)} <button className="secondary" onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>{COPY.switchSet}</button>
+                </h2>
+                {view && (
+                  <p>
+                    {COPY.owner.summary(
+                      COPY.status[view.status.kind] ?? view.status.kind,
+                      new Date(view.lastCheckin).toLocaleString(),
+                      view.items.length,
+                      formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n)),
                     )}
-              </button>
-            </>
-          )}
-        </section>
-      )}
+                  </p>
+                )}
+                {view && !isOwner && <p role="alert">{COPY.notOwner}</p>}
+                {isOwner && (
+                  <>
+                    {!year?.active ? (
+                      <p>{year?.paidUntil ? COPY.lapsed : COPY.payFirst}</p>
+                    ) : !loggedIn ? (
+                      <p>{COPY.needPasskey}</p>
+                    ) : (
+                      <>
+                        <MapEditor api={fetchApi} estate={estate} notesPublicKeyHex={config?.notesPublicKeyHex ?? ""} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
+                        <button
+                          disabled={!!busy || draft.length === 0 || view?.status.kind !== "Active"}
+                          onClick={() =>
+                            void run("save", async () => {
+                              const tx = await saveMap(fetchApi, flowWallet, estate, toNewItems(draft), realWaiter);
+                              setDraft([]);
+                              await refresh(estate);
+                              return COPY.owner.saved(tx);
+                            })
+                          }
+                        >
+                          {COPY.saveAll(draft.length, formatCcd(draft.reduce((n, i) => n + i.amountMicroCcd, 0n)))}
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </section>
 
-      {!estate ? (
-        <section>
-          <h2>{COPY.createTitle}</h2>
-          {!year?.active && <p>{COPY.payFirst}</p>}
-          <label>
-            {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {unitSelect(days.checkinUnit, (u) => setDays({ ...days, checkinUnit: u }), COPY.checkinEvery)}
-          </label>
-          <label>
-            {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} aria-describedby="waiting-help" /> {unitSelect(days.challengeUnit, (u) => setDays({ ...days, challengeUnit: u }), COPY.challengePeriod)}
-          </label>
-          <small id="waiting-help">{COPY.challengePeriodHelp}</small>
-          <label>
-            {COPY.streakCap} <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
-          </label>
-          <button
-            disabled={!!busy || !account || !year?.active}
-            onClick={() =>
-              void run("create", async () => {
-                const settings = { checkinIntervalMs: durationMs(days.checkin, days.checkinUnit), challengePeriodMs: durationMs(days.challenge, days.challengeUnit), maxHeartbeatStreak: Number(days.streak) };
-                const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
-                choose(r.estate);
-                return COPY.owner.setUp(r.estate.index, r.tx, r.oneTap ? COPY.createdOneTap : "");
-              })
-            }
-          >
-            {COPY.create}
-          </button>
-          <h2>{COPY.openTitle}</h2>
-          <input placeholder={COPY.openPlaceholder} value={openIndex} onChange={(e) => setOpenIndex(e.target.value.trim())} />
-          <button disabled={!/^\d+$/.test(openIndex)} onClick={() => choose({ index: openIndex, subindex: "0" })}>
-            {COPY.open}
-          </button>
-        </section>
-      ) : (
-        <section>
-          <h2>
-            {COPY.yourValuables} {COPY.owner.number(estate.index)} <button className="secondary" onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>{COPY.switchSet}</button>
-          </h2>
-          {view && (
+          <section id="checkin" className="panel p-checkin">
+            <h2>{COPY.checkInTitle}</h2>
+            {owned && estate && view ? (
+              <CheckInPanel estate={estate} view={view} loggedIn={!!session} busy={!!busy} run={run} flowWallet={flowWallet} refresh={() => refresh(estate)} />
+            ) : (
+              <p className="muted">{N.checkinEmpty}</p>
+            )}
+          </section>
+
+          <section id="heirs" className="panel p-heirs">
+            <h2>{N.heirsTitle}</h2>
+            {owned && estate && view && view.items.length > 0 ? <LetThemKnow estate={estate} items={view.items} /> : <p className="muted">{N.heirsEmpty}</p>}
+          </section>
+
+          <section id="payments" className="panel p-payments">
+            {account && year ? (
+              <>
+                <h2>{N.paymentsTitle}</h2>
+                {year.active && year.paidUntil && <p>{COPY.protectedUntil(new Date(year.paidUntil).toLocaleDateString())}</p>}
+                {!year.active && year.paidUntil && <p role="status">{COPY.lapsed}</p>}
+                {!year.paidUntil && <p>{COPY.payFirst}</p>}
+                {year.renewOpen && (
+                  <>
+                    {year.paidUntil && <p>{COPY.renewHelp}</p>}
+                    <button
+                      disabled={!!busy}
+                      onClick={() =>
+                        void run("pay", async () => {
+                          const r = await payYear(fetchApi, flowWallet, loggedIn ? undefined : webauthn, realWaiter);
+                          await refreshYear(account);
+                          if (r.passkey === "linked") {
+                            setSession(account);
+                          } else if (!loggedIn) {
+                            // Wallets without memo support link the passkey with a message signature instead.
+                            setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
+                          }
+                          return COPY.owner.paid(COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString()), r.txHash);
+                        })
+                      }
+                    >
+                      {!year.includesSetupFee
+                        ? COPY.renew(formatCcd(year.yearlyFeeMicroCcd))
+                        : (!loggedIn && wallet.canSendMemo() ? COPY.payFirstWithPasskey : COPY.payFirstYear)(
+                            formatCcd(year.dueMicroCcd),
+                            formatCcd(year.setupFeeMicroCcd),
+                            formatCcd(year.yearlyFeeMicroCcd),
+                          )}
+                    </button>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <h2>{N.paymentsTitle}</h2>
+                <p className="muted">{N.paymentsEmpty}</p>
+              </>
+            )}
+          </section>
+
+          <section id="settings" className="panel p-settings">
+            <h2>{N.settingsTitle}</h2>
             <p>
-              {COPY.owner.summary(
-                COPY.status[view.status.kind] ?? view.status.kind,
-                new Date(view.lastCheckin).toLocaleString(),
-                view.items.length,
-                formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n)),
-              )}
+              {COPY.owner.account} <code>{state.account ?? COPY.owner.noAccount}</code> {state.onTestnet ? COPY.owner.onTestnet : COPY.owner.switchToTestnet}{" "}
+              <button className="secondary" onClick={() => void wallet.disconnect()}>
+                {COPY.disconnect}
+              </button>
             </p>
-          )}
-          {view && !isOwner && <p role="alert">{COPY.notOwner}</p>}
-
-          {isOwner && (
-            <>
-              <h3>{COPY.passkeyTitle}</h3>
-              {loggedIn ? (
-                <p>{COPY.loggedIn}</p>
-              ) : (
-                <>
-                  <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return COPY.owner.loggedInNow; })}>
-                    {COPY.login}
-                  </button>
-                  <button disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return COPY.owner.passkeyAdded; })}>
-                    {COPY.addPasskey}
-                  </button>
+            {config && (
+              <p>
+                {COPY.owner.executor} <code>{config.executor}</code>. {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
+              </p>
+            )}
+            {owned && (
+              <>
+                <h3>{COPY.passkeyTitle}</h3>
+                    {loggedIn ? (
+                      <p>{COPY.loggedIn}</p>
+                    ) : (
+                      <>
+                        <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return COPY.owner.loggedInNow; })}>
+                          {COPY.login}
+                        </button>
+                        <button disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return COPY.owner.passkeyAdded; })}>
+                          {COPY.addPasskey}
+                        </button>
                 </>
               )}
-
-              <h3>{COPY.valuablesTitle}</h3>
-              {!year?.active ? (
-                <p>{year?.paidUntil ? COPY.lapsed : COPY.payFirst}</p>
-              ) : !loggedIn ? (
-                <p>{COPY.needPasskey}</p>
-              ) : (
-                <>
-                  <MapEditor api={fetchApi} estate={estate} notesPublicKeyHex={config?.notesPublicKeyHex ?? ""} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
-                  <button
-                    disabled={!!busy || draft.length === 0 || view?.status.kind !== "Active"}
-                    onClick={() =>
-                      void run("save", async () => {
-                        const tx = await saveMap(fetchApi, flowWallet, estate, toNewItems(draft), realWaiter);
-                        setDraft([]);
-                        await refresh(estate);
-                        return COPY.owner.saved(tx);
-                      })
-                    }
-                  >
-                    {COPY.saveAll(draft.length, formatCcd(draft.reduce((n, i) => n + i.amountMicroCcd, 0n)))}
-                  </button>
-                </>
-              )}
-
-              <h3>{COPY.checkInTitle}</h3>
-              {view && (
-                <CheckInPanel
-                  estate={estate}
-                  view={view}
-                  loggedIn={!!session}
-                  busy={!!busy}
-                  run={run}
-                  flowWallet={flowWallet}
-                  refresh={() => refresh(estate)}
-                />
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {busy && <p>{COPY.working}</p>}
-      {message && <p>{message}</p>}
-      {error && <p role="alert">{error}</p>}
-    </main>
+              </>
+            )}
+          </section>
+        </div>
+        <InstallHint />
+      </main>
+    </div>
   );
 }
