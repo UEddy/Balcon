@@ -3,8 +3,8 @@
  * for the composition, the chapter bar and docs/video-script.md.
  *
  * Every cut sits on the voiceover, video/public/vo/balcon-vo.mp3 (124.5 s).
- * The times below are where each spoken phrase starts, found with silence
- * detection (ffmpeg silencedetect, about -40 dB, pauses of 0.3 s or more).
+ * The times below come from word timings of the recording (speech to text
+ * with word timestamps, checked against the pauses in the audio).
  * To retime after a new take, change these numbers only.
  */
 export const FPS = 30;
@@ -16,71 +16,82 @@ export const VO_LENGTH = 124.52;
 export const HOLD = 1.5;
 export const TOTAL = VO_LENGTH + HOLD;
 
-/** Where each phrase of the voiceover starts. */
+/** Where each phrase starts: each cut sits about 0.1 s before its first word. */
 export const CUE = {
-  // 1. Most of what we own lives in our heads...
+  // Most of what we own lives in our heads.
   heads: 0,
-  lives: 2.02,
-  bank: 4.68,
-  drawer: 6.36,
-  app: 8.24,
-  password: 10.12,
-  savings: 12.32,
-  crypto: 15.26,
-  gone: 19.8,
-  // 2. Balcon starts with you...
-  starts: 23.54,
-  add: 25.58,
-  nameHeir: 30.74,
-  confirm: 36.52,
-  // 3. Check in with one tap...
-  checkIn: 38.16,
-  deviceKey: 42.54,
-  reminder: 46.26,
-  // 4. If check-ins stop...
-  stop: 50.06,
-  opens: 52.82,
-  tellsHeir: 55.06,
-  // 5. Nothing moves yet...
-  nothingMoves: 59.64,
-  comeBack: 64.66,
-  // 6. The heir approves one proof...
-  proof: 68.1,
-  compares: 71.82,
-  differs: 77.56,
-  nothingHanded: 79.56,
-  // 7. The contract releases the valuable...
-  release: 84.06,
-  // 8. The handover plan opens...
-  plan: 89.92,
-  // 9. Every step is on Concordium testnet, then four beats.
-  testnet: 98.9,
-  beatId: 106.36,
-  beatSponsored: 108.88,
-  beatX402: 110.5,
-  beatRegistry: 113.96,
-  // 10. Balcon. Everything you leave reaches the right person.
-  balcon: 120.62,
-  line: 121.88,
+  bank: 4.6,
+  drawer: 6.15,
+  app: 8.0,
+  password: 9.9,
+  savings: 12.2,
+  crypto: 14.9,
+  gone: 19.6,
+  // Balcon starts with you.
+  starts: 23.45,
+  add: 25.35,
+  person: 26.55,
+  note: 27.7,
+  nameHeir: 30.55,
+  confirm: 32.95,
+  save: 34.1,
+  // Then you check in.
+  checkIn: 36.25,
+  oneTap: 38.0,
+  signed: 38.8,
+  reminder: 42.45,
+  // If the check-ins stop...
+  stop: 46.05,
+  opens: 47.7,
+  tellsHeir: 49.95,
+  nothingMoves: 52.35,
+  comeBack: 55.0,
+  // Your heir opens the Concordium ID app...
+  proof: 59.55,
+  approves: 62.1,
+  compares: 64.55,
+  differs: 67.95,
+  // When the waiting period ends...
+  waitEnds: 71.6,
+  release: 73.25,
+  plan: 77.35,
+  planNote: 79.6,
+  planSteps: 80.4,
+  // Each step leaves a record on the Concordium testnet...
+  records: 84.0,
+  claimRelease: 87.05,
+  lookUp: 89.8,
+  // Concordium ID, Sponsored transactions, x402, Agent Registry.
+  beatId: 92.45,
+  idProof: 94.2,
+  beatSponsored: 98.85,
+  fees: 101.1,
+  beatX402: 106.3,
+  x402Fee: 108.15,
+  beatRegistry: 113.75,
+  listed: 115.7,
+  verified: 118.0,
+  // Balcon. Everything you leave reaches the right person.
+  balcon: 120.5,
+  line: 121.8,
 } as const;
 
 export const CHAPTERS = [
   { key: "problem", label: "Problem", from: 0, to: CUE.starts },
-  { key: "how", label: "How it works", from: CUE.starts, to: CUE.testnet },
-  { key: "proof", label: "Proof", from: CUE.testnet, to: CUE.balcon },
+  { key: "how", label: "How it works", from: CUE.starts, to: CUE.records },
+  { key: "proof", label: "Proof", from: CUE.records, to: CUE.balcon },
   { key: "balcon", label: "Balcon", from: CUE.balcon, to: TOTAL },
 ] as const;
 
-/** The voiceover, sentence by sentence, as docs/video-script.md has it. */
+/** The voiceover as recorded, sentence by sentence (docs/video-script.md has it too). */
 export const VOICEOVER = [
-  { at: CUE.heads, text: "Most of what we own lives in our heads. Which bank, drawer, app, password. Savings in a bank, crypto locked in a wallet. When we're gone, that knowledge goes with us." },
-  { at: CUE.starts, text: "Balcon starts with you: add a valuable, the heir, a sealed note; name the heir by ID document number and confirm it." },
-  { at: CUE.checkIn, text: "Check in with one tap, signed by a device key. Balcon reminds you on Telegram before each deadline." },
-  { at: CUE.stop, text: "If check-ins stop, Balcon opens the claims on its own and tells your heir on Telegram." },
-  { at: CUE.nothingMoves, text: "Nothing moves yet; the waiting period gives the owner time to come back." },
-  { at: CUE.proof, text: "The heir approves one proof in the Concordium ID app; Balcon compares the document number; if it differs, nothing is handed over." },
-  { at: CUE.release, text: "The contract releases the valuable to the heir's own account." },
-  { at: CUE.plan, text: "The handover plan opens with the note and steps." },
-  { at: CUE.testnet, text: "Every step is on Concordium testnet. Concordium ID. Sponsored transactions. x402. Agent Registry, with the Verified badge." },
+  { at: CUE.heads, text: "Most of what we own lives in our heads. Which bank? Which drawer? Which app? Which password? Savings can sit in a bank for years, and crypto can stay locked in a wallet nobody else can open. When we're gone, that knowledge goes with us." },
+  { at: CUE.starts, text: "Balcon starts with you. Add each valuable, the person it's for, and a note sealed in your browser. You name your heir by their ID document number and confirm it before you save." },
+  { at: CUE.checkIn, text: "Then you check in. One tap, signed by a key that never leaves your phone. Balcon reminds you on Telegram before each deadline." },
+  { at: CUE.stop, text: "If the check-ins stop, Balcon opens the claims on its own and tells your heir on Telegram. Nothing moves yet. The waiting period you chose gives you time to come back." },
+  { at: CUE.proof, text: "Your heir opens the Concordium ID app and approves one proof. Balcon compares the document number with your record. If it differs, nothing is handed over." },
+  { at: CUE.waitEnds, text: "When the waiting period ends, the contract releases the valuable to your heir's own account. Then the handover plan opens, with your note and the steps to collect what's held elsewhere." },
+  { at: CUE.records, text: "Each step leaves a record on the Concordium testnet, from the claim to the release. Anyone can look them up." },
+  { at: CUE.beatId, text: "Concordium ID. A zero-knowledge proof that shows Balcon only the document number. Sponsored transactions. Balcon pays the network fees, so you never need CCD to check in. x402. The setup and yearly fee, paid in CCD in one transfer. And the Agent Registry, where Balcon's executor is listed and marked verified." },
   { at: CUE.balcon, text: "Balcon. Everything you leave reaches the right person." },
 ] as const;

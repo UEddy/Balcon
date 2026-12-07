@@ -189,7 +189,7 @@ export function BotChat({ messages, who }: { messages: ChatMessage[]; who: strin
 }
 
 /** A clock in the site's mono type, running from one time to another between two moments: time passing, shown as time. */
-export function Clock({ from, to, start, end, label, style }: { from: string; to: string; start: number; end: number; label?: string; style?: React.CSSProperties }) {
+export function Clock({ from, to, start, end, label, size = 120, style }: { from: string; to: string; start: number; end: number; label?: string; size?: number; style?: React.CSSProperties }) {
   const f = useCurrentFrame();
   const sec = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0);
   const now = Math.round(interpolate(f, [start * FPS, end * FPS], [sec(from), sec(to)], { ...clamp, easing: Easing.inOut(Easing.quad) }));
@@ -199,9 +199,9 @@ export function Clock({ from, to, start, end, label, style }: { from: string; to
   return (
     <div style={{ fontFamily: MONO, color: T.ink, ...style }}>
       {label && <div style={{ fontSize: 22, letterSpacing: "0.14em", textTransform: "uppercase", color: T.brassDeep, marginBottom: 10 }}>{label}</div>}
-      <div style={{ fontSize: 120, fontWeight: 500, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
+      <div style={{ fontSize: size, fontWeight: 500, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
         {hh}:{mm}:{ss}
-        <span style={{ fontSize: 40, color: T.muted, marginLeft: 16 }}>UTC</span>
+        <span style={{ fontSize: size / 3, color: T.muted, marginLeft: 16 }}>UTC</span>
       </div>
     </div>
   );

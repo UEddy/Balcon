@@ -4,7 +4,7 @@ import { COPY } from "../../../apps/web/src/copy";
 import { useFonts } from "../Fonts";
 import { MONO, SERIF } from "../theme";
 import { Drawer, Gold, Key, Locked, PhoneShape, Piece } from "./CutPaper";
-import { DOC_MASKED, RUN, short } from "./data";
+import { DOC_MASKED, RUN } from "./data";
 import { ChapterBar, clamp, ease, Kicker, Kinetic, Mark, Stage, T } from "./parts";
 import { typed, type Snap } from "./Screen";
 import { BotChat, Clock, Desktop, Mobile } from "./Shots";
@@ -66,30 +66,30 @@ function Problem() {
     <>
       <Shot name="heads" from={0} to={c.bank}>
         <Stage style={{ justifyContent: "center", paddingLeft: 200, paddingBottom: 120 }}>
-          <Kinetic text={L.before.title} start={2} gap={5} />
+          <Kinetic text={L.before.title} times={[0, 0.32, 0.48, 0.64, 0.78, 2.0, 2.2, 2.36, 2.5]} />
         </Stage>
       </Shot>
       <Shot name="bank" from={c.bank} to={c.drawer}>
-        <Beat text="Which bank," piece={<Piece rot={-5}><Gold /></Piece>} />
+        <Beat text="Which bank?" piece={<Piece rot={-5}><Gold /></Piece>} />
       </Shot>
       <Shot name="drawer" from={c.drawer} to={c.app}>
-        <Beat text="drawer," piece={<Piece rot={6}><Drawer /></Piece>} />
+        <Beat text="Which drawer?" piece={<Piece rot={6}><Drawer /></Piece>} />
       </Shot>
       <Shot name="app" from={c.app} to={c.password}>
-        <Beat text="app," piece={<Piece rot={9}><PhoneShape /></Piece>} />
+        <Beat text="Which app?" piece={<Piece rot={9}><PhoneShape /></Piece>} />
       </Shot>
       <Shot name="password" from={c.password} to={c.savings}>
-        <Beat text="password." piece={<Piece rot={-12}><Key /></Piece>} />
+        <Beat text="Which password?" piece={<Piece rot={-12}><Key /></Piece>} />
       </Shot>
       <Shot name="savings" from={c.savings} to={c.crypto}>
-        <Beat text="Savings in a bank," size={120} piece={<Piece rot={-5}><Gold /></Piece>} />
+        <Beat text="Savings can sit in a bank for years," size={112} piece={<Piece rot={-5}><Gold /></Piece>} />
       </Shot>
       <Shot name="crypto" from={c.crypto} to={c.gone}>
-        <Beat text="crypto locked in a wallet." size={120} piece={<Piece rot={4}><Locked /></Piece>} />
+        <Beat text="and crypto can stay locked in a wallet nobody else can open." size={96} piece={<Piece rot={4}><Locked /></Piece>} />
       </Shot>
       <Shot name="gone" from={c.gone} to={c.starts}>
         <Stage style={{ justifyContent: "center", paddingLeft: 200, paddingBottom: 120 }}>
-          <Kinetic text="When we're gone, that knowledge goes with us." gap={4} size={112} />
+          <Kinetic text="When we're gone, that knowledge goes with us." size={112} times={[0.08, 0.34, 0.56, 1.4, 1.6, 1.9, 2.2, 2.46]} />
         </Stage>
       </Shot>
     </>
@@ -98,9 +98,11 @@ function Problem() {
 
 function Setup() {
   const c = CUE;
-  const name = typing("Demo gold", 0.35, 0.06);
-  const note = typing(NOTE, 2.4, 0.022);
-  const doc = typing(DOC_MASKED, 0.5, 0.11);
+  const name = typing("Demo gold", 0.2, 0.06);
+  const note = typing(NOTE, c.note - c.add + 0.35, 0.022);
+  const doc = typing(DOC_MASKED, 1.1, 0.1);
+  const person = c.person - c.add;
+  const sealed = c.note - c.add;
   return (
     <>
       <Shot name="starts" from={c.starts} to={c.add}>
@@ -110,42 +112,48 @@ function Setup() {
       </Shot>
       <Shot name="add" from={c.add} to={c.nameHeir}>
         <Stage>
-          <AddValuable name={name} note={note} />
+          <AddValuable name={name} note={note} person={person} sealed={sealed} />
         </Stage>
       </Shot>
-      <Shot name="nameHeir" from={c.nameHeir} to={c.nameHeir + 3}>
+      <Shot name="nameHeir" from={c.nameHeir} to={c.confirm}>
         <Stage>
           <Typed snap={valuablesFilled as Snap} scroll={560} field="input[autocomplete='off']" text={doc} others={{ textarea: NOTE }} cam={{ x: 705, y: 852 }} />
         </Stage>
       </Shot>
-      <Shot name="matchBy" from={c.nameHeir + 3} to={c.confirm}>
+      <Shot name="matchBy" from={c.confirm} to={c.save}>
         <Stage>
-          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.15, x: 720, y: 1330 }, { t: 2.5, s: 1.5, x: 720, y: 1330 }]} />
+          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.3, x: 720, y: 1330 }, { t: 1.1, s: 1.45, x: 720, y: 1330 }]} />
         </Stage>
       </Shot>
-      <Shot name="confirm" from={c.confirm} to={c.confirm + 1}>
+      <Shot name="save" from={c.save} to={c.save + 0.85}>
         <Stage>
-          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.3, x: 720, y: 1420 }]} taps={[{ t: 0.55, x: 540, y: 1477 }]} />
+          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.4, x: 720, y: 1420 }]} taps={[{ t: 0.45, x: 540, y: 1477 }]} />
         </Stage>
       </Shot>
-      <Shot name="created" from={c.confirm + 1} to={c.checkIn}>
+      <Shot name="created" from={c.save + 0.85} to={c.checkIn}>
         <Stage>
-          <Desktop snap={ownerCreated as Snap} url={`${APP}/valuables`} cam={[{ t: 0, s: 1.3, x: 700, y: 190 }]} />
+          <Desktop snap={ownerCreated as Snap} url={`${APP}/valuables`} cam={[{ t: 0, s: 1.35, x: 685, y: 145 }]} />
         </Stage>
       </Shot>
     </>
   );
 }
 
-/** The add form: the name typed, then down to the note, typed and sealed in the browser. */
-function AddValuable({ name, note }: { name: (f: number) => string; note: (f: number) => string }) {
+/** The add form: the name typed, then the heir, then down to the note, typed and sealed in the browser. */
+function AddValuable({ name, note, person, sealed }: { name: (f: number) => string; note: (f: number) => string; person: number; sealed: number }) {
   const f = useCurrentFrame();
   return (
     <Desktop
       snap={valuablesFilled as Snap}
       url={`${APP}/setup/valuables`}
-      scroll={[{ t: 0, y: 330 }, { t: 1.6, y: 330 }, { t: 2.2, y: 800 }]}
-      cam={[{ t: 0, s: 1.25, x: 705, y: 568 }, { t: 1.6, s: 1.25, x: 705, y: 568 }, { t: 2.2, s: 1.25, x: 705, y: 1158 }]}
+      scroll={[{ t: 0, y: 330 }, { t: person - 0.2, y: 330 }, { t: person + 0.25, y: 520 }, { t: sealed - 0.2, y: 520 }, { t: sealed + 0.25, y: 800 }]}
+      cam={[
+        { t: 0, s: 1.25, x: 705, y: 568 },
+        { t: person - 0.2, s: 1.25, x: 705, y: 568 },
+        { t: person + 0.25, s: 1.35, x: 705, y: 760 },
+        { t: sealed - 0.2, s: 1.35, x: 705, y: 760 },
+        { t: sealed + 0.25, s: 1.25, x: 705, y: 1158 },
+      ]}
       edit={(d) => {
         typed("input[data-shortcut='new']", name(f))(d);
         typed("input[autocomplete='off']", "")(d);
@@ -163,7 +171,7 @@ function Typed({ snap, scroll, field, text, others, cam }: { snap: Snap; scroll:
       snap={snap}
       url={`${APP}/setup/valuables`}
       scroll={[{ t: 0, y: scroll }]}
-      cam={[{ t: 0, s: 1.25, ...cam }, { t: 2.5, s: 1.5, ...cam }]}
+      cam={[{ t: 0, s: 1.25, ...cam }, { t: 2.2, s: 1.5, ...cam }]}
       edit={(d) => {
         for (const [sel, v] of Object.entries(others)) typed(sel, v)(d);
         typed(field, text(f))(d);
@@ -174,54 +182,54 @@ function Typed({ snap, scroll, field, text, others, cam }: { snap: Snap; scroll:
 
 function CheckIn() {
   const c = CUE;
+  const tap = c.oneTap - c.checkIn + 0.3;
   return (
     <>
-      <Shot name="checkIn" from={c.checkIn} to={c.checkIn + 1.9}>
+      <Shot name="checkIn" from={c.checkIn} to={c.signed - 0.1}>
         <Stage>
-          <Mobile snap={phoneCheckin as Snap} cam={[{ t: 0, s: 1 }, { t: 0.8, s: 1.2, y: 700 }]} taps={[{ t: 1.4, x: 126, y: 801 }]} />
+          <Mobile snap={phoneCheckin as Snap} cam={[{ t: 0, s: 1 }, { t: 1.2, s: 1.2, y: 700 }]} taps={[{ t: tap, x: 126, y: 801 }]} />
         </Stage>
       </Shot>
-      <Shot name="checkedIn" from={c.checkIn + 1.9} to={c.deviceKey}>
+      <Shot name="signed" from={c.signed - 0.1} to={c.reminder}>
         <Stage>
-          <Mobile snap={phoneCheckedIn as Snap} cam={[{ t: 0, s: 1.2, y: 300 }]} />
-        </Stage>
-      </Shot>
-      <Shot name="deviceKey" from={c.deviceKey} to={c.reminder}>
-        <Stage>
-          <Mobile snap={phoneCheckedIn as Snap} cam={[{ t: 0, s: 1.25, y: 124 }, { t: 1.2, s: 1.75, x: 206, y: 124 }]} />
+          <Mobile snap={phoneCheckedIn as Snap} cam={[{ t: 0, s: 1.35, y: 170 }, { t: 1.4, s: 1.35, y: 170 }, { t: 3.2, s: 1.05, y: 420 }]} />
         </Stage>
       </Shot>
       <Shot name="reminder" from={c.reminder} to={c.stop}>
         <Stage>
-          <BotChat who="Your phone" messages={[{ t: 0.4, time: "17:20", text: bot.reminder, buttons: [bot.openBalcon] }]} />
+          <BotChat who="Your phone" messages={[{ t: 0.3, time: "17:20", text: bot.reminder, buttons: [bot.openBalcon] }]} />
         </Stage>
       </Shot>
     </>
   );
 }
 
+/** A clock on the left, the owner's check-in panel on the right. */
+function ClockShot({ clock, snap, cam = { x: 720, y: 260 } }: { clock: ReactNode; snap: Snap; cam?: { x: number; y: number } }) {
+  return (
+    <Stage>
+      <div style={{ position: "absolute", left: 130, top: 330 }}>{clock}</div>
+      <div style={{ position: "absolute", top: 0, bottom: 0, left: 400, right: 0 }}>
+        <Desktop snap={snap} url={`${APP}/checkin`} k={0.66} cam={[{ t: 0, s: 1.12, ...cam }]} />
+      </div>
+    </Stage>
+  );
+}
+
 function Stops() {
   const c = CUE;
-  const zero = 1.6;
+  const zero = c.opens - c.stop - 0.15;
   return (
     <>
       <Shot name="stop" from={c.stop} to={c.opens}>
-        <Stage>
-          <Clock from="17:20:20" to={RUN.deadline} start={0.1} end={zero} label="Check-in deadline" style={{ position: "absolute", left: 140, top: 110 }} />
-          <ClockPanel switchAt={zero} />
-        </Stage>
+        <ClockPanel zero={zero} />
       </Shot>
       <Shot name="opens" from={c.opens} to={c.tellsHeir}>
-        <Stage>
-          <Clock from={RUN.deadline} to={RUN.claimsOpened} start={0} end={0.9} label="Claims opened by Balcon" style={{ position: "absolute", left: 140, top: 110 }} />
-          <div style={{ position: "absolute", inset: 0, top: 150 }}>
-            <Desktop snap={clockOpen as Snap} url={`${APP}/checkin`} k={0.66} cam={[{ t: 0, s: 1.05, x: 720, y: 260 }]} />
-          </div>
-        </Stage>
+        <ClockShot clock={<Clock from={RUN.deadline} to={RUN.claimsOpened} start={0} end={0.8} size={96} label="Claims opened by Balcon" />} snap={clockOpen as Snap} />
       </Shot>
       <Shot name="tellsHeir" from={c.tellsHeir} to={c.nothingMoves}>
         <Stage>
-          <BotChat who="The heir's phone" messages={[{ t: 0.4, time: "17:21", text: bot.leftToYou, buttons: [bot.accept, bot.decline] }]} />
+          <BotChat who="The heir's phone" messages={[{ t: 0.25, time: "17:21", text: bot.leftToYou, buttons: [bot.accept, bot.decline] }]} />
         </Stage>
       </Shot>
     </>
@@ -229,13 +237,15 @@ function Stops() {
 }
 
 /** The owner's check-in panel: "less than a minute left", then overdue as the clock passes the deadline. */
-function ClockPanel({ switchAt }: { switchAt: number }) {
+function ClockPanel({ zero }: { zero: number }) {
   const f = useCurrentFrame();
-  const snap = (f < switchAt * FPS ? clockUrgent : clockOverdue) as Snap;
+  const after = f >= zero * FPS;
   return (
-    <div style={{ position: "absolute", inset: 0, top: 150 }}>
-      <Desktop key={f < switchAt * FPS ? "a" : "b"} snap={snap} url={`${APP}/checkin`} k={0.66} cam={[{ t: 0, s: 1.05, x: 720, y: 260 }]} />
-    </div>
+    <ClockShot
+      key={after ? "b" : "a"}
+      clock={<Clock from="17:20:30" to={RUN.deadline} start={0} end={zero} size={96} label="Check-in deadline" />}
+      snap={(after ? clockOverdue : clockUrgent) as Snap}
+    />
   );
 }
 
@@ -245,16 +255,11 @@ function Waiting() {
     <>
       <Shot name="nothingMoves" from={c.nothingMoves} to={c.comeBack}>
         <Stage>
-          <Desktop snap={heirOpen as Snap} url={HEIR} scroll={[{ t: 0, y: 520 }]} cam={[{ t: 0, s: 1.2, x: 560, y: 780 }, { t: 3, s: 1.45, x: 560, y: 780 }]} />
+          <Desktop snap={heirOpen as Snap} url={HEIR} scroll={[{ t: 0, y: 520 }]} cam={[{ t: 0, s: 1.25, x: 560, y: 780 }, { t: 2.4, s: 1.5, x: 560, y: 780 }]} />
         </Stage>
       </Shot>
       <Shot name="comeBack" from={c.comeBack} to={c.proof}>
-        <Stage>
-          <Clock from={RUN.claimsOpened} to="17:22:40" start={0} end={3.2} label="Waiting period, 2 minutes" style={{ position: "absolute", left: 140, top: 110 }} />
-          <div style={{ position: "absolute", inset: 0, top: 150 }}>
-            <Desktop snap={clockOpen as Snap} url={`${APP}/checkin`} k={0.66} cam={[{ t: 0, s: 1.05, x: 720, y: 300 }]} />
-          </div>
-        </Stage>
+        <ClockShot clock={<Clock from={RUN.claimsOpened} to="17:22:40" start={0.2} end={3.8} size={96} label="Waiting period" />} snap={clockOpen as Snap} cam={{ x: 720, y: 300 }} />
       </Shot>
     </>
   );
@@ -262,31 +267,32 @@ function Waiting() {
 
 function Proof() {
   const c = CUE;
+  const matched = c.compares + 1.9;
   return (
     <>
-      <Shot name="proof" from={c.proof} to={c.compares}>
+      <Shot name="proof" from={c.proof} to={c.approves}>
         <Stage>
-          <Desktop snap={heirPair as Snap} url={HEIR} scroll={[{ t: 0, y: 700 }]} cam={[{ t: 0, s: 1.15, x: 520, y: 1150 }, { t: 2.5, s: 1.4, x: 420, y: 1150 }]} />
+          <Desktop snap={heirPair as Snap} url={HEIR} scroll={[{ t: 0, y: 700 }]} cam={[{ t: 0, s: 1.15, x: 520, y: 1150 }, { t: 2.2, s: 1.4, x: 420, y: 1150 }]} />
         </Stage>
       </Shot>
-      <Shot name="approve" from={c.compares} to={c.compares + 1.9}>
+      <Shot name="approves" from={c.approves} to={c.compares}>
         <Stage>
-          <Desktop snap={heirWaiting as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.4, x: 520, y: 1105 }]} />
+          <Desktop snap={heirWaiting as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.3, x: 520, y: 1105 }, { t: 2.2, s: 1.45, x: 520, y: 1105 }]} />
         </Stage>
       </Shot>
-      <Shot name="compares" from={c.compares + 1.9} to={c.compares + 3.6}>
+      <Shot name="compares" from={c.compares} to={matched}>
         <Stage>
-          <Desktop snap={heirWaiting as Snap} url={HEIR} cam={[{ t: 0, s: 1.45, x: 520, y: 262 }]} />
+          <Desktop snap={heirWaiting as Snap} url={HEIR} cam={[{ t: 0, s: 1.35, x: 520, y: 262 }, { t: 1.8, s: 1.5, x: 520, y: 262 }]} />
         </Stage>
       </Shot>
-      <Shot name="claimed" from={c.compares + 3.6} to={c.differs}>
+      <Shot name="matched" from={matched} to={c.differs}>
         <Stage>
-          <Desktop snap={heirClaimed as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.2, x: 600, y: 1180 }, { t: 2, s: 1.3, x: 600, y: 1180 }]} />
+          <Desktop snap={heirClaimed as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.4, x: 600, y: 1110 }]} />
         </Stage>
       </Shot>
-      <Shot name="differs" from={c.differs} to={c.release}>
+      <Shot name="differs" from={c.differs} to={c.waitEnds}>
         <Stage>
-          <Desktop snap={heirNoMatch as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.25, x: 520, y: 1142 }, { t: 2, s: 1.55, x: 520, y: 1142 }]} />
+          <Desktop snap={heirNoMatch as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.3, x: 520, y: 1142 }, { t: 2.4, s: 1.6, x: 520, y: 1142 }]} />
         </Stage>
       </Shot>
     </>
@@ -295,49 +301,78 @@ function Proof() {
 
 function Handover() {
   const c = CUE;
+  const note = c.planNote - c.plan;
+  const steps = c.planSteps - c.plan;
   return (
     <>
-      <Shot name="release" from={c.release} to={c.plan}>
-        <Stage>
-          <Desktop snap={heirReleased as Snap} url={HEIR} scroll={[{ t: 0, y: 520 }]} cam={[{ t: 0, s: 1.2, x: 560, y: 790 }, { t: 2.5, s: 1.45, x: 560, y: 790 }]} taps={[{ t: 5.3, x: 660, y: 816 }]} />
+      <Shot name="waitEnds" from={c.waitEnds} to={c.release}>
+        <Stage style={{ justifyContent: "center", paddingLeft: 200, paddingBottom: 120 }}>
+          <Clock from="17:22:40" to={RUN.waitingEnds} start={0.1} end={1.2} size={150} label="Waiting period ends" />
         </Stage>
       </Shot>
-      <Shot name="plan" from={c.plan} to={c.testnet}>
+      <Shot name="release" from={c.release} to={c.plan}>
         <Stage>
-          <Desktop snap={heirPlan as Snap} url={HEIR} scroll={[{ t: 0, y: 1080 }, { t: 3.2, y: 1080 }, { t: 5.2, y: 1420 }, { t: 7.4, y: 1560 }]} cam={[{ t: 0, s: 1.15, x: 560 }]} />
+          <Desktop snap={heirReleased as Snap} url={HEIR} scroll={[{ t: 0, y: 520 }]} cam={[{ t: 0, s: 1.25, x: 560, y: 780 }, { t: 2.2, s: 1.5, x: 560, y: 780 }]} taps={[{ t: c.plan - c.release - 0.45, x: 660, y: 816 }]} />
+        </Stage>
+      </Shot>
+      <Shot name="plan" from={c.plan} to={c.records}>
+        <Stage>
+          <Desktop
+            snap={heirPlan as Snap}
+            url={HEIR}
+            scroll={[{ t: 0, y: 1080 }]}
+            cam={[
+              { t: 0, s: 1.2, x: 600, y: 1300 },
+              { t: note - 0.5, s: 1.2, x: 600, y: 1300 },
+              { t: note, s: 1.55, x: 520, y: 1232 },
+              { t: steps + 0.1, s: 1.5, x: 520, y: 1300 },
+              { t: steps + 2.2, s: 1.5, x: 520, y: 1300 },
+              { t: steps + 3.4, s: 1.3, x: 560, y: 1440 },
+            ]}
+          />
         </Stage>
       </Shot>
     </>
   );
 }
 
-/** Every step on testnet: the run's own transactions, in the site's mono. */
+function Tick() {
+  return (
+    <svg width={34} height={34} viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="11" fill={T.brass} />
+      <path d="m7 12.4 3.2 3.2L17 8.8" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Each step leaves a record on testnet: the steps, each ticked, the claim and the release lit up as the voice names them. */
 function Records() {
   const f = useCurrentFrame();
-  const rows: [string, string][] = [
-    ["Valuables contract", RUN.contract],
-    ["Created", short(RUN.created)],
-    ["Valuables saved", short(RUN.saved)],
-    ["One-tap check-in", short(RUN.checkIn)],
-    ["Claims opened by Balcon", `${RUN.claimsOpened} UTC, deadline ${RUN.deadline}`],
-    ["Proof request", RUN.proofRequest],
-    ["Claim", RUN.claim],
-    ["Release", RUN.release],
+  const lit = interpolate(f, [s(CUE.claimRelease - CUE.records), s(CUE.claimRelease - CUE.records) + 10], [0, 1], { ...clamp, easing: ease });
+  const rows: [string, boolean][] = [
+    ["Valuables created and saved", false],
+    ["One-tap check-in", false],
+    ["Claims opened by Balcon", false],
+    ["The heir's proof", false],
+    ["Claim", true],
+    ["Release", true],
   ];
   return (
     <Stage>
       <div style={{ position: "absolute", left: 200, top: 110 }}>
-        <Kicker>testnet.ccdscan.io</Kicker>
-        <div style={{ fontFamily: SERIF, fontSize: 84, marginTop: 10 }}>Every step is on testnet</div>
+        <Kicker>Concordium testnet</Kicker>
+        <div style={{ fontFamily: SERIF, fontSize: 84, marginTop: 10 }}>Each step leaves a record</div>
       </div>
-      <div style={{ position: "absolute", left: 200, top: 330, width: 1520 }}>
-        {rows.map(([k, v], i) => {
-          const p = interpolate(f, [8 + i * 5, 18 + i * 5], [0, 1], { ...clamp, easing: ease });
-          const placeholder = v.startsWith("PLACEHOLDER");
+      <div style={{ position: "absolute", left: 200, top: 340, width: 1520 }}>
+        {rows.map(([k, named], i) => {
+          const p = interpolate(f, [6 + i * 5, 16 + i * 5], [0, 1], { ...clamp, easing: ease });
+          const on = named ? lit : 0;
           return (
-            <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "16px 0", borderBottom: `1px solid ${T.line}`, opacity: p, translate: `${(1 - p) * 30}px 0` }}>
-              <span style={{ fontSize: 32 }}>{k}</span>
-              <span style={{ fontFamily: MONO, fontSize: 30, color: placeholder ? T.brassDeep : T.ink, border: placeholder ? `2px dashed ${T.brass}` : "none", padding: placeholder ? "2px 10px" : 0 }}>{v}</span>
+            <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 20px", borderBottom: `1px solid ${T.line}`, opacity: p, translate: `${(1 - p) * 30}px 0`, background: `rgba(176,141,87,${0.14 * on})` }}>
+              <span style={{ fontSize: 38, color: T.ink }}>{k}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: MONO, fontSize: 26, color: T.brassDeep }}>
+                on-chain <Tick />
+              </span>
             </div>
           );
         })}
@@ -346,30 +381,43 @@ function Records() {
   );
 }
 
-/** The four Concordium pieces, one quick beat each. */
-function Component({ name, what, detail, badge }: { name: string; what: string; detail: string[]; badge?: boolean }) {
+/** Anyone can look them up: the explorer's address. */
+function LookUp() {
   const f = useCurrentFrame();
   const p = interpolate(f, [0, 10], [0, 1], { ...clamp, easing: ease });
   return (
+    <Stage style={{ justifyContent: "center", paddingLeft: 200, paddingBottom: 120 }}>
+      <div style={{ opacity: p, translate: `0 ${(1 - p) * 30}px` }}>
+        <Kicker>Anyone can look them up</Kicker>
+        <div style={{ fontFamily: MONO, fontSize: 110, letterSpacing: "-0.02em", marginTop: 24, color: T.ink }}>testnet.ccdscan.io</div>
+      </div>
+    </Stage>
+  );
+}
+
+/** The four Concordium pieces, one quick beat each: the name on its cue, what it does as the voice says it. */
+function Component({ name, what, whatAt, detail, badgeAt }: { name: string; what: string; whatAt: number; detail?: string; badgeAt?: number }) {
+  const f = useCurrentFrame();
+  const p = interpolate(f, [0, 10], [0, 1], { ...clamp, easing: ease });
+  const q = interpolate(f, [s(whatAt) - 3, s(whatAt) + 9], [0, 1], { ...clamp, easing: ease });
+  const b = badgeAt === undefined ? 0 : interpolate(f, [s(badgeAt) - 3, s(badgeAt) + 9], [0, 1], { ...clamp, easing: ease });
+  return (
     <Stage>
-      <div style={{ position: "absolute", left: 200, top: 250, opacity: p, translate: `0 ${(1 - p) * 30}px` }}>
-        <Kicker>Built on Concordium</Kicker>
-        <div style={{ fontFamily: SERIF, fontSize: 150, lineHeight: 1, letterSpacing: "-0.015em", marginTop: 18 }}>{name}</div>
-        <div style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 60, color: T.brassDeep, margin: "12px 0 36px" }}>{what}</div>
-        {badge && (
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 12, border: `2px solid ${T.brass}`, borderRadius: 999, padding: "10px 24px 10px 16px", fontSize: 32, color: T.brassDeep, marginBottom: 26 }}>
-            <svg width={30} height={30} viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="11" fill={T.brass} />
-              <path d="m7 12.4 3.2 3.2L17 8.8" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+      <div style={{ position: "absolute", left: 200, top: 250 }}>
+        <div style={{ opacity: p, translate: `0 ${(1 - p) * 30}px` }}>
+          <Kicker>Built on Concordium</Kicker>
+          <div style={{ fontFamily: SERIF, fontSize: 150, lineHeight: 1, letterSpacing: "-0.015em", marginTop: 18 }}>{name}</div>
+        </div>
+        <div style={{ opacity: q, translate: `0 ${(1 - q) * 24}px` }}>
+          <div style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 64, color: T.brassDeep, margin: "16px 0 30px" }}>{what}</div>
+          {detail && <div style={{ fontFamily: MONO, fontSize: 32, color: T.muted }}>{detail}</div>}
+        </div>
+        {badgeAt !== undefined && (
+          <div style={{ opacity: b, scale: `${0.9 + 0.1 * b}`, transformOrigin: "left center", display: "inline-flex", alignItems: "center", gap: 12, border: `2px solid ${T.brass}`, borderRadius: 999, padding: "10px 24px 10px 16px", fontSize: 34, color: T.brassDeep, marginTop: 30 }}>
+            <Tick />
             Verified
           </div>
         )}
-        {detail.map((d) => (
-          <div key={d} style={{ fontFamily: MONO, fontSize: 30, color: d.includes("PLACEHOLDER") ? T.brassDeep : T.muted, marginTop: 8 }}>
-            {d}
-          </div>
-        ))}
       </div>
     </Stage>
   );
@@ -392,9 +440,9 @@ function Outro() {
 }
 
 /**
- * The Balcon promo, timed to its voiceover: 1920 by 1080, light only. The app
- * scenes are the real web app's screens (see Screen.tsx), with the testnet
- * run's data; the chapter bar runs along the bottom.
+ * The Balcon promo, timed word by word to its voiceover: 1920 by 1080, light
+ * only. The app scenes are the real web app's screens (see Screen.tsx), with
+ * the testnet run's data; the chapter bar runs along the bottom.
  */
 export function Promo() {
   useFonts();
@@ -408,20 +456,23 @@ export function Promo() {
       <Waiting />
       <Proof />
       <Handover />
-      <Shot name="testnet" from={c.testnet} to={c.beatId}>
+      <Shot name="records" from={c.records} to={c.lookUp}>
         <Records />
       </Shot>
+      <Shot name="lookUp" from={c.lookUp} to={c.beatId}>
+        <LookUp />
+      </Shot>
       <Shot name="concordiumId" from={c.beatId} to={c.beatSponsored}>
-        <Component name="Concordium ID" what="zero-knowledge proof" detail={[`document number ${DOC_MASKED}`]} />
+        <Component name="Concordium ID" what="A zero-knowledge proof" whatAt={c.idProof - c.beatId} detail={`Balcon sees only the document number ${DOC_MASKED}`} />
       </Shot>
       <Shot name="sponsored" from={c.beatSponsored} to={c.beatX402}>
-        <Component name="Sponsored transactions" what="fees paid by Balcon" detail={[`created ${short(RUN.created)}`]} />
+        <Component name="Sponsored transactions" what="Balcon pays the network fees" whatAt={c.fees - c.beatSponsored} detail="No CCD needed to check in" />
       </Shot>
       <Shot name="x402" from={c.beatX402} to={c.beatRegistry}>
-        <Component name="x402" what="payments in CCD" detail={[`payment ${RUN.x402Payment}`]} />
+        <Component name="x402" what="Setup and yearly fee, paid in CCD" whatAt={c.x402Fee - c.beatX402} detail="One transfer" />
       </Shot>
       <Shot name="registry" from={c.beatRegistry} to={c.balcon}>
-        <Component name="Agent Registry" what="Verified badge" badge detail={[`agent ${RUN.agent}, badge ${RUN.badge}`, `register ${short(RUN.register)}`, `setAgentWallet ${short(RUN.setAgentWallet)}`]} />
+        <Component name="Agent Registry" what="Balcon's agent, listed" whatAt={c.listed - c.beatRegistry} detail={`Agent ${RUN.agent}`} badgeAt={c.verified - c.beatRegistry} />
       </Shot>
       <Shot name="balcon" from={c.balcon} to={TOTAL}>
         <Outro />

@@ -2,24 +2,25 @@
 
 1920 by 1080, 30 fps, light mode only. Built in Remotion from `video/src/promo/`; every time below comes from `video/src/promo/timeline.ts`. Four chapters, Problem, How it works, Proof and Balcon, with a segmented brass chapter bar along the bottom throughout. Brand fonts (Instrument Serif, Geist, Geist Mono), the site's ink and brass, and the loop mark. No music.
 
-Nothing is screen-recorded. The app scenes are the real Balcon web app: `apps/web` was built and driven in a browser with the testnet run's data, and its rendered screens are stored in `video/src/promo/screens/` with the app's own stylesheet in `video/public/app/app.css`. The video shows those screens in a plain browser window or phone frame, with the camera easing in on the moment that matters.
+Nothing is screen-recorded. The app scenes are the real Balcon web app: `apps/web` was built and driven in a browser with the testnet run's data, and its rendered screens are stored in `video/src/promo/screens/` with the app's own stylesheet in `video/public/app/app.css`. The video shows those screens in a plain browser window or phone frame, with the camera easing in on the moment the voice names.
 
-Preview: `npm run promo:preview` in `video/` (writes `video/out/promo-preview.mp4`, not committed). Final: `npm run promo` (writes `video/out/balcon.mp4`).
+The video shows no transaction hashes; they are in docs/testnet-run.md.
+
+Preview: `npm run promo:preview` in `video/` (writes `video/out/promo-preview.mp4`). Final: `npm run promo` (writes `video/out/balcon.mp4`). Neither file is committed.
 
 ## Voiceover
 
-One file, `video/public/vo/balcon-vo.mp3` (124.5 s). Every cut sits on the start of a spoken phrase, found with silence detection; the video ends 1.5 s after the voice, on the mark. To retime after a new take, change only the numbers in `CUE` in `timeline.ts`.
+One file, `video/public/vo/balcon-vo.mp3` (124.5 s, about -17 LUFS). Each cut sits about 0.1 s before the first word of its phrase, taken from word timings of the recording; the video ends 1.5 s after the voice, on the mark. To retime after a new take, change only the numbers in `CUE` in `timeline.ts`.
 
-1. **0:00** "Most of what we own lives in our heads. Which bank, drawer, app, password. Savings in a bank, crypto locked in a wallet. When we're gone, that knowledge goes with us."
-2. **0:23.5** "Balcon starts with you: add a valuable, the heir, a sealed note; name the heir by ID document number and confirm it."
-3. **0:38.2** "Check in with one tap, signed by a device key. Balcon reminds you on Telegram before each deadline."
-4. **0:50.1** "If check-ins stop, Balcon opens the claims on its own and tells your heir on Telegram."
-5. **0:59.6** "Nothing moves yet; the waiting period gives the owner time to come back."
-6. **1:08.1** "The heir approves one proof in the Concordium ID app; Balcon compares the document number; if it differs, nothing is handed over."
-7. **1:24.1** "The contract releases the valuable to the heir's own account."
-8. **1:29.9** "The handover plan opens with the note and steps."
-9. **1:38.9** "Every step is on Concordium testnet." Then four beats: Concordium ID, Sponsored transactions, x402, Agent Registry with the Verified badge.
-10. **2:00.6** "Balcon. Everything you leave reaches the right person."
+1. **0:00** "Most of what we own lives in our heads. Which bank? Which drawer? Which app? Which password? Savings can sit in a bank for years, and crypto can stay locked in a wallet nobody else can open. When we're gone, that knowledge goes with us."
+2. **0:23.5** "Balcon starts with you. Add each valuable, the person it's for, and a note sealed in your browser. You name your heir by their ID document number and confirm it before you save."
+3. **0:36.3** "Then you check in. One tap, signed by a key that never leaves your phone. Balcon reminds you on Telegram before each deadline."
+4. **0:46.1** "If the check-ins stop, Balcon opens the claims on its own and tells your heir on Telegram. Nothing moves yet. The waiting period you chose gives you time to come back."
+5. **0:59.6** "Your heir opens the Concordium ID app and approves one proof. Balcon compares the document number with your record. If it differs, nothing is handed over."
+6. **1:11.6** "When the waiting period ends, the contract releases the valuable to your heir's own account. Then the handover plan opens, with your note and the steps to collect what's held elsewhere."
+7. **1:24.0** "Each step leaves a record on the Concordium testnet, from the claim to the release. Anyone can look them up."
+8. **1:32.5** "Concordium ID. A zero-knowledge proof that shows Balcon only the document number. Sponsored transactions. Balcon pays the network fees, so you never need CCD to check in. x402. The setup and yearly fee, paid in CCD in one transfer. And the Agent Registry, where Balcon's executor is listed and marked verified."
+9. **2:00.5** "Balcon. Everything you leave reaches the right person."
 
 ## Pictures
 
@@ -27,56 +28,48 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 
 ### Problem, 0:00 to 0:23.5
 
-- 0:00 Kinetic type: "Most of what we own lives in our heads."
-- 0:04.7 One word per cut, each with a cut-paper piece: "Which bank," (gold), "drawer," (a drawer), "app," (a phone), "password." (a key).
-- 0:12.3 "Savings in a bank," (gold), then 0:15.3 "crypto locked in a wallet." (a locked wallet).
-- 0:19.8 Kinetic type: "When we're gone, that knowledge goes with us."
+- 0:00 Kinetic type, word by word with the voice: "Most of what we own lives in our heads."
+- 0:04.6 One question per cut, each with a cut-paper piece: "Which bank?" (gold), 0:06.2 "Which drawer?" (a drawer), 0:08.0 "Which app?" (a phone), 0:09.9 "Which password?" (a key).
+- 0:12.2 "Savings can sit in a bank for years," (gold), then 0:14.9 "and crypto can stay locked in a wallet nobody else can open." (a locked wallet).
+- 0:19.6 Kinetic type, word by word: "When we're gone, that knowledge goes with us."
 
-### How it works, 0:23.5 to 1:38.9
+### How it works, 0:23.5 to 1:24.0
 
 - 0:23.5 Setup, step 3 of 4: "Add your valuables".
-- 0:25.6 "Demo gold" typed, then the sealed note (demo text).
-- 0:30.7 The heir's ID document number typed; only its last two characters show (•••••••42).
-- 0:33.7 "Balcon will match the heir by exactly this value".
-- 0:36.5 Confirm and add, then "Created as number 13283", with the create and save transactions.
-- 0:38.2 Phone: one-tap Check in, then "Checked in." with transaction e30ad17b...acdc15; the camera closes in on the hash.
-- 0:46.3 Phone, a chat with @trybalconbot: the bot's reminder, "Your check-in deadline is close: 2026-12-07 17:20 UTC. Check in on Balcon so nothing opens to your heirs." with Open Balcon.
-- 0:50.1 A clock runs to the 17:20:49 deadline; the owner's check-in panel goes from "less than a minute left" to overdue.
-- 0:52.8 The clock runs on to 17:21:11; the panel says the check-ins stopped and heirs can claim.
-- 0:55.1 The heir's phone, @trybalconbot: "Something was left to you. Open Balcon to receive it or to decline it." with Accept and Decline. No amount, no item.
-- 0:59.6 The heir page: claims open since 17:21:11.
-- 1:04.7 The clock runs through the 2 minute waiting period over the owner's panel, which still lets the owner check in and cancel every claim.
-- 1:08.1 The heir page's Concordium ID QR code.
-- 1:11.8 "Open the Concordium ID app and approve the request.", then the heir page's own line: the document number goes only to Balcon, which checks it against the owner's sealed record.
-- 1:15.4 "Claim confirmed" with the payout account and the on-chain record (placeholders).
-- 1:17.6 A different document: "Your proof does not match the owner's record for this valuable."
-- 1:24.1 "Everything handed over": the valuable is handed over; Open handover plan.
-- 1:29.9 The handover plan scrolls: the note, the steps, the letter draft, "Logged on-chain".
+- 0:25.4 "Demo gold" typed; 0:26.6 the camera moves to the heir; 0:27.7 down to the note, typed (demo text).
+- 0:30.6 The heir's ID document number typed; only its last two characters show (•••••••42).
+- 0:33.0 "Balcon will match the heir by exactly this value"; 0:34.1 Confirm and add.
+- 0:35.0 "Created as number 13283".
+- 0:36.3 Phone: the one-tap Check in; the tap lands on "tap" at 0:38.3.
+- 0:38.7 "Checked in.", then the camera pulls back to the whole phone.
+- 0:42.5 Phone, a chat with @trybalconbot: the bot's reminder, with Open Balcon.
+- 0:46.1 A clock runs to the 17:20:49 deadline; the owner's check-in panel goes from "less than a minute left" to overdue.
+- 0:47.7 The clock runs on to 17:21:11: claims opened by Balcon.
+- 0:50.0 The heir's phone, @trybalconbot: "Something was left to you. Open Balcon to receive it or to decline it." with Accept and Decline.
+- 0:52.4 The heir page: claims open, nothing handed over yet.
+- 0:55.0 The clock runs through the waiting period beside the owner's panel, which still lets the owner check in.
+- 0:59.6 The heir page's Concordium ID QR code; 1:02.1 "Open the Concordium ID app and approve the request."
+- 1:04.6 The heir page's own line: the document number goes only to Balcon, which checks it against the owner's record; 1:06.5 "Claim confirmed".
+- 1:08.0 A different document: "Your proof does not match the owner's record for this valuable."
+- 1:11.6 The clock reaches 17:23:11: the waiting period ends.
+- 1:13.3 "Everything handed over"; Open handover plan is tapped.
+- 1:17.4 The handover plan: 1:19.6 the note, 1:20.4 the steps, then the letter draft.
 
-### Proof, 1:38.9 to 2:00.6
+### Proof, 1:24.0 to 2:00.5
 
-- 1:38.9 Every step is on testnet: contract 13283, created, saved, one-tap check-in, claims opened by Balcon at 17:21:11 after the 17:20:49 deadline, then the proof request, claim and release (placeholders).
-- 1:46.4 **Concordium ID**, zero-knowledge proof: document number •••••••42.
-- 1:48.9 **Sponsored transactions**, fees paid by Balcon: created c8fe11af...43e73137.
-- 1:50.5 **x402**, payments in CCD: the payment transaction (placeholder).
-- 1:54.0 **Agent Registry**, Verified badge: agent 1978, badge JyP9XQ1VyQ8dYhJ51Hg2x, register 012b782a...032644d7, setAgentWallet d7570a2a...d7ec6215.
+- 1:24.0 "Each step leaves a record", Concordium testnet: created and saved, one-tap check-in, claims opened by Balcon, the heir's proof, claim, release, each ticked on-chain; 1:27.1 the claim and the release light up.
+- 1:29.8 Anyone can look them up: testnet.ccdscan.io.
+- 1:32.5 **Concordium ID**; 1:34.2 a zero-knowledge proof; Balcon sees only the document number •••••••42.
+- 1:38.9 **Sponsored transactions**; 1:41.1 Balcon pays the network fees; no CCD needed to check in.
+- 1:46.3 **x402**; 1:48.2 setup and yearly fee, paid in CCD; one transfer.
+- 1:53.8 **Agent Registry**; 1:55.7 Balcon's agent, listed, agent 1978; 1:58.0 the Verified badge.
 
-### Balcon, 2:00.6 to 2:06
+### Balcon, 2:00.5 to 2:06
 
 - The loop mark draws itself, then "Everything you leave reaches the right person." and trybalcon.vercel.app; it holds 1.5 s after the voice ends.
 
-## Placeholders to replace before the final render
-
-These steps have not run yet, so the video shows a clearly marked placeholder instead of a transaction. Replace each with the real value in `video/src/promo/data.ts` and in `video/src/promo/screens/*.json`, and add it to docs/testnet-run.md:
-
-- `PLACEHOLDER_X402_PAYMENT_TX`: the x402 payment.
-- `PLACEHOLDER_HEIR_ACCOUNT`: the heir's payout account.
-- `PLACEHOLDER_PROOF_REQUEST_TX`, `PLACEHOLDER_PROOF_CHECK_TX`, `PLACEHOLDER_CLAIM_TX`: the claim's on-chain record.
-- `PLACEHOLDER_RELEASE_TX`: the release.
-- `PLACEHOLDER_PLAN_LOG_TX`: the handover plan's log entry.
-
 ## Rules
 
-- Every hash shown is from docs/testnet-run.md or a marked placeholder. Demo notes are fake data only.
+- No transaction hashes in the video. Demo notes are fake data only.
 - No personal data: the document number shows only its last two characters.
 - The chat is a neutral layout of our own; only the bot's name and its own words appear, no Telegram logo, icons or artwork.

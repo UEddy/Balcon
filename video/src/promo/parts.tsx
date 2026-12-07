@@ -16,14 +16,14 @@ export function Stage({ children, style }: { children: ReactNode; style?: CSSPro
   );
 }
 
-/** Large kinetic type: each word rises and settles, one after another. */
-export function Kinetic({ text, start = 0, gap = 4, size = 132, italicFrom }: { text: string; start?: number; gap?: number; size?: number; italicFrom?: number }) {
+/** Kinetic type, word by word: every `gap` frames from `start`, or at `times` (seconds into the shot, one per word) to follow the voice. */
+export function Kinetic({ text, start = 0, gap = 4, size = 132, italicFrom, times }: { text: string; start?: number; gap?: number; size?: number; italicFrom?: number; times?: number[] }) {
   const f = useCurrentFrame();
   const words = text.split(" ");
   return (
     <h1 style={{ margin: 0, fontFamily: SERIF, fontWeight: 400, fontSize: size, lineHeight: 1.02, letterSpacing: "-0.015em", maxWidth: 1500 }}>
       {words.map((w, i) => {
-        const at = start + i * gap;
+        const at = times ? Math.round(times[i] * FPS) - 3 : start + i * gap;
         return (
           <span key={i} style={{ display: "inline-block", overflow: "hidden", verticalAlign: "top", paddingBottom: "0.12em", marginRight: "0.24em" }}>
             <span
