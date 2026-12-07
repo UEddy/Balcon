@@ -6,6 +6,7 @@
 import { Transaction } from "@concordium/web-sdk/transactions";
 import type { AccountTransactionSignature } from "@concordium/web-sdk";
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
+import { WalletError } from "../wallet/store";
 import { ApiError, base64Json, errorCode, ok, type Api } from "./api";
 import { CHECK_IN_PARAMETER_HEX, CONTRACT_NAME, SCHEMA_BASE64, editItemsParameterHex, initParameterHex, initParameterJson, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
 import type { CommittedAttribute } from "../commitment";
@@ -115,6 +116,8 @@ export async function createEstate(api: Api, wallet: FlowWallet, settings: Omit<
     try {
       ({ hash, contract } = await sponsored(api, wallet, { kind: "init", parameterHex: initParameterHex(init) }, w));
     } catch (e) {
+      // The wallet must reconnect first; paying the fee would hit the same refusal.
+      if (e instanceof WalletError && e.code === "reconnect") throw e;
       throw new SponsoredCreateFailed(e);
     }
   }

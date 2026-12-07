@@ -141,7 +141,13 @@ export function realConnectorFactory(walletConnectProjectId: string | undefined,
   return async (kind: WalletKind, delegate: WalletConnectionDelegate, onPairingLink: (link: string | undefined) => void): Promise<ConnectorHandle> => {
     if (kind === "browser") {
       const connector = await BrowserWalletConnector.create(delegate);
-      return { connector, currentChain: () => connector.client.getSelectedChain() };
+      return {
+        connector,
+        currentChain: () => connector.client.getSelectedChain(),
+        connectedAccount: () => connector.getConnectedAccount(),
+        // Prompts the owner when the wallet has no account connected to this site, or is locked.
+        reconnect: async () => void (await connector.connect()),
+      };
     }
     if (!walletConnectProjectId) {
       throw new Error("WalletConnect is not configured: VITE_WALLETCONNECT_PROJECT_ID is missing.");

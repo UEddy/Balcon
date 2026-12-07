@@ -224,7 +224,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
 
   const status = (
     <div className="app-status" aria-live="polite">
-      {busy && <p>{progress || COPY.working}</p>}
+      {busy && <p role="status">{state.status === "connected" && state.reconnecting ? COPY.walletReconnect : progress || COPY.working}</p>}
       {message && <p>{message}</p>}
       {error && <p role="alert">{error}</p>}
     </div>

@@ -89,6 +89,7 @@ export const COPY = {
     claimed: (n: number, when: string) => `${n} valuable${n === 1 ? " has" : "s have"} been claimed. The first handover is due at ${when}.`,
   },
   working: "Working: confirm in your wallet if it asks, then wait for finalization.",
+  walletReconnect: "Your wallet needs to reconnect to Balcon. Approve it in the wallet.",
   // Valuables list and editor
   draftTitle: "Ready to save",
   firstValuableHint: "Anything that matters: gold, accounts, crypto, papers.",
@@ -742,6 +743,8 @@ const ERRORS: Record<string, string> = {
 
 export function errorText(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e);
+  // The browser wallet's refusal of a site it no longer has connected.
+  if (/not whitelisted/i.test(raw)) return COPY.walletReconnect;
   const [code, detail] = raw.split(": ", 2);
   const known = ERRORS[code ?? ""];
   if (known) return known;

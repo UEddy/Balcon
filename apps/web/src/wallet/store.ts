@@ -6,6 +6,7 @@
  * unless the wallet is on Concordium testnet with an account selected.
  */
 import { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, ContractName, DataBlob, Energy, ModuleReference, Parameter, ReceiveName, type AccountTransactionSignature, type CredentialStatements, type Transaction, type VerifiablePresentation } from "@concordium/web-sdk";
+import { COPY } from "../copy";
 import { forWallet } from "./sponsoredRequest";
 import { moduleSchemaFromBase64, type WalletConnection, type WalletConnectionDelegate, type WalletConnector } from "@concordium/wallet-connectors";
 
@@ -16,7 +17,8 @@ export type WalletState =
   | { status: "idle" }
   /** pairingLink: the ID app's concordiumidapp://wc?uri=... link while it waits to be scanned or tapped. */
   | { status: "connecting"; kind: WalletKind; pairingLink?: string }
-  | { status: "connected"; kind: WalletKind; account: string | undefined; onTestnet: boolean }
+  /** reconnecting: the wallet had dropped this site and is asking the owner to connect it again. */
+  | { status: "connected"; kind: WalletKind; account: string | undefined; onTestnet: boolean; reconnecting?: boolean }
   | { status: "error"; kind: WalletKind; message: string };
 
 export interface ConnectorHandle {
@@ -29,18 +31,40 @@ export interface ConnectorHandle {
   requestPresentationV1?(connection: WalletConnection, request: unknown): Promise<unknown>;
   /** Stops a connection attempt that shows its own pairing link. */
   cancelConnect?(): void;
+  /**
+   * The account the wallet has connected to this site right now (browser
+   * wallet). Undefined when the wallet is locked or no longer has this site
+   * connected: it then refuses every request with "Site is not whitelisted".
+   */
+  connectedAccount?(): Promise<string | undefined>;
+  /** Asks the wallet to connect this site again; the wallet prompts the owner. */
+  reconnect?(): Promise<void>;
 }
 
 export type ConnectorFactory = (kind: WalletKind, delegate: WalletConnectionDelegate, onPairingLink: (link: string | undefined) => void) => Promise<ConnectorHandle>;
 
 export class WalletError extends Error {
   constructor(
-    readonly code: "not-connected" | "no-account" | "wrong-network" | "busy" | "unsupported",
+    readonly code: "not-connected" | "no-account" | "wrong-network" | "busy" | "unsupported" | "reconnect",
     message: string,
   ) {
     super(message);
     this.name = "WalletError";
   }
+}
+
+/** A request the wallet refused because it no longer has this site connected. */
+function reconnectError(): WalletError {
+  return new WalletError("reconnect", COPY.walletReconnect);
+}
+
+/**
+ * True for the browser wallet's refusal of a site it has not connected:
+ * "Site is not whitelisted" (also while the wallet is locked).
+ */
+export function needsReconnect(e: unknown): boolean {
+  const message = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  return /not whitelisted|not allowlisted|not connected to/i.test(message);
 }
 
 export class WalletStore implements WalletConnectionDelegate {
@@ -137,10 +161,68 @@ export class WalletStore implements WalletConnectionDelegate {
     return this.ready().account;
   }
 
+  /**
+   * Runs one wallet request for the connected account. The browser wallet
+   * forgets a site (after a reload, or while it is locked) and then refuses
+   * every request with "Site is not whitelisted". So first ask it which account
+   * it has connected to this site; if none, ask it to connect again. If the
+   * request is still refused that way, connect again (unless that was just
+   * done) and retry the request once. A refusal that remains becomes
+   * a WalletError with plain words (code "reconnect"), never the wallet's raw words.
+   */
+  private async withSite<T>(send: (connection: WalletConnection, account: string) => Promise<T>, needsAccount = true): Promise<T> {
+    const target = (): { connection: WalletConnection; account: string } => {
+      if (needsAccount) return this.ready();
+      if (!this.connection) throw new WalletError("not-connected", "Connect a wallet first.");
+      return { connection: this.connection, account: this.state.status === "connected" ? (this.state.account ?? "") : "" };
+    };
+    target();
+    const kind = this.state.status === "connected" ? this.state.kind : undefined;
+    const handle = kind ? this.connectors.get(kind) : undefined;
+    let reconnected = false;
+    if (handle?.reconnect && handle.connectedAccount) {
+      const connected = await handle.connectedAccount().catch(() => undefined);
+      if (connected === undefined) {
+        await this.reconnect(handle);
+        reconnected = true;
+      }
+    }
+    try {
+      const { connection, account } = target();
+      return await send(connection, account);
+    } catch (e) {
+      if (!needsReconnect(e)) throw e;
+      if (!handle?.reconnect || reconnected) throw reconnectError();
+    }
+    await this.reconnect(handle);
+    try {
+      const { connection, account } = target();
+      return await send(connection, account);
+    } catch (e) {
+      throw needsReconnect(e) ? reconnectError() : e;
+    }
+  }
+
+  private async reconnect(handle: ConnectorHandle): Promise<void> {
+    this.flagReconnecting(true);
+    try {
+      await handle.reconnect!();
+    } catch {
+      throw reconnectError();
+    } finally {
+      this.flagReconnecting(false);
+    }
+  }
+
+  private flagReconnecting(on: boolean): void {
+    if (this.state.status !== "connected") return;
+    const { reconnecting: _was, ...rest } = this.state;
+    this.set(on ? { ...rest, reconnecting: true } : rest);
+  }
+
   /** Signs a transaction the sponsor already co-signed, and submits it. Returns the transaction hash. */
   async sendSponsored(transaction: Transaction.Signable): Promise<string> {
-    const { connection, account } = this.ready();
-    return connection.signAndSendSponsoredTransaction(AccountAddress.fromBase58(account), forWallet(transaction));
+    return this.withSite((connection, account) => connection.signAndSendSponsoredTransaction(AccountAddress.fromBase58(account), forWallet(transaction)));
   }
 
   /**
@@ -150,8 +232,8 @@ export class WalletStore implements WalletConnectionDelegate {
    * parameter with an empty one.
    */
   async sendInitContract(moduleRefHex: string, initName: string, parameterJson: unknown, moduleSchemaBase64: string, energy: bigint): Promise<string> {
-    const { connection, account } = this.ready();
-    return connection.signAndSendTransaction(
+    return this.withSite((connection, account) =>
+      connection.signAndSendTransaction(
       account,
       AccountTransactionType.InitContract,
       {
@@ -162,16 +244,18 @@ export class WalletStore implements WalletConnectionDelegate {
         maxContractExecutionEnergy: Energy.create(energy),
       } as never,
       { parameters: parameterJson as never, schema: moduleSchemaFromBase64(moduleSchemaBase64) },
+      ),
     );
   }
 
   /** Sends a plain CCD transfer from the connected account (the wallet pays its own fee). Returns the hash. */
   async sendTransfer(toAddress: string, microCcd: bigint): Promise<string> {
-    const { connection, account } = this.ready();
-    return connection.signAndSendTransaction(account, AccountTransactionType.Transfer, {
-      amount: CcdAmount.fromMicroCcd(microCcd),
-      toAddress: AccountAddress.fromBase58(toAddress),
-    });
+    return this.withSite((connection, account) =>
+      connection.signAndSendTransaction(account, AccountTransactionType.Transfer, {
+        amount: CcdAmount.fromMicroCcd(microCcd),
+        toAddress: AccountAddress.fromBase58(toAddress),
+      }),
+    );
   }
 
   /**
@@ -185,13 +269,15 @@ export class WalletStore implements WalletConnectionDelegate {
 
   /** Sends a CCD transfer with a memo (at most 256 bytes) from the connected account. Browser wallet only. */
   async sendTransferWithMemo(toAddress: string, microCcd: bigint, memo: Uint8Array): Promise<string> {
-    const { connection, account } = this.ready();
+    this.ready();
     if (!this.canSendMemo()) throw new WalletError("unsupported", "This wallet cannot send a transfer with a memo.");
-    return connection.signAndSendTransaction(account, AccountTransactionType.TransferWithMemo, {
-      amount: CcdAmount.fromMicroCcd(microCcd),
-      toAddress: AccountAddress.fromBase58(toAddress),
-      memo: new DataBlob(memo.slice().buffer),
-    });
+    return this.withSite((connection, account) =>
+      connection.signAndSendTransaction(account, AccountTransactionType.TransferWithMemo, {
+        amount: CcdAmount.fromMicroCcd(microCcd),
+        toAddress: AccountAddress.fromBase58(toAddress),
+        memo: new DataBlob(memo.slice().buffer),
+      }),
+    );
   }
 
   /**
@@ -199,9 +285,10 @@ export class WalletStore implements WalletConnectionDelegate {
    * schema (base64). Used only by the agent registry page.
    */
   async sendSchemaUpdate(contract: { index: bigint; subindex: bigint }, receiveName: string, parameterJson: unknown, moduleSchemaBase64: string, energy: bigint): Promise<string> {
-    const { connection, account } = this.ready();
+    this.ready();
     if (!this.canSendMemo()) throw new WalletError("unsupported", "Use the Concordium Browser Wallet for this step.");
-    return connection.signAndSendTransaction(
+    return this.withSite((connection, account) =>
+      connection.signAndSendTransaction(
       account,
       AccountTransactionType.Update,
       {
@@ -211,13 +298,13 @@ export class WalletStore implements WalletConnectionDelegate {
         maxContractExecutionEnergy: Energy.create(energy),
       } as never,
       { parameters: parameterJson as never, schema: moduleSchemaFromBase64(moduleSchemaBase64) },
+      ),
     );
   }
 
   /** Signs a text message with the connected account (never a transaction). */
   async signMessage(message: string): Promise<AccountTransactionSignature> {
-    const { connection, account } = this.ready();
-    return connection.signMessage(account, { type: "StringMessage", value: message });
+    return this.withSite((connection, account) => connection.signMessage(account, { type: "StringMessage", value: message }));
   }
 
   /** Asks the wallet for a zero-knowledge presentation for a challenge from the backend. */
@@ -225,7 +312,7 @@ export class WalletStore implements WalletConnectionDelegate {
     const s = this.state;
     if (!this.connection || s.status !== "connected") throw new WalletError("not-connected", "Connect a wallet first.");
     if (!s.onTestnet) throw new WalletError("wrong-network", "Switch the wallet to Concordium testnet.");
-    return this.connection.requestVerifiablePresentation(challenge, statements);
+    return this.withSite((connection) => connection.requestVerifiablePresentation(challenge, statements), false);
   }
 
   private handleFor(): { connection: WalletConnection; handle: ConnectorHandle } {
