@@ -7,7 +7,7 @@ import { Transaction } from "@concordium/web-sdk/transactions";
 import type { AccountTransactionSignature } from "@concordium/web-sdk";
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { ApiError, base64Json, errorCode, ok, type Api } from "./api";
-import { CHECK_IN_PARAMETER_HEX, editItemsParameterHex, initParameterHex, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
+import { CHECK_IN_PARAMETER_HEX, CONTRACT_NAME, SCHEMA_BASE64, editItemsParameterHex, initParameterHex, initParameterJson, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
 import type { CommittedAttribute } from "../commitment";
 import { fromHex, looksSecret, sealNote } from "../notes/seal";
 import { adoptPendingKey, newPendingKey, publicKeyHex, type KeyStore } from "../heartbeat/deviceKey";
@@ -43,6 +43,8 @@ export interface FlowWallet {
   canSendMemo(): boolean;
   sendTransferWithMemo(to: string, microCcd: bigint, memo: Uint8Array): Promise<string>;
   signMessage(message: string): Promise<AccountTransactionSignature>;
+  /** Creates a contract with the owner paying the network fee (the fallback when a sponsored request fails). */
+  sendInitContract?(moduleRefHex: string, initName: string, parameterJson: unknown, moduleSchemaBase64: string, energy: bigint): Promise<string>;
 }
 
 export interface Waiter {
@@ -77,15 +79,45 @@ export async function waitForTx(api: Api, hash: string, w: Waiter): Promise<Esta
 }
 
 async function sponsored(api: Api, wallet: FlowWallet, body: Record<string, unknown>, w: Waiter) {
-  const { transaction } = ok<{ transaction: unknown }>(await api.post("/api/sponsor", { sender: wallet.account(), ...body }));
+  const { transaction, spendId } = ok<{ transaction: unknown; spendId?: string }>(await api.post("/api/sponsor", { sender: wallet.account(), ...body }));
   const hash = await wallet.sendSponsored(Transaction.signableFromJSON(transaction));
+  // Lets Balcon count the real fee against its daily cap instead of the maximum. Best effort.
+  if (spendId) await api.post("/api/sponsor/submitted", { spendId, txHash: hash }).catch(() => undefined);
   return { hash, contract: await waitForTx(api, hash, w) };
 }
 
-/** Creates the estate with this backend's executor; the sponsor pays the fee. */
-export async function createEstate(api: Api, wallet: FlowWallet, settings: Omit<InitSettings, "executor">, w: Waiter): Promise<{ estate: EstateRef; tx: string }> {
+/** The sponsored create did not go through (Balcon refused it, or the wallet could not take or send it). The owner can pay the fee instead. */
+export class SponsoredCreateFailed extends Error {
+  constructor(readonly reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason));
+    this.name = "SponsoredCreateFailed";
+  }
+}
+
+/** Energy for creating the contract when the owner pays: the same cap Balcon's sponsor uses. */
+export const INIT_ENERGY = 30_000n;
+
+/**
+ * Creates the estate with this backend's executor. By default the sponsor
+ * pays the fee; with selfPaid the owner's wallet sends the same init and pays
+ * the network fee itself.
+ */
+export async function createEstate(api: Api, wallet: FlowWallet, settings: Omit<InitSettings, "executor">, w: Waiter, selfPaid = false): Promise<{ estate: EstateRef; tx: string }> {
   const config = ok<AppConfig>(await api.get("/api/config"));
-  const { hash, contract } = await sponsored(api, wallet, { kind: "init", parameterHex: initParameterHex({ ...settings, executor: config.executor }) }, w);
+  const init = { ...settings, executor: config.executor };
+  let hash: string;
+  let contract: EstateRef | null;
+  if (selfPaid) {
+    if (!wallet.sendInitContract) throw new FlowError("wallet-cannot-create");
+    hash = await wallet.sendInitContract(config.moduleRef, CONTRACT_NAME.value, initParameterJson(init), SCHEMA_BASE64, INIT_ENERGY);
+    contract = await waitForTx(api, hash, w);
+  } else {
+    try {
+      ({ hash, contract } = await sponsored(api, wallet, { kind: "init", parameterHex: initParameterHex(init) }, w));
+    } catch (e) {
+      throw new SponsoredCreateFailed(e);
+    }
+  }
   if (!contract) throw new FlowError("no-contract-created");
   return { estate: contract, tx: hash };
 }
@@ -102,10 +134,11 @@ export async function createWithDeviceKey(
   settings: Omit<InitSettings, "executor" | "heartbeatKeyHex">,
   keys: { store: KeyStore; supported: boolean },
   w: Waiter,
+  selfPaid = false,
 ): Promise<{ estate: EstateRef; tx: string; oneTap: boolean }> {
   const account = wallet.account();
   const heartbeatKeyHex = keys.supported ? await publicKeyHex(await newPendingKey(keys.store, "testnet", account)) : null;
-  const r = await createEstate(api, wallet, { ...settings, heartbeatKeyHex }, w);
+  const r = await createEstate(api, wallet, { ...settings, heartbeatKeyHex }, w, selfPaid);
   const oneTap = heartbeatKeyHex !== null && (await adoptPendingKey(keys.store, "testnet", account, r.estate));
   return { ...r, oneTap };
 }

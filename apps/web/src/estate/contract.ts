@@ -13,8 +13,11 @@ import schemaB64 from "../../../../services/backend/contract/balcon_estate.schem
 
 export const CONTRACT_NAME = ContractName.fromString("balcon_estate");
 
+/** The module schema, base64, as the wallet takes it. */
+export const SCHEMA_BASE64 = schemaB64.replace(/\s+/g, "");
+
 function schema(): ArrayBuffer {
-  const bin = atob(schemaB64.replace(/\s+/g, ""));
+  const bin = atob(SCHEMA_BASE64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
@@ -32,19 +35,19 @@ export interface InitSettings {
   heartbeatKeyHex: string | null;
 }
 
+/** The init parameter as schema JSON (what the wallet serializes when the owner pays the fee). */
+export function initParameterJson(s: InitSettings) {
+  return {
+    executor: AccountAddress.toBase58(AccountAddress.fromBase58(s.executor)),
+    checkin_interval: `${s.checkinIntervalMs}ms`,
+    challenge_period: `${s.challengePeriodMs}ms`,
+    max_heartbeat_streak: s.maxHeartbeatStreak,
+    heartbeat_key: s.heartbeatKeyHex === null ? { None: [] } : { Some: [s.heartbeatKeyHex] },
+  };
+}
+
 export function initParameterHex(s: InitSettings): string {
-  const p = serializeInitContractParameters(
-    CONTRACT_NAME,
-    {
-      executor: AccountAddress.toBase58(AccountAddress.fromBase58(s.executor)),
-      checkin_interval: `${s.checkinIntervalMs}ms`,
-      challenge_period: `${s.challengePeriodMs}ms`,
-      max_heartbeat_streak: s.maxHeartbeatStreak,
-      heartbeat_key: s.heartbeatKeyHex === null ? { None: [] } : { Some: [s.heartbeatKeyHex] },
-    },
-    SCHEMA,
-  );
-  return toHex(p.buffer);
+  return toHex(serializeInitContractParameters(CONTRACT_NAME, initParameterJson(s), SCHEMA).buffer);
 }
 
 /** One new item for the map. Commitment and sealed hash are 32-byte hex. */

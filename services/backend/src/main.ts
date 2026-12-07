@@ -14,9 +14,9 @@ import { LookupService } from "./lookup.js";
 import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
-import { NodeChain, SponsorNode, connectNode, signingAccount } from "./node.js";
+import { NodeChain, SponsorNode, connectNode, signingAccount, txOutcome } from "./node.js";
 import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
-import { SpendCap } from "./spendCap.js";
+import { SETTLE_EVERY_MS, SpendCap, settleReservations } from "./spendCap.js";
 import { LOG_ANCHOR_CHECK_MS, anchorLogHead } from "./logAnchor.js";
 import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
@@ -50,7 +50,7 @@ async function main(): Promise<void> {
   const store = new Store(config.BALCON_DB_PATH);
   // One daily cap for everything Balcon pays: sponsored transactions, opening claims, top-ups and the daily agent log anchor.
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
-  const chain = new NodeChain(grpc, executor, (fee, what) => spendCap.reserve(fee, what));
+  const chain = new NodeChain(grpc, executor, (fee, what, tx) => spendCap.reserve(fee, what, tx));
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
   // The owner's "If they decline" choices are anchored on-chain; each fee is reserved against the daily cap.
   let anchoringFallbacks = false;
@@ -273,6 +273,7 @@ async function main(): Promise<void> {
     sponsor: {
       plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),
+      submitted: (spendId, txHash) => spendCap.submitted(spendId, txHash),
     },
     heartbeat: {
       check: (req, account) => checkHeartbeat(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, limiter: heartbeatLimiter, now: Date.now }, account),
@@ -314,6 +315,25 @@ async function main(): Promise<void> {
     log: (line: string) => console.log(line),
   };
   const fallbackAnchorLoop = setInterval(() => void anchorFallbacksNow(), FALLBACK_ANCHOR_EVERY_MS);
+  // Each reserved fee is replaced by what the transaction really cost, or returned if it never landed.
+  let settling = false;
+  const settleLoop = setInterval(async () => {
+    if (settling) return;
+    settling = true;
+    try {
+      await settleReservations({
+        cap: spendCap,
+        ledger: store,
+        outcome: (hash) => txOutcome(grpc, hash),
+        nextNonce: async (account) => (await grpc.getNextAccountNonce(AccountAddress.fromBase58(account))).nonce.value,
+        sponsor: AccountAddress.toBase58(sponsorAccount.address),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+    } finally {
+      settling = false;
+    }
+  }, SETTLE_EVERY_MS);
   const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
 
   // The agent opens claims itself once a check-in deadline has passed; the heir's button stays as a fallback.
@@ -418,6 +438,7 @@ async function main(): Promise<void> {
     clearInterval(releaseLoop);
     clearInterval(pruneLoop);
     clearInterval(logAnchorLoop);
+    clearInterval(settleLoop);
     clearInterval(fallbackAnchorLoop);
     clearInterval(autoOpenLoop);
     if (topUpLoop) clearInterval(topUpLoop);

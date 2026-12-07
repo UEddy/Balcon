@@ -18,6 +18,97 @@ export interface DraftItem {
   sealedHashHex: string;
   /** What the owner chose if this heir declines, in words; undefined if nothing yet. */
   fallbackSummary?: string;
+  /**
+   * In the first-run setup, valuables are added before the set exists, so
+   * nothing is sent to Balcon yet: the item keeps what was typed and a
+   * placeholder in commitmentHex until commitPending runs after creation.
+   */
+  raw?: RawItem;
+}
+
+/** What the owner typed for one valuable. */
+export interface RawItem {
+  label: string;
+  kind: "Ccd" | "OffChain";
+  amountMicroCcd: bigint;
+  attribute: CommittedAttribute;
+  value: string;
+  normalised: string;
+  note: string;
+  fallback: { kind: "none" } | { kind: "backup"; value: string; normalised: string } | { kind: "charity"; account: string; label: string } | { kind: "other-heir"; ref: string };
+}
+
+/** Turns what was typed into a valuable, given the existing list (to name another heir as a fallback). */
+export type Commit = (raw: RawItem, items: DraftItem[]) => Promise<DraftItem>;
+
+const PENDING = "pending-";
+export const isPending = (i: DraftItem) => i.raw !== undefined;
+
+function summaryOf(raw: RawItem, items: DraftItem[]): string | undefined {
+  const f = raw.fallback;
+  if (f.kind === "backup") return IF.summary.backup(f.normalised.slice(-2));
+  if (f.kind === "charity") return IF.summary.charity(f.label);
+  if (f.kind === "other-heir") return IF.summary["other-heir"](items.find((i) => i.commitmentHex === f.ref)?.label ?? "");
+  return undefined;
+}
+
+/** Keeps a valuable in this browser only, to be sent once the set exists (first-run setup). */
+export const keepPending: Commit = async (raw, items) => {
+  const summary = summaryOf(raw, items);
+  return {
+    label: raw.label,
+    kind: raw.kind,
+    amountMicroCcd: raw.amountMicroCcd,
+    attribute: raw.attribute,
+    normalised: raw.normalised,
+    commitmentHex: `${PENDING}${crypto.randomUUID()}`,
+    sealedHashHex: raw.note ? "pending" : NO_SEALED_NOTE,
+    raw,
+    ...(summary ? { fallbackSummary: summary } : {}),
+  };
+};
+
+/** Sends a valuable to Balcon for an existing set: the heir's commitment, the sealed note, and the fallback. */
+export function commitTo(api: Api, estate: EstateRef, notesPublicKeyHex: string): Commit {
+  return async (raw, items) => {
+    const r = await commitNominee(api, estate, raw.attribute, raw.value);
+    if (r.normalised !== raw.normalised) throw new Error(COPY.serverReadDifferently);
+    const sealedHashHex = raw.note ? await sealAndStoreNote(api, notesPublicKeyHex, estate, r.commitmentHex, raw.note) : NO_SEALED_NOTE;
+    const f = raw.fallback;
+    if (f.kind === "backup") {
+      const b = await commitNominee(api, estate, raw.attribute, f.value);
+      if (b.normalised !== f.normalised) throw new Error(COPY.serverReadDifferently);
+      await setFallback(api, estate, r.commitmentHex, { kind: "backup", commitmentHex: b.commitmentHex });
+    } else if (f.kind === "charity") {
+      await setFallback(api, estate, r.commitmentHex, { kind: "charity", account: f.account, label: f.label });
+    } else if (f.kind === "other-heir") {
+      await setFallback(api, estate, r.commitmentHex, { kind: "other-heir", commitmentHex: f.ref });
+    }
+    const summary = summaryOf(raw, items);
+    return { label: raw.label, kind: raw.kind, amountMicroCcd: raw.amountMicroCcd, attribute: raw.attribute, normalised: raw.normalised, commitmentHex: r.commitmentHex, sealedHashHex, ...(summary ? { fallbackSummary: summary } : {}) };
+  };
+}
+
+/**
+ * Sends every kept valuable once the set exists, in order, so a fallback to
+ * another heir in the list points at that heir's real commitment. Reports
+ * the list after each one, so a retry after a failure does not send it twice.
+ */
+export async function commitPending(items: DraftItem[], commit: Commit, progress: (items: DraftItem[]) => void): Promise<DraftItem[]> {
+  let list = [...items];
+  for (let n = 0; n < list.length; n++) {
+    const item = list[n]!;
+    if (!item.raw) continue;
+    const done = await commit(item.raw, list.slice(0, n));
+    const old = item.commitmentHex;
+    list = list.map((i, k) => {
+      if (k === n) return done;
+      const g = i.raw?.fallback;
+      return g?.kind === "other-heir" && g.ref === old ? { ...i, raw: { ...i.raw!, fallback: { kind: "other-heir", ref: done.commitmentHex } } } : i;
+    });
+    progress(list);
+  }
+  return list;
 }
 
 type FallbackKind = "none" | FallbackChoice["kind"];
@@ -35,7 +126,7 @@ const ATTRIBUTE_LABEL: Record<CommittedAttribute, string> = { idDocNo: "ID docum
  * number, sees the normalised value, and confirms it; only then does the
  * backend draw a salt and return the commitment. Nothing goes on-chain here.
  */
-export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemove }: { api: Api; estate: EstateRef; notesPublicKeyHex: string; items: DraftItem[]; onAdd(i: DraftItem): void; onRemove(index: number): void }) {
+export function MapEditor({ commit, items, onAdd, onRemove }: { commit: Commit; items: DraftItem[]; onAdd(i: DraftItem): void; onRemove(index: number): void }) {
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState<"Ccd" | "OffChain">("Ccd");
   const [amount, setAmount] = useState("");
@@ -91,23 +182,15 @@ export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemo
     setBusy(true);
     setError("");
     try {
-      const r = await commitNominee(api, estate, attribute, value);
-      if (r.normalised !== normalised) throw new Error(COPY.serverReadDifferently);
-      const sealedHashHex = note.trim() ? await sealAndStoreNote(api, notesPublicKeyHex, estate, r.commitmentHex, note.trim()) : NO_SEALED_NOTE;
-      let fallbackSummary: string | undefined;
-      if (fallbackKind === "backup") {
-        const b = await commitNominee(api, estate, attribute, backupValue);
-        if (b.normalised !== backupNormalised) throw new Error(COPY.serverReadDifferently);
-        await setFallback(api, estate, r.commitmentHex, { kind: "backup", commitmentHex: b.commitmentHex });
-        fallbackSummary = IF.summary.backup(b.normalised.slice(-2));
-      } else if (fallbackKind === "charity") {
-        await setFallback(api, estate, r.commitmentHex, { kind: "charity", account: charityAccount.trim(), label: charityLabel.trim() });
-        fallbackSummary = IF.summary.charity(charityLabel.trim());
-      } else if (fallbackKind === "other-heir") {
-        await setFallback(api, estate, r.commitmentHex, { kind: "other-heir", commitmentHex: otherHeir });
-        fallbackSummary = IF.summary["other-heir"](items.find((i) => i.commitmentHex === otherHeir)?.label ?? "");
-      }
-      onAdd({ label: label.trim(), kind, amountMicroCcd: kind === "Ccd" ? parseCcd(amount) : 0n, attribute, normalised, commitmentHex: r.commitmentHex, sealedHashHex, ...(fallbackSummary ? { fallbackSummary } : {}) });
+      const fallback: RawItem["fallback"] =
+        fallbackKind === "backup"
+          ? { kind: "backup", value: backupValue, normalised: backupNormalised }
+          : fallbackKind === "charity"
+            ? { kind: "charity", account: charityAccount.trim(), label: charityLabel.trim() }
+            : fallbackKind === "other-heir"
+              ? { kind: "other-heir", ref: otherHeir }
+              : { kind: "none" };
+      onAdd(await commit({ label: label.trim(), kind, amountMicroCcd: kind === "Ccd" ? parseCcd(amount) : 0n, attribute, value, normalised, note: note.trim(), fallback }, items));
       reset();
     } catch (e) {
       setError(errorText(e));
@@ -117,18 +200,20 @@ export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemo
   };
 
   return (
-    <section>
+    <div className="map-editor">
       {items.length === 0 ? (
         <p>{COPY.firstValuableHint}</p>
       ) : (
         <>
           <h3>{COPY.draftTitle}</h3>
-          <ol>
+          <ol className="draft-items">
             {items.map((i, n) => (
               <li key={i.commitmentHex}>
-                {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}; {i.sealedHashHex === NO_SEALED_NOTE ? COPY.noNote : COPY.noteSealed}
-                {i.fallbackSummary ? `; ${i.fallbackSummary}` : ""}{" "}
-                <button onClick={() => onRemove(n)}>{COPY.remove}</button>
+                <span>
+                {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}; heir by {ATTRIBUTE_LABEL[i.attribute]} ending {i.normalised.slice(-2)}; {i.sealedHashHex === NO_SEALED_NOTE ? COPY.noNote : i.raw ? COPY.noteToSeal : COPY.noteSealed}
+                {i.fallbackSummary ? `; ${i.fallbackSummary}` : ""}
+                </span>
+                <button className="secondary small" onClick={() => onRemove(n)}>{COPY.remove}</button>
               </li>
             ))}
           </ol>
@@ -219,7 +304,7 @@ export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemo
       {!checking ? (
         <button onClick={review} disabled={!!noteProblem || noteTooLong}>{COPY.review}</button>
       ) : (
-        <div role="group" aria-label="Confirm the heir's number">
+        <div className="confirm-heir" role="group" aria-label="Confirm the heir's number">
           <p>
             {COPY.matchExactly} <strong><code>{normalised}</code></strong>
           </p>
@@ -239,6 +324,6 @@ export function MapEditor({ api, estate, notesPublicKeyHex, items, onAdd, onRemo
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-    </section>
+    </div>
   );
 }

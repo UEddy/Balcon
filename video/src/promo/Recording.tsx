@@ -114,7 +114,7 @@ export function Recording({ rec, kicker }: { rec: Rec; kicker: string }) {
 
 function Pointer({ x, y, phone, pressed }: { x: number; y: number; phone: boolean; pressed: boolean }) {
   if (phone) {
-    return <div style={{ position: "absolute", left: `${x * 100}%`, top: `${y * 100}%`, width: 46, height: 46, margin: "-23px 0 0 -23px", borderRadius: 23, background: "rgba(20,17,15,0.22)", border: "2px solid rgba(251,248,242,0.9)", scale: pressed ? "0.85" : "1" }} />;
+    return <div style={{ position: "absolute", left: `${x * 100}%`, top: `${y * 100}%`, width: 46, height: 46, margin: "-23px 0 0 -23px", borderRadius: 23, background: "rgba(20,17,15,0.22)", border: "2px solid rgba(255,255,255,0.9)", scale: pressed ? "0.85" : "1" }} />;
   }
   return (
     <svg viewBox="0 0 24 24" width={34} height={34} style={{ position: "absolute", left: `${x * 100}%`, top: `${y * 100}%`, margin: "-3px 0 0 -5px", scale: pressed ? "0.88" : "1", filter: "drop-shadow(0 2px 3px rgba(20,17,15,0.3))" }}>

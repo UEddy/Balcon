@@ -21,42 +21,42 @@ Write each transaction hash into the table at the end as you go. Every hash can 
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| PC browser | Browser Wallet, Owner | Open https://trybalcon.vercel.app/app (or the home page, **Get started**, then **Protect my valuables**), press **Browser wallet**, approve in the wallet. | Your Owner address "on testnet", the executor's address and the price: 1,000 CCD once to set up, then 500 CCD a year. |
+| PC browser | Browser Wallet, Owner | Open https://trybalcon.vercel.app/app (or the home page, **Get started**, then **Protect my valuables**), press **Browser wallet**, approve in the wallet. | The first-run setup opens at /app/setup/payment: "Set up Balcon", "Step 1 of 4", and the four steps Payment, Check-ins, Valuables, Review. |
 
-## 2. First payment: setup plus first year, with a passkey
+## 2. Setup step 1: payment, with a passkey
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
 | PC browser | Browser Wallet, Owner | Press **Pay 1,500 CCD: 1,000 CCD setup, once, and 500 CCD for the first year (your wallet confirms once; this also sets up your passkey login)**. | First the browser asks to create a passkey for trybalcon.vercel.app: accept. Then the wallet shows a 1,500 CCD transfer to the executor with a memo: approve. |
-| PC browser | | Wait for finalization (about 10 seconds). | "Protected until <date a year from now>. (payment <hash>)". Record the hash as **R2**. The Passkey section says "Logged in with a passkey." |
+| PC browser | | Wait for finalization (about 10 seconds). | "Protected until <date a year from now>. (payment <hash>)" and "Paid. Protected until <date>." Payment is ticked. Record the hash as **R2**. |
 
-## 3. Set up your valuables with the demo timings
-
-| Device | Account or app | Do | You should see |
-| --- | --- | --- | --- |
-| PC browser | Browser Wallet, Owner | Under **Set up your valuables** enter: check in at least every **3 minutes**, waiting period **2 minutes**, device check-ins in a row **2**. Press **Set up (wallet confirms once; fee paid by Balcon)** and approve in the wallet. | "Set up as number <N> (transaction <hash>). Keep this number for your heirs. One-tap check-in is ready on this device." Record **N** and the hash as **R3**. |
-
-The 3-minute clock starts now. Steps 4 and 5 take about 2 minutes; if the check-in warning turns to "Check in now", press the wallet check-in and carry on.
-
-## 4. Add two valuables and save them in one signature
+## 3. Setup steps 2 and 3: demo timings and two valuables
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| PC browser | Owner (logged in with passkey) | **Add a valuable:** Name `Demo CCD`, Kind **CCD kept safe by Balcon**, Amount `10`, Heir identified by **ID document number**, Heir's ID document number: the number from step 0, Note: `Fake demo note: this is a test payout.` Press **Review**, check the value shown, press **Confirm and add**. | The valuable in the list: "Demo CCD: 10 CCD; heir by ID document number ending <last two>; note sealed". |
-| PC browser | Owner | **Add a valuable:** Name `Demo gold`, Kind **Held elsewhere**, same heir number, Note: `Fake demo note: one gold coin in safe box 12 at Example Bank, key with Aunt Test.` **Review**, **Confirm and add**. | Two valuables in the list. |
-| PC browser | Browser Wallet, Owner | Press **Save all 2 valuables (10 CCD) with one wallet signature**, approve in the wallet. | "Your valuables are saved, in one transaction (<hash>)." Record as **R4**. The summary says 2 valuables saved, holding 10 CCD. |
+| PC browser | Owner | Press **Next**. Under **Check in** choose **Demo: 3 minutes**; under **Waiting period** choose **Demo: 2 minutes**. Open **Advanced** and set **One-tap check-ins before your wallet is needed** to `2`. Press **Next**. | "Step 3 of 4", "Add your valuables". |
+| PC browser | Owner | **Add a valuable:** Name `Demo CCD`, Kind **CCD kept safe by Balcon**, Amount `10`, Heir identified by **ID document number**, Heir's ID document number: the number from step 0, Note: `Fake demo note: this is a test payout.` Press **Review**, check the value shown, press **Confirm and add**. | "Demo CCD: 10 CCD; heir by ID document number ending <last two>; note sealed when you save". Nothing is sent to Balcon yet. |
+| PC browser | Owner | **Add a valuable:** Name `Demo gold`, Kind **Held elsewhere**, same heir number, Note: `Fake demo note: one gold coin in safe box 12 at Example Bank, key with Aunt Test.` **Review**, **Confirm and add**, then **Next**. | "Review and save" with Demo: 3 minutes, Demo: 2 minutes, 2, and both valuables. |
+
+## 4. Setup step 4: create and save
+
+| Device | Account or app | Do | You should see |
+| --- | --- | --- | --- |
+| PC browser | Browser Wallet, Owner | Press **Create**. Approve in the wallet twice: first the set is created, then (after Balcon seals the notes and records the heirs) the two valuables are saved with 10 CCD. | The Valuables view at /app/valuables: "Created as number <N> (transaction <hash>), with your valuables saved (transaction <hash>). Keep this number for your heirs. One-tap check-in is ready on this device." Record **N** and the first hash as **R3**, the second as **R4**. The summary says 2 valuables saved, holding 10 CCD. |
+
+The 3-minute clock starts at creation. If the check-in warning turns to "Check in now", open **Check in**, press the wallet check-in and carry on.
 
 ## 5. One-tap check-in
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| PC browser | Owner (passkey), no wallet | Under **Check in** press **Check in** (the one-tap button, not the wallet one). | "Checked in. (<hash>)" and "This is your last one-tap check-in before your wallet is needed." The next check-in time moves to 3 minutes from now. No wallet pop-up. Record the hash as **R5**. |
+| PC browser | Owner (passkey), no wallet | Open **Check in** in the sidebar (on a phone, the tab bar) and press **Check in** (the one-tap button, not the wallet one). | "Checked in. (<hash>)" and "This is your last one-tap check-in before your wallet is needed." The next check-in time moves to 3 minutes from now. No wallet pop-up. Record the hash as **R5**. |
 
 ## 6. Miss a check-in
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| PC browser | Owner | Do nothing for 3 minutes. Watch the Check in section. | With 45 seconds left: "Check in soon". With 18 seconds left: "Check in now". After the deadline: "Your check-in was due by <time>. Your heirs can start claiming at any moment." |
+| PC browser | Owner | Do nothing for 3 minutes. Stay on the Check in view. | With 45 seconds left: "Check in soon". With 18 seconds left: "Check in now". After the deadline: "Your check-in was due by <time>. Your heirs can start claiming at any moment." |
 
 ## 7. The heir claims both valuables through the ID app
 

@@ -148,14 +148,14 @@ export function CheckInPanel(props: {
       )}
       {canWallet && (
         <p>
-          <button disabled={busy} onClick={() => void walletCheckIn()}>
+          <button className={state.kind === "ready" || state.kind === "not-set" || state.kind === "other-device" ? "secondary" : undefined} disabled={busy} onClick={() => void walletCheckIn()}>
             {COPY.checkIn}
           </button>
         </p>
       )}
       {view.heartbeatKeyHex && view.status.kind !== "Settled" && (
         <p>
-          <button disabled={busy} onClick={() => void disable()}>
+          <button className="link" disabled={busy} onClick={() => void disable()}>
             {COPY.oneTap.turnOff}
           </button>
         </p>

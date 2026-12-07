@@ -21,7 +21,7 @@ async function start(over: Partial<AppDeps> = {}) {
         return { heir: OWNER, requestAnchorTx: "a", auditAnchorTx: "b", attestTx: "c" };
       },
     } as unknown as ClaimService,
-    sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ signed: true }) },
+    sponsor: { plan: async () => ({ ok: true, kind: "init", parameter: new Uint8Array(), energy: 1n }), sign: async () => ({ transaction: { signed: true }, spendId: "00000000-0000-4000-8000-000000000001" }), submitted: (id: string) => id === "00000000-0000-4000-8000-000000000001" },
     heartbeat: { check: async () => ({ ok: true }), submit: async () => "tx" },
     reads: {
       config: () => ({ network: "testnet", executor: OWNER, moduleRef: "ab".repeat(32), setupFeeMicroCcd: "1000000000", yearlyFeeMicroCcd: "500000000", notesPublicKeyHex: "04" + "00".repeat(64) }),
@@ -130,7 +130,7 @@ describe("http api", () => {
   it("returns 403 or 429 for sponsor refusals and never signs them", async () => {
     let signed = 0;
     for (const [reason, status] of [["not-owner", 403], ["rate-limited", 429]] as const) {
-      const { post } = await start({ sponsor: { plan: async () => ({ ok: false, reason }), sign: async () => { signed++; return {}; } } });
+      const { post } = await start({ sponsor: { plan: async () => ({ ok: false, reason }), sign: async () => { signed++; return { transaction: {}, spendId: "x" }; } } });
       const r = await post("/api/sponsor", { kind: "update", sender: OWNER, estate, entrypoint: "checkIn", parameterHex: "" });
       expect(r).toEqual({ status, body: { error: reason } });
       server!.close();

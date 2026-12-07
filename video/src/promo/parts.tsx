@@ -10,7 +10,7 @@ export const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as 
 /** Cream, with the faint warmth of the site's hero glow. */
 export function Stage({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(120% 90% at 70% 20%, #f8f3ea, ${T.paper} 60%)`, color: T.ink, fontFamily: SANS, ...style }}>
+    <AbsoluteFill style={{ background: `radial-gradient(120% 90% at 70% 20%, #f7f7f5, ${T.paper} 60%)`, color: T.ink, fontFamily: SANS, ...style }}>
       {children}
     </AbsoluteFill>
   );

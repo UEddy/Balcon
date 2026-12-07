@@ -12,6 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ActionEntry } from "./heirChat.js";
+import type { Spend } from "./spendCap.js";
 
 export interface TopUpSettings {
   /** Top up when the sponsor's available balance is below this, in microCCD. */
@@ -42,9 +43,9 @@ export interface TopUpDeps {
    * it to finalize. reserve is called with its maximum fee first and may throw
    * to refuse; submitted is called as soon as the node accepts it.
    */
-  send(amountMicroCcd: bigint, reserve: (maxFeeMicroCcd: bigint) => void, submitted: (txHash: string) => void): Promise<string>;
+  send(amountMicroCcd: bigint, reserve: (maxFeeMicroCcd: bigint) => Spend | void, submitted: (txHash: string) => void): Promise<string>;
   /** Reserves against the sponsor daily cap; throws when the cap is spent. */
-  reserve(maxFeeMicroCcd: bigint, what: string): void;
+  reserve(maxFeeMicroCcd: bigint, what: string): Spend | void;
   record(t: TopUpRecord): void;
   logAction(e: ActionEntry): void;
   log(line: string): void;

@@ -2,11 +2,11 @@
 export const THEMES = {
   light: {
     ink: "#14110f",
-    onInk: "#f4efe6",
+    onInk: "#ffffff",
     muted: "#5e564c",
-    paper: "#f4efe6",
-    paper2: "#ebe3d5",
-    card: "#fbf8f2",
+    paper: "#ffffff",
+    paper2: "#f1f1ef",
+    card: "#fafafa",
     brass: "#b08d57",
     brassDeep: "#7d6136",
     line: "rgba(20, 17, 15, 0.12)",

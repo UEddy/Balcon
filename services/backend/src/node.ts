@@ -25,6 +25,7 @@ import {
   TransactionExpiry,
   TransactionHash,
   TransactionKindString,
+  TransactionStatusEnum,
   TransactionSummaryType,
   VerifiablePresentationV1,
   VerificationAuditRecordV1,
@@ -45,7 +46,7 @@ import type { Config } from "./config.js";
 import { CONTRACT_NAME, attestClaimParameter, decodeView, heartbeatParameter, releaseParameter, type EstateView } from "./contract.js";
 import { HEARTBEAT_ENERGY, type SponsorChain, type SponsorPlan } from "./sponsor.js";
 import type { ChainReader } from "./yearFee.js";
-import type { SpendCap } from "./spendCap.js";
+import { TX_EXPIRY_MS, type Spend, type SpendCap, type TxOutcome } from "./spendCap.js";
 
 const NETWORK = "Testnet" as const;
 const FINALIZATION_TIMEOUT_MS = 120_000;
@@ -75,6 +76,35 @@ export function assertSucceeded(outcome: BlockItemSummaryInBlock, what: string):
   if (s.transactionType === TransactionKindString.Failed) {
     throw new Error(`${what}: rejected (${JSON.stringify(s.rejectReason, (_k, v) => (typeof v === "bigint" ? v.toString() : v))})`);
   }
+}
+
+/** What the payer of a finalized transaction paid: the sponsor if sponsored, else the sender. */
+export function paidCost(outcome: BlockItemSummaryInBlock): bigint | undefined {
+  const s = outcome.summary;
+  if (!isKnown(s) || s.type !== TransactionSummaryType.AccountTransaction) return undefined;
+  return s.sponsor ? s.sponsor.cost.microCcdAmount : s.cost;
+}
+
+/** A transaction's state for settling the daily cap: finalized with who paid what, still pending, or unknown to the node. */
+export async function txOutcome(grpc: Pick<ConcordiumGRPCClient, "getBlockItemStatus">, txHash: string): Promise<TxOutcome> {
+  let status;
+  try {
+    status = await grpc.getBlockItemStatus(TransactionHash.fromHexString(txHash));
+  } catch (e) {
+    // gRPC NOT_FOUND (code 5): the node has never seen it, or dropped it.
+    const err = e as { code?: number; message?: string };
+    if (err.code === 5 || /not.?found/i.test(err.message ?? "")) return { state: "absent" };
+    throw e;
+  }
+  if (status.status !== TransactionStatusEnum.Finalized) return { state: "pending" };
+  const s = status.outcome.summary;
+  if (!isKnown(s) || s.type !== TransactionSummaryType.AccountTransaction) return { state: "finalized" };
+  return {
+    state: "finalized",
+    sender: AccountAddress.toBase58(s.sender),
+    ...(s.sponsor ? { sponsor: AccountAddress.toBase58(s.sponsor.sponsor) } : {}),
+    costMicroCcd: s.sponsor ? s.sponsor.cost.microCcdAmount : s.cost,
+  };
 }
 
 /** Runs tasks one at a time, so one account's nonces are used in order. */
@@ -109,8 +139,28 @@ export class NodeChain implements ClaimChain, ChainReader {
     private readonly grpc: ConcordiumGRPCClient,
     private readonly executor: SigningAccount,
     /** Reserves a fee against the sponsor daily cap; throws to refuse. Used for openChallenge, which anyone can trigger. */
-    private readonly reserve?: (maxFeeMicroCcd: bigint, what: string) => void,
+    private readonly reserve?: (maxFeeMicroCcd: bigint, what: string, tx?: { sender: string; nonce: bigint; expiresAt: number }) => Spend | void,
   ) {}
+
+  /**
+   * Signs and sends an executor transaction, then waits for it to finalize.
+   * A reserved fee is settled with what the transaction really cost; if it was
+   * never sent, the reservation is returned.
+   */
+  private async sendCounted(signable: Transaction.Signable, spend: Spend | void, what: string, submitted?: (txHash: string) => void): Promise<string> {
+    // If sending throws, the transaction may still have reached the node: the
+    // reservation stays open, and the settle loop returns it once it has
+    // expired with its nonce unused.
+    const hash = await this.grpc.sendTransaction(await Transaction.signAndFinalize(signable, this.executor.signer));
+    const hex = TransactionHash.toHexString(hash);
+    if (spend) spend.submitted(hex);
+    submitted?.(hex);
+    const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+    const cost = paidCost(outcome);
+    if (spend && cost !== undefined) spend.settle(cost);
+    assertSucceeded(outcome, what);
+    return hex;
+  }
 
   getBlockItemStatus(hash: TransactionHash.Type) {
     return this.grpc.getBlockItemStatus(hash);
@@ -122,7 +172,7 @@ export class NodeChain implements ClaimChain, ChainReader {
     return TransactionHash.toHexString(hash);
   }
 
-  private update(estate: EstateRef, entrypoint: string, parameter: Parameter.Type, reserve?: (maxFeeMicroCcd: bigint) => void): Promise<string> {
+  private update(estate: EstateRef, entrypoint: string, parameter: Parameter.Type, reserve?: (maxFeeMicroCcd: bigint, tx: { sender: string; nonce: bigint; expiresAt: number }) => Spend | void): Promise<string> {
     return this.queue.run(async () => {
       const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
       const signable = Transaction.updateContract(
@@ -136,10 +186,8 @@ export class NodeChain implements ClaimChain, ChainReader {
       )
         .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
-      if (reserve) reserve(await this.maxFee(signable));
-      const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
-      const hash = await this.grpc.sendTransaction(finalized);
-      return this.confirm(hash, entrypoint);
+      const spend = reserve ? reserve(await this.maxFee(signable), this.txMeta(nonce.value)) : undefined;
+      return this.sendCounted(signable, spend, entrypoint);
     });
   }
 
@@ -210,7 +258,11 @@ export class NodeChain implements ClaimChain, ChainReader {
   /** Opens claims; the fee is reserved against the sponsor daily cap first, whoever asked for it. */
   openChallenge(estate: EstateRef) {
     const reserve = this.reserve;
-    return this.update(estate, "openChallenge", Parameter.empty(), reserve && ((fee) => reserve(fee, "openChallenge")));
+    return this.update(estate, "openChallenge", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "openChallenge", tx)));
+  }
+
+  private txMeta(nonce: bigint) {
+    return { sender: AccountAddress.toBase58(this.executor.address), nonce, expiresAt: Date.now() + TX_EXPIRY_MS };
   }
 
   private async maxFee(tx: Transaction.Type): Promise<bigint> {
@@ -226,17 +278,14 @@ export class NodeChain implements ClaimChain, ChainReader {
    * Sends CCD from the executor to another account (a sponsor top-up). The
    * maximum fee is reserved first; submitted runs once the node accepts it.
    */
-  transfer(to: AccountAddress.Type, amountMicroCcd: bigint, reserve: (maxFeeMicroCcd: bigint) => void, submitted: (txHash: string) => void): Promise<string> {
+  transfer(to: AccountAddress.Type, amountMicroCcd: bigint, reserve: (maxFeeMicroCcd: bigint) => Spend | void, submitted: (txHash: string) => void): Promise<string> {
     return this.queue.run(async () => {
       const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
       const signable = Transaction.transfer({ amount: CcdAmount.fromMicroCcd(amountMicroCcd), toAddress: to })
         .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
-      reserve(await this.maxFee(signable));
-      const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
-      const hash = await this.grpc.sendTransaction(finalized);
-      submitted(TransactionHash.toHexString(hash));
-      return this.confirm(hash, "sponsor top-up");
+      const spend = reserve(await this.maxFee(signable));
+      return this.sendCounted(signable, spend, "sponsor top-up", submitted);
     });
   }
 
@@ -244,16 +293,15 @@ export class NodeChain implements ClaimChain, ChainReader {
    * Registers a hash on-chain from the executor account (register_data); returns the transaction hash.
    * With reserve, the transaction's maximum fee is reserved first (it throws to refuse, sending nothing).
    */
-  anchorData(data: Uint8Array, reserve?: (maxFeeMicroCcd: bigint) => void): Promise<string> {
+  anchorData(data: Uint8Array, reserve?: (maxFeeMicroCcd: bigint) => Spend | void): Promise<string> {
     if (data.length !== 32) throw new Error("anchor data must be a 32-byte hash");
     return this.queue.run(async () => {
       const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
       const signable = Transaction.registerData({ data: new DataBlob(toArrayBuffer(data)) })
         .addMetadata({ sender: this.executor.address, nonce, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
-      if (reserve) reserve(convertEnergyToMicroCcd(Transaction.getEnergyCost(signable), await this.grpc.getBlockChainParameters()).microCcdAmount);
-      const finalized = await Transaction.signAndFinalize(signable, this.executor.signer);
-      return this.confirm(await this.grpc.sendTransaction(finalized), "handover action log");
+      const spend = reserve ? reserve(await this.maxFee(signable)) : undefined;
+      return this.sendCounted(signable, spend, "anchor");
     });
   }
 }
@@ -277,9 +325,14 @@ export class SponsorNode implements SponsorChain {
   ) {}
 
   /** Reserves the transaction's maximum fee against the daily cap; throws SpendCapReached when it is spent. */
-  private async reserveFee(tx: Transaction.Type, what: string): Promise<void> {
+  private async reserveFee(tx: Transaction.Type, what: string, meta: { sender: AccountAddress.Type; nonce: bigint; sponsored: boolean }): Promise<Spend> {
     const params = await this.grpc.getBlockChainParameters();
-    this.cap.reserve(convertEnergyToMicroCcd(Transaction.getEnergyCost(tx), params).microCcdAmount, what);
+    return this.cap.reserve(convertEnergyToMicroCcd(Transaction.getEnergyCost(tx), params).microCcdAmount, what, {
+      sender: AccountAddress.toBase58(meta.sender),
+      nonce: meta.nonce,
+      sponsored: meta.sponsored,
+      expiresAt: Date.now() + TX_EXPIRY_MS,
+    });
   }
 
   async instanceModule(estate: EstateRef): Promise<string | undefined> {
@@ -297,7 +350,7 @@ export class SponsorNode implements SponsorChain {
   }
 
   /** Builds the owner's transaction with this account as sponsor and adds the sponsor signature. */
-  async sponsorPlan(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<unknown> {
+  async sponsorPlan(plan: Extract<SponsorPlan, { ok: true }>, sender: AccountAddress.Type): Promise<{ transaction: unknown; spendId: string }> {
     const { nonce } = await this.grpc.getNextAccountNonce(sender);
     const metadata = { sender, nonce, expiry: TransactionExpiry.futureMinutes(5) };
     const parameter = Parameter.fromBuffer(toArrayBuffer(plan.parameter));
@@ -322,9 +375,15 @@ export class SponsorNode implements SponsorChain {
             .addMetadata(metadata)
             .addSponsor(this.sponsor.address)
             .build();
-    await this.reserveFee(sponsorable, plan.kind === "update" ? plan.entrypoint : "init");
-    const sponsored = await Transaction.sponsor<Payload.Type>(sponsorable, this.sponsor.signer);
-    return signableToWire(Transaction.toJSON(sponsored));
+    // The owner's wallet sends it; the client reports the hash so the real fee replaces the reservation.
+    const spend = await this.reserveFee(sponsorable, plan.kind === "update" ? plan.entrypoint : "init", { sender, nonce: nonce.value, sponsored: true });
+    try {
+      const sponsored = await Transaction.sponsor<Payload.Type>(sponsorable, this.sponsor.signer);
+      return { transaction: signableToWire(Transaction.toJSON(sponsored)), spendId: spend.id };
+    } catch (e) {
+      spend.release();
+      throw e;
+    }
   }
 
   /** Sends heartbeatCheckIn as the sponsor's own transaction. Call only after checkHeartbeat passed. */
@@ -342,10 +401,13 @@ export class SponsorNode implements SponsorChain {
       )
         .addMetadata({ sender: this.sponsor.address, nonce: seq, expiry: TransactionExpiry.futureMinutes(5) })
         .build();
-      await this.reserveFee(signable, "heartbeatCheckIn");
+      const spend = await this.reserveFee(signable, "heartbeatCheckIn", { sender: this.sponsor.address, nonce: seq.value, sponsored: false });
       const finalized = await Transaction.signAndFinalize(signable, this.sponsor.signer);
       const hash = await this.grpc.sendTransaction(finalized);
+      spend.submitted(TransactionHash.toHexString(hash));
       const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+      const cost = paidCost(outcome);
+      if (cost !== undefined) spend.settle(cost);
       assertSucceeded(outcome, "heartbeatCheckIn");
       return TransactionHash.toHexString(hash);
     });
