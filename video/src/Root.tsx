@@ -18,8 +18,8 @@ export function Root() {
       <Composition id="hero-checkin-dark" component={CheckInLoop} defaultProps={{ theme: "dark" as const, bare: true }} {...common} />
       <Composition id="hero-claim-light" component={ClaimLoop} defaultProps={{ theme: "light" as const, bare: true }} {...common} />
       <Composition id="hero-claim-dark" component={ClaimLoop} defaultProps={{ theme: "dark" as const, bare: true }} {...common} />
-      {/* The promo, about 2 minutes 30 seconds, light only. */}
-      <Composition id="promo" component={Promo} width={1920} height={1080} fps={FPS} durationInFrames={TOTAL * FPS} />
+      {/* The promo, timed to its voiceover (about 2 minutes 6 seconds), light only. */}
+      <Composition id="promo" component={Promo} width={1920} height={1080} fps={FPS} durationInFrames={Math.round(TOTAL * FPS)} />
     </>
   );
 }
