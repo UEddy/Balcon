@@ -454,7 +454,12 @@ export const COPY = {
       to: "The right person",
     },
   },
-  copyHash: { copy: "Copy", done: "Copied", label: "Copy the full value" },
+  copyHash: {
+    done: "Copied",
+    moduleRef: "Copy full module reference",
+    deployTx: "Copy full deployment transaction hash",
+    tx: "Copy full transaction hash",
+  },
   judges: {
     title: "For judges",
     summary: [

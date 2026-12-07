@@ -9,6 +9,21 @@ const IDENTITY_SOURCE = "https://docs.concordium.com/en/mainnet/technical-refere
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
 const COMPONENT_RUN: RunRef[][] = [["R1", "R3"], ["R7b", "R7c", "R7d"], ["R7b", "R7c"], ["R3", "R5"], ["R5"], ["R9a", "R9b"], ["R2"], ["R4"], []];
 
+/** A command that wraps only at its spaces: each word stays whole, so "--module" never splits. */
+function Command({ text }: { text: string }) {
+  const words = text.split(" ");
+  return (
+    <pre className="cmd">
+      {words.map((w, i) => (
+        <span key={i}>
+          <span className="nowrap">{w}</span>
+          {i < words.length - 1 ? " " : null}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
 /** Everything a judge needs to check Balcon, on one page. */
 export function JudgesPage() {
   return (
@@ -27,15 +42,15 @@ export function JudgesPage() {
         <dl>
           <dt>{J.moduleRef}</dt>
           <dd>
-            <Hash value={MODULE_REF} href={explorerModule(MODULE_REF)} />
+            <Hash value={MODULE_REF} href={explorerModule(MODULE_REF)} label={COPY.copyHash.moduleRef} />
           </dd>
           <dt>{J.deployTx}</dt>
           <dd>
-            <Hash value={MODULE_DEPLOY_TX} href={explorerTx(MODULE_DEPLOY_TX)} />
+            <Hash value={MODULE_DEPLOY_TX} href={explorerTx(MODULE_DEPLOY_TX)} label={COPY.copyHash.deployTx} />
           </dd>
           <dt>{J.release}</dt>
           <dd>
-            <a href={CONTRACT_RELEASE}>contract-27e6696</a>
+            <a className="nowrap" href={CONTRACT_RELEASE}>contract-27e6696</a>
           </dd>
         </dl>
       </section>
@@ -46,7 +61,7 @@ export function JudgesPage() {
           {J.verify.map((v) => (
             <li key={v.title}>
               <strong>{v.title}.</strong> {v.body}
-              {"cmd" in v && <pre>{v.cmd}</pre>}
+              {"cmd" in v && <Command text={v.cmd} />}
             </li>
           ))}
         </ol>
@@ -71,7 +86,7 @@ export function JudgesPage() {
                           {st.tx && (
                             <>
                               {" "}
-                              <Hash value={st.tx} href={explorerTx(st.tx)} />
+                              <Hash value={st.tx} href={explorerTx(st.tx)} label={COPY.copyHash.tx} />
                             </>
                           )}
                         </li>
@@ -106,7 +121,7 @@ export function JudgesPage() {
                 <tr key={r.ref}>
                   <td>{J.runSteps[r.ref]}</td>
                   <td>
-                    <Hash value={r.tx} href={explorerTx(r.tx)} />
+                    <Hash value={r.tx} href={explorerTx(r.tx)} label={COPY.copyHash.tx} />
                   </td>
                 </tr>
               ))}

@@ -198,14 +198,33 @@ main.narrow {
   max-width: 760px;
 }
 
+/* A solid header in both themes. Its hairline shows once the page is
+   scrolled (a scroll timeline where supported, always shown otherwise). */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: color-mix(in srgb, var(--paper) 88%, transparent);
-  backdrop-filter: saturate(1.2) blur(10px);
-  -webkit-backdrop-filter: saturate(1.2) blur(10px);
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
+}
+@supports (animation-timeline: scroll()) {
+  .topbar {
+    animation: topbar-edge linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0px 8px;
+  }
+}
+@keyframes topbar-edge {
+  from {
+    border-bottom-color: transparent;
+  }
+  to {
+    border-bottom-color: var(--line);
+  }
+}
+/* Links to a section land below the header, not behind it. */
+html {
+  scroll-padding-top: 84px;
 }
 .topbar-inner {
   max-width: 1120px;
@@ -444,12 +463,27 @@ code {
   border-radius: 6px;
   padding: 1px 5px;
 }
+/* Code that is wider than its box scrolls sideways, and a shade at the
+   edge shows there is more: the shade only appears on a side with hidden
+   text (the card-coloured covers scroll with the text and hide it at the ends). */
 pre {
-  background: var(--card);
+  --pre-bg: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 14px;
   overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--pre-bg) 40%, transparent) left / 36px 100% no-repeat local,
+    linear-gradient(to left, var(--pre-bg) 40%, transparent) right / 36px 100% no-repeat local,
+    linear-gradient(to right, color-mix(in srgb, var(--ink) 18%, transparent), transparent) left / 16px 100% no-repeat scroll,
+    linear-gradient(to left, color-mix(in srgb, var(--ink) 18%, transparent), transparent) right / 16px 100% no-repeat scroll,
+    var(--pre-bg);
+}
+/* Commands wrap at their spaces, so the whole command reads on a phone. */
+pre.cmd {
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .eyebrow {
   font-family: var(--mono);
@@ -498,6 +532,16 @@ dt {
 dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* Narrow screens: each row stacks, the label on its own line, the value below. */
+@media (max-width: 639px) {
+  dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  dd {
+    margin-bottom: 12px;
+  }
 }
 table {
   width: 100%;
@@ -1066,26 +1110,60 @@ button.chip:hover:not(:disabled) {
   background: var(--paper-2);
 }
 
-/* Shortened hashes with a copy button */
+/* Shortened hashes: one line, never broken, then a copy icon button. */
 .hash {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  vertical-align: middle;
 }
-button.copy {
+.hash code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+button.copy-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   margin: 0;
-  min-height: 30px;
-  padding: 3px 10px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  border-radius: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
-  color: var(--ink);
-  border-color: var(--line-strong);
+  color: var(--muted);
 }
-button.copy:hover:not(:disabled) {
+button.copy-icon:hover:not(:disabled),
+button.copy-icon:active:not(:disabled) {
+  box-shadow: none;
+  transform: none;
   background: var(--paper-2);
+  color: var(--ink);
+}
+button.copy-icon:focus-visible {
+  outline: 2px solid var(--brass-deep);
+  outline-offset: -2px;
+}
+button.copy-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hash .copied {
+  font-size: 0.75rem;
+  color: var(--ok);
+}
+.hash .copied:empty {
+  display: none;
+}
+.nowrap {
+  white-space: nowrap;
 }
 
 /* QR codes stay dark on white in both themes, so any phone can scan them. */
@@ -1191,7 +1269,7 @@ button:active:not(:disabled),
   translate: 0 0;
 }
 .button:not(.secondary),
-button:not(.secondary):not(.chip):not(.copy):not(.theme-toggle) {
+button:not(.secondary):not(.chip):not(.copy):not(.copy-icon):not(.theme-toggle) {
   box-shadow: var(--btn-highlight);
 }
 
@@ -2800,9 +2878,7 @@ kbd {
     right: 0;
     bottom: 0;
     padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
-    background: color-mix(in srgb, var(--paper) 90%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(16px);
-    backdrop-filter: saturate(1.4) blur(16px);
+    background: var(--paper);
     border-top: 1px solid var(--line);
   }
   .section-nav ul {
