@@ -46,6 +46,10 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - **Opens claims on its own:** once a check-in deadline has passed, the agent sends `openChallenge` itself, with the same checks as the heir's button (Balcon's own module, rate limits, the sponsor's daily cap), once per missed deadline, and logs it.
 - **Pays its own way:** earns fees over x402 and pays its own costs, including sponsoring: attestation, release and anchoring fees, and topping up the sponsor account from its fee earnings when it runs low, within the daily cap. Every top-up goes into the action log. It never touches estate funds, which only the contract holds.
 
+## Record keeping
+
+Every proof request and proof check, every claim, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain with `register_data` or recorded by the contract. Declines join them when they are built. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
+
 ## Pricing
 
 1,000 CCD once to set up, then 500 CCD a year, paid in CCD over x402 on testnet. On mainnet, fees and valuables move to a stablecoin.
@@ -66,7 +70,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - Stablecoin valuables and fees.
 - A security audit of the contract and the executor.
 - Key custody: the executor key, the notes key and the salts split or moved to hardware; notes and salts in separate custody.
-- Reaching heirs: push notifications for heirs who install Balcon, plus email and SMS outreach, and backup contacts warned before a deadline.
+- Reaching owners and heirs: verified Balcon accounts on WhatsApp, iMessage business messaging, email, SMS and social media, plus owner reminders at timed intervals with a spam cap, all built on the owner and heir connection made at setup.
 - Non-custodial onboarding through the Concordium ID app SDK.
 - Professional executor licences for notaries, lawyers and wealth managers.
 
@@ -76,6 +80,10 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - `services/backend`: the executor (claims, sponsor, x402, notes, agent tasks), deployed to a droplet as release `backend-<commit>`.
 - `apps/web`: the site on Vercel.
 - `docs`: the end-to-end runbook, the run record, agent registration, the Concordium Wallet investigation, the video script and slides, screenshots.
+
+## Brand
+
+The loop mark and the wordmark: an ink line that makes one loop and carries on in brass, passed on from left to right, beside "Balcon" in Instrument Serif. No arch and no keyhole. Balcon comes from blanco, white, so the light theme is snow white with ink and heirloom brass. The kit (mark, wordmark, app icon, avatar, social card, banner, light and dark) is in `docs/brand/kit`.
 
 ## Fonts
 

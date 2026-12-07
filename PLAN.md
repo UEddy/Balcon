@@ -102,7 +102,9 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 - Heir chat input is treated as untrusted: the agent's tools are read-only over released items plus drafting, so a prompt injection cannot move funds or reveal other items.
 - Every agent action (reminder sent, plan issued, item status) is logged and hashed on-chain, so its conduct is auditable against its Agent Card.
 
-**Model.** A hosted model on a free tier that needs no card; research current options from official provider pages, recommend one, Eddy picks.
+**Record keeping.** Every proof request and proof check, every claim, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain; declines join them when they are built. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what it did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
+
+**Model.** Decided: `openai/gpt-oss-120b` on Groq, free tier with no card, Zero Data Retention on, so Groq keeps no prompts or answers.
 
 ## Brand and product design
 
@@ -110,8 +112,8 @@ The bar is a product a top-tier VC would fund: calm, precise and trustworthy lik
 
 **Identity (options; Eddy picks)**
 
-- **Core motif: the threshold.** A balcony is the edge between inside and outside, like the handover between generations. Decided 6 Dec: the brand leads with the wordmark "Balcon" in Instrument Serif; no door or keyhole anywhere. Favicon and app icon: decided 6 Dec, option (k) "the thread": an ink line that makes one round loop and carries on in brass, the brass tail clearly longer than the ink lead-in so it reads as passed on from left to right; the wordmark stays the main brand (docs/brand/option-k-thread.svg, served as apps/web/public/favicon.svg).
-- **Palette:** near-black ink, warm paper cream, and one accent, heirloom brass. Brass appears only where value moves (release, payout, the agent's badge), so colour carries meaning.
+- **Core motif: the threshold.** A balcony is the edge between inside and outside, like the handover between generations. Decided: the brand is the loop mark and the wordmark "Balcon" in Instrument Serif; no arch, door or keyhole anywhere. Balcon comes from blanco, white, so the light theme is snow white. Favicon and app icon: decided 6 Dec, option (k) "the thread": an ink line that makes one round loop and carries on in brass, the brass tail clearly longer than the ink lead-in so it reads as passed on from left to right; the wordmark stays the main brand (docs/brand/option-k-thread.svg, served as apps/web/public/favicon.svg).
+- **Palette:** near-black ink, snow white paper, and one accent, heirloom brass. Brass appears only where value moves (release, payout, the agent's badge), so colour carries meaning.
 - **Type:** an editorial serif for headlines (Fraunces or Instrument Serif, both open licence) with a clean sans for UI and a mono for on-chain data (addresses, hashes, timestamps). Fonts bundled, not loaded from a CDN.
 - **Mood references (thinking, not visuals):** A24 film atmosphere for restraint and silence, Saul Bass for bold shape storytelling.
 - **Deliverables:** SVG logo mark and wordmark (light and dark), favicon, social card, and a DESIGN.md with tokens that the app, landing page and video all share.
@@ -129,13 +131,13 @@ mobbin.com for patterns (how Mercury, Ramp, Stripe and Wise design verification,
 5. **Why it is safe:** the owner always wins; the AI never decides who gets paid; nothing personal on-chain.
 6. **For judges:** link to the judges' path.
 
-One motion rule: motion explains something (the arch opening, value moving, a check passing) or it goes. Respect prefers-reduced-motion. No invented stats, logos or testimonials.
+One motion rule: motion explains something (the line being passed on, value moving, a check passing) or it goes. Respect prefers-reduced-motion. No invented stats, logos or testimonials.
 
 **Dapp screens**
 
 | Screen | User | What it must show |
 | --- | --- | --- |
-| Family map | Owner | Every item as an arch-framed card: type, nominee (masked), sealed-note status, CCD held |
+| Family map | Owner | Every item as a card: type, nominee (masked), sealed-note status, CCD held |
 | Item editor and sealed note | Owner | Plain-language notes with a live warning if text looks like a seed phrase or key, blocking save |
 | Heartbeat | Owner | Next check-in, one-tap check in, wallet check-in fallback, cancel |
 | Claim | Heir | Concordium ID QR proof, nothing to sign, fees covered, clear status at each step |
@@ -151,9 +153,9 @@ Balcon ships a desktop version and a mobile version of the landing page, the dap
 | Area | Desktop (1280px and up) | Mobile (360px to 430px) |
 | --- | --- | --- |
 | Navigation | Slim top bar, side rail inside the dapp | Bottom tab bar within thumb reach; back gestures work |
-| Family map | Grid of arch-framed item cards with a detail panel beside it | Single column of cards; detail opens as a bottom sheet with a drag handle |
+| Family map | Grid of item cards with a detail panel beside it | Single column of cards; detail opens as a bottom sheet with a drag handle |
 | Item editor | Side panel, form and live preview side by side | Full-screen sheet, one field group per step, sticky save button above the keyboard |
-| Heartbeat | Card with countdown and check-in button | Large one-tap check-in button as the screen's centre; countdown ring around the arch mark |
+| Heartbeat | Card with countdown and check-in button | Large one-tap check-in button as the screen's centre; countdown ring around the loop mark |
 | Heir claim | QR code to scan with the Concordium ID app on the phone | Same-device deep link that opens the Concordium ID app directly, with a QR fallback; no QR scanning on the same phone |
 | Handover plan | Item list on the left, steps and letters on the right | Stepper per item, swipe between items, letters open full screen with copy and share |
 | Agent ledger | Dense table with anchor links and hash checks | Timeline of cards, tap to expand an anchor |
@@ -164,7 +166,7 @@ Concordium's Verify and Access docs describe the deep-link flow (Reown, formerly
 **Buttery smooth: the performance and motion bar**
 
 - **60 frames per second on a mid-range Android phone** (test on a Samsung Galaxy S10 class device, not only a desktop). Animate only transform and opacity; never animate layout properties.
-- **Motion with meaning:** page and state transitions use shared-element motion (the arch card expands into the item view, the release check turns brass), spring physics instead of linear easing, and the View Transitions API where supported. Every animation is interruptible and finishes in about 200 to 350ms.
+- **Motion with meaning:** page and state transitions use shared-element motion (the card expands into the item view, the release check turns brass), spring physics instead of linear easing, and the View Transitions API where supported. Every animation is interruptible and finishes in about 200 to 350ms.
 - **Touch first on mobile:** targets at least 44px, bottom sheets with momentum and snap points, swipe gestures with a visible alternative button, haptic-feeling press states (scale 0.98 on press), no hover-only actions.
 - **No waiting without feedback:** skeletons shaped like the real content, optimistic UI for owner actions with rollback on failure, and a live step tracker for on-chain actions (signed, submitted, finalized) with the CCDExplorer link.
 - **Web vitals targets:** LCP under 2.5s on 4G, INP under 200ms, CLS under 0.1. Fonts preloaded and subset, images sized, routes code-split, no layout shift when data arrives.
@@ -177,7 +179,7 @@ Concordium's Verify and Access docs describe the deep-link flow (Reown, formerly
 - **magicui.design and reactbits.dev:** number tickers for CCD amounts, animated beams for value moving from the estate to the heir, subtle text reveals for the landing hero.
 - **21st.dev:** polished building blocks such as sheets, steppers, timelines and command menus, adapted to the Balcon tokens.
 - **uiverse.io:** small interaction details: buttons, toggles, loaders and press states.
-- **inspora.design and designeer.xyz:** brand mood for the arch motif, the brass accent and the landing page art direction.
+- **inspora.design and designeer.xyz:** brand mood for the loop mark, the brass accent and the landing page art direction.
 
 Rules for using them: copy component code into the repo, read it, and restyle it with DESIGN.md tokens; no runtime UI dependency that can change underneath us; every borrowed effect must explain something (value moving, a check passing, a state changing) or it is removed.
 
@@ -401,7 +403,7 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 **Path to mainnet: liveness outreach**
 
 - **Today (testnet):** liveness warnings show in the owner dashboard only.
-- **Before mainnet:** email reminders to the owner before the deadline, and outreach to a named backup contact before a challenge opens.
+- **Before mainnet:** verified Balcon accounts on WhatsApp, iMessage business messaging, email, SMS and social media, plus owner reminders at timed intervals with a spam cap, all built on the owner and heir connection made at setup; and outreach to a named backup contact before claims open.
 
 ## Milestones (UTC)
 
@@ -459,7 +461,7 @@ The executor's AI tasks answer the brief's first line (an AI agent made accounta
 - [x] **Heir attribute.** Decided: idDocNo by default, nationalIdNo when the owner only knows that one. The docs list them as "one of the two", so the commitment binds the attribute tag and its value.
 - [x] **Demo timings.** Decided: 3 minute check-in interval and 2 minute challenge period, so the full run fits in one take.
 - [x] **Hosting.** Decided: a droplet with 512 MB RAM. No heavy build steps on it; artifacts are built in CI.
-- [ ] **AI model.** A free-tier hosted model that needs no card. Research and recommend; Eddy picks.
-- [x] **Brand.** Decided: one arch with a keyhole cut at its centre; ink, paper cream and heirloom brass (hex values with contrast checks in DESIGN.md); Instrument Serif headlines, Geist for UI, Geist Mono for on-chain data. Licences checked before bundling.
+- [x] **AI model.** Decided: Groq `openai/gpt-oss-120b` with Zero Data Retention on; free tier with no card. Without a key, fixed templates answer.
+- [x] **Brand.** Decided: the loop mark and the wordmark, no arch and no keyhole; ink, snow white paper and heirloom brass (files and hex values in docs/brand/kit); Instrument Serif headlines, Geist for UI, Geist Mono for on-chain data. Licences checked before bundling.
 - [x] **Heartbeat.** Decided: a heartbeat public key, not a heartbeat account; device-signed heartbeats extend the check-in, capped at max_heartbeat_streak in a row before a wallet checkIn; see the contract spec.
 - [x] **Contract gaps.** Decided: check-in allowed until Settled, voiding unreleased attestations; re-attesting an attested item is rejected; the executor can revoke its own attestation before release; no setExecutor.
