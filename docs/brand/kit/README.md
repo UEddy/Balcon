@@ -15,8 +15,8 @@ Made from the site's own mark, fonts and colours. No photos and no generated ima
 
 | Name | Light | Dark |
 | --- | --- | --- |
-| Ink | `#14110F` | `#EFE7DA` |
-| Paper | `#F4EFE6` | `#12100E` |
+| Ink | `#14110F` | `#F7F7F5` |
+| Paper (snow white) | `#FFFFFF` | `#12100E` |
 | Brass | `#B08D57` | `#C6A167` |
 | Muted | `#5E564C` | `#9B9184` |
 

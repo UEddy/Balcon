@@ -1,5 +1,5 @@
 /*
- * Balcon design system. Ink, paper cream and heirloom brass; Instrument Serif
+ * Balcon design system. Ink, snow white paper and heirloom brass; Instrument Serif
  * for display, Geist for text, Geist Mono for anything on-chain. A light theme
  * on paper and a dark theme on warm black; every colour is a token, so the two
  * themes share all rules. One codebase for phone and desktop, mobile first.
@@ -74,9 +74,9 @@
   --ink: #14110f;
   --ink-2: #2a2520;
   --muted: #5e564c;
-  --paper: #f4efe6;
-  --paper-2: #ebe3d5;
-  --card: #fbf8f2;
+  --paper: #ffffff;
+  --paper-2: #f1f1ef;
+  --card: #fafafa;
   --brass: #b08d57;
   --brass-deep: #7d6136;
   --line: rgba(20, 17, 15, 0.12);
@@ -104,18 +104,18 @@
   --disc-ring: color-mix(in srgb, var(--brass) 30%, transparent);
   color-scheme: light;
 }
-/* Dark: warm black, cream text, a brighter brass so accents keep their contrast. */
+/* Dark: warm black, snow white text, a brighter brass so accents keep their contrast. */
 :root[data-theme="dark"] {
-  --ink: #efe7da;
-  --ink-2: #d4cbbd;
+  --ink: #f7f7f5;
+  --ink-2: #d6d6d3;
   --muted: #9b9184;
   --paper: #12100e;
   --paper-2: #221e1a;
   --card: #1a1714;
   --brass: #c6a167;
   --brass-deep: #d9bb85;
-  --line: rgba(239, 231, 218, 0.1);
-  --line-strong: rgba(239, 231, 218, 0.24);
+  --line: rgba(247, 247, 245, 0.1);
+  --line-strong: rgba(247, 247, 245, 0.24);
   --danger: #e8907c;
   --ok: #8cc59a;
   --field: #15120f;
@@ -129,16 +129,16 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --ink: #efe7da;
-    --ink-2: #d4cbbd;
+    --ink: #f7f7f5;
+    --ink-2: #d6d6d3;
     --muted: #9b9184;
     --paper: #12100e;
     --paper-2: #221e1a;
     --card: #1a1714;
     --brass: #c6a167;
     --brass-deep: #d9bb85;
-    --line: rgba(239, 231, 218, 0.1);
-    --line-strong: rgba(239, 231, 218, 0.24);
+    --line: rgba(247, 247, 245, 0.1);
+    --line-strong: rgba(247, 247, 245, 0.24);
     --danger: #e8907c;
     --ok: #8cc59a;
     --field: #15120f;
@@ -2342,13 +2342,13 @@ main.connect {
   outline-offset: -2px;
 }
 
-/* The shift (03): one calm turn from cream to ink and back, as the story
+/* The shift (03): one calm turn from white to ink and back, as the story
    moves from "before" to "after". The section's tokens are inverted, and its
    ink is a layer whose opacity follows the scroll, so nothing repaints. */
 .chapter.band,
 :root[data-theme="light"] .chapter.band {
-  --ink: #efe7da;
-  --ink-2: #d4cbbd;
+  --ink: #f7f7f5;
+  --ink-2: #d6d6d3;
   --on-ink: #12100e;
   --muted: #a39887;
   --paper: #12100e;
@@ -2356,38 +2356,38 @@ main.connect {
   --card: #1a1714;
   --brass: #c6a167;
   --brass-deep: #d9bb85;
-  --line: rgba(239, 231, 218, 0.12);
-  --line-strong: rgba(239, 231, 218, 0.26);
+  --line: rgba(247, 247, 245, 0.12);
+  --line-strong: rgba(247, 247, 245, 0.26);
   --band-bg: #12100e;
 }
 :root[data-theme="dark"] .chapter.band {
   --ink: #14110f;
   --ink-2: #2a2520;
-  --on-ink: #f4efe6;
+  --on-ink: #ffffff;
   --muted: #5e564c;
-  --paper: #f4efe6;
-  --paper-2: #ebe3d5;
-  --card: #fbf8f2;
+  --paper: #ffffff;
+  --paper-2: #f1f1ef;
+  --card: #fafafa;
   --brass: #b08d57;
   --brass-deep: #7d6136;
   --line: rgba(20, 17, 15, 0.12);
   --line-strong: rgba(20, 17, 15, 0.28);
-  --band-bg: #f4efe6;
+  --band-bg: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .chapter.band {
     --ink: #14110f;
     --ink-2: #2a2520;
-    --on-ink: #f4efe6;
+    --on-ink: #ffffff;
     --muted: #5e564c;
-    --paper: #f4efe6;
-    --paper-2: #ebe3d5;
-    --card: #fbf8f2;
+    --paper: #ffffff;
+    --paper-2: #f1f1ef;
+    --card: #fafafa;
     --brass: #b08d57;
     --brass-deep: #7d6136;
     --line: rgba(20, 17, 15, 0.12);
     --line-strong: rgba(20, 17, 15, 0.28);
-    --band-bg: #f4efe6;
+    --band-bg: #ffffff;
   }
 }
 .landing section.chapter.band {

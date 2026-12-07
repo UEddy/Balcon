@@ -3,7 +3,7 @@
  * and static files so the app opens quickly from the home screen. It never
  * touches /api: those requests always go to the network and are never stored.
  */
-const CACHE = "balcon-shell-v2";
+const CACHE = "balcon-shell-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/favicon.svg"];
 const STATIC = /^\/(assets|fonts|icons)\//;
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64" role="img" aria-label="Balcon">
   <rect width="64" height="64" rx="14" fill="#12100E"/>
-  <path d="M6 44 H12 C22 44 30 38 30 28 C30 20 24 16 19 16 C13 16 9 21 9 27 C9 37 18 44 28 44" fill="none" stroke="#EFE7DA" stroke-width="5" stroke-linecap="round"/>
+  <path d="M6 44 H12 C22 44 30 38 30 28 C30 20 24 16 19 16 C13 16 9 21 9 27 C9 37 18 44 28 44" fill="none" stroke="#F7F7F5" stroke-width="5" stroke-linecap="round"/>
   <path d="M28 44 H58" fill="none" stroke="#C6A167" stroke-width="5" stroke-linecap="round"/>
 </svg>
