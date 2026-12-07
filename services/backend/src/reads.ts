@@ -32,6 +32,8 @@ export interface EstateJson {
     sealedHashHex: string;
     attestation: { heir: string; proofAnchorHex: string; at: string } | null;
     released: boolean;
+    /** The heir declined; the valuable goes to the owner's fallback. */
+    declined: boolean;
   }[];
   heartbeatKeyHex: string | null;
   heartbeatNonce: string;
@@ -39,7 +41,7 @@ export interface EstateJson {
   maxHeartbeatStreak: number;
 }
 
-export function estateJson(estate: EstateRef, v: EstateView): EstateJson {
+export function estateJson(estate: EstateRef, v: EstateView, declined: (itemId: number) => boolean = () => false): EstateJson {
   return {
     estate: { index: estate.index.toString(), subindex: estate.subindex.toString() },
     owner: AccountAddress.toBase58(v.owner),
@@ -56,6 +58,7 @@ export function estateJson(estate: EstateRef, v: EstateView): EstateJson {
       sealedHashHex: hex(i.sealedHash),
       attestation: i.attestation ? { heir: AccountAddress.toBase58(i.attestation.heir), proofAnchorHex: hex(i.attestation.proofAnchor), at: i.attestation.at.toISOString() } : null,
       released: i.released,
+      declined: declined(i.id),
     })),
     heartbeatKeyHex: v.heartbeatKey ? hex(v.heartbeatKey) : null,
     heartbeatNonce: v.heartbeatNonce.toString(),

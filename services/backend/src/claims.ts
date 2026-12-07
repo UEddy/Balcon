@@ -10,6 +10,8 @@ import { AccountAddress } from "@concordium/web-sdk";
 import { z } from "zod";
 import { nomineeCommitment, sameHash, type CommittedAttribute } from "./commitment.js";
 import type { EstateView } from "./contract.js";
+import { declineRecord, sha256hex, type FallbackChoice } from "./fallback.js";
+import type { ActionEntry } from "./heirChat.js";
 
 export interface EstateRef {
   index: bigint;
@@ -75,7 +77,9 @@ export type ClaimRefusal =
   | "heir-is-owner-or-executor"
   | "credential-expired"
   | "estate-settled"
-  | "check-in-not-missed";
+  | "check-in-not-missed"
+  | "no-fallback"
+  | "item-declined";
 
 export class ClaimRefused extends Error {
   constructor(readonly reason: ClaimRefusal, detail?: string) {
@@ -84,7 +88,41 @@ export class ClaimRefused extends Error {
   }
 }
 
+export type ClaimPurpose = "claim" | "decline";
+
+/**
+ * Declines, and the fallbacks they lead to. Without these deps a decline is
+ * refused with no-fallback and every valuable is claimable by its own heir only.
+ */
+export interface DeclineDeps {
+  /** The owner's choice in force (anchored on-chain) for the heir behind this commitment. */
+  fallback(estate: EstateRef, itemCommitment: Uint8Array): { choice: FallbackChoice; recordHash: string } | undefined;
+  /** A recorded decline of this valuable, with the fallback it followed. */
+  declined(estate: EstateRef, itemId: number): { choice: FallbackChoice } | undefined;
+  /** Records a decline once; false if the valuable was already declined. */
+  putDecline(estate: EstateRef, itemId: number, fallbackRecordHash: string, declineTx: string, at: number): boolean;
+  /** Registers a 32-byte hash on-chain; returns the transaction. */
+  anchor(hash: Uint8Array): Promise<string>;
+  logAction(e: ActionEntry): void;
+  /** Told after a decline, so whoever the valuable now goes to can be let know. */
+  onDeclined?(estate: EstateRef, itemId: number): void;
+}
+
+export interface DeclineResult {
+  declined: true;
+  requestAnchorTx: string;
+  auditAnchorTx: string;
+  declineTx: string;
+  /** Where the valuable goes now. */
+  fallback: FallbackChoice["kind"];
+  /** Present when the fallback could be attested at once (a charity, or another heir who already proved their ID). */
+  attestTx?: string;
+}
+
 interface PendingClaim {
+  purpose: ClaimPurpose;
+  /** The commitment the proof must match: the heir's own, or the fallback heir's after a decline. */
+  claimant: Uint8Array;
   estate: EstateRef;
   itemId: number;
   attribute: CommittedAttribute;
@@ -131,30 +169,59 @@ export class ClaimService {
     private readonly now: () => number = Date.now,
     private readonly onAttested: (estate: EstateRef) => void = () => {},
     private readonly issueAccess?: (estate: EstateRef, itemId: number, heir: string) => string,
+    private readonly declines?: DeclineDeps,
   ) {}
 
-  /** Step 1: anchor a proof request asking the heir to reveal the committed attribute. */
-  async startClaim(estate: EstateRef, itemId: number, connectionId: string): Promise<{ claimId: string; request: unknown; anchorTx: string }> {
+  /**
+   * Whose proof a valuable needs now: its heir's, or after a decline the backup
+   * heir's or the other heir's. Undefined after a decline to a charity, which
+   * is attested at once and claimable by nobody.
+   */
+  claimantOf(estate: EstateRef, item: { id: number; nomineeCommitment: Uint8Array }): Uint8Array | undefined {
+    const d = this.declines?.declined(estate, item.id);
+    if (!d) return item.nomineeCommitment;
+    return d.choice.kind === "charity" ? undefined : new Uint8Array(Buffer.from(d.choice.commitmentHex, "hex"));
+  }
+
+  /** Step 1: anchor a proof request asking the heir (or fallback heir) to reveal the committed attribute. To decline, purpose is "decline". */
+  async startClaim(estate: EstateRef, itemId: number, connectionId: string, purpose: ClaimPurpose = "claim"): Promise<{ claimId: string; request: unknown; anchorTx: string }> {
     const view = await this.chain.readEstate(estate);
     const item = this.checkClaimable(view, itemId);
-    const secret = this.secrets.get(estate, item.nomineeCommitment);
+    const claimant = this.claimantOf(estate, item);
+    if (!claimant) throw new ClaimRefused("item-declined");
+    if (purpose === "decline") {
+      // One decline per valuable, by its own heir, and only with a fallback the owner set and anchored.
+      if (this.declines?.declined(estate, itemId)) throw new ClaimRefused("item-declined");
+      if (!this.declines?.fallback(estate, item.nomineeCommitment)) throw new ClaimRefused("no-fallback");
+    }
+    const secret = this.secrets.get(estate, claimant);
     if (!secret) throw new ClaimRefused("no-secret");
     const claimId = randomUUID();
     const { request, anchorTx } = await this.chain.anchorRequest({
       nonce: new Uint8Array(randomBytes(32)),
       connectionId,
       resourceId: this.resourceId,
-      contextString: `Balcon claim: estate <${estate.index},${estate.subindex}> item ${itemId}`,
+      contextString: `Balcon ${purpose}: estate <${estate.index},${estate.subindex}> item ${itemId}`,
       attribute: secret.attribute,
     });
-    this.pending.set(claimId, { estate, itemId, attribute: secret.attribute, request, anchorTx, expiresAt: this.now() + CLAIM_TTL_MS, used: false });
+    this.pending.set(claimId, { purpose, claimant, estate, itemId, attribute: secret.attribute, request, anchorTx, expiresAt: this.now() + CLAIM_TTL_MS, used: false });
     return { claimId, request, anchorTx };
   }
 
-  /** Step 2: check the heir's presentation and, only if every rule holds, attest on-chain. */
+  /** Step 2 of a claim: check the presentation and, only if every rule holds, attest on-chain. */
   async completeClaim(claimId: string, presentation: unknown): Promise<ClaimResult> {
+    return this.complete(claimId, presentation, "claim") as Promise<ClaimResult>;
+  }
+
+  /** Step 2 of a decline: the same checks, then the decline is recorded and the owner's fallback followed. */
+  async completeDecline(claimId: string, presentation: unknown): Promise<DeclineResult> {
+    return this.complete(claimId, presentation, "decline") as Promise<DeclineResult>;
+  }
+
+  private async complete(claimId: string, presentation: unknown, purpose: ClaimPurpose): Promise<ClaimResult | DeclineResult> {
     const claim = this.pending.get(claimId);
-    if (!claim) throw new ClaimRefused("unknown-claim");
+    // A claim's proof cannot complete a decline, nor the other way round.
+    if (!claim || claim.purpose !== purpose) throw new ClaimRefused("unknown-claim");
     if (claim.used) throw new ClaimRefused("claim-used");
     if (this.now() > claim.expiresAt) throw new ClaimRefused("claim-expired");
     // One presentation per request, whatever the outcome: a refused proof
@@ -174,12 +241,15 @@ export class ClaimService {
     const value = cred.revealed[claim.attribute];
     if (value === undefined) throw new ClaimRefused("attribute-missing");
 
-    // Fresh read: the owner may have checked in since the claim started.
+    // Fresh read: the owner may have checked in, or the valuable been declined, since the claim started.
     const view = await this.chain.readEstate(claim.estate);
     const item = this.checkClaimable(view, claim.itemId);
-    const secret = this.secrets.get(claim.estate, item.nomineeCommitment);
+    const claimant = this.claimantOf(claim.estate, item);
+    if (!claimant || !sameHash(claimant, claim.claimant)) throw new ClaimRefused("item-declined");
+    if (claim.purpose === "decline" && this.declines?.declined(claim.estate, claim.itemId)) throw new ClaimRefused("item-declined");
+    const secret = this.secrets.get(claim.estate, claimant);
     if (!secret || secret.attribute !== claim.attribute) throw new ClaimRefused("no-secret");
-    if (!sameHash(nomineeCommitment(secret.salt, claim.attribute, value), item.nomineeCommitment)) {
+    if (!sameHash(nomineeCommitment(secret.salt, claim.attribute, value), claimant)) {
       throw new ClaimRefused("no-match");
     }
 
@@ -192,12 +262,49 @@ export class ClaimService {
       throw new ClaimRefused("heir-is-owner-or-executor");
     }
 
+    if (claim.purpose === "decline") return this.decline(claim, view, item, check.auditRecord);
+
     const { anchorTx: auditAnchorTx, anchorHash } = await this.chain.anchorAuditRecord(check.auditRecord);
     const attestTx = await this.chain.attestClaim(claim.estate, claim.itemId, heir, anchorHash);
     this.onAttested(claim.estate);
     const heir58 = AccountAddress.toBase58(heir);
     const accessToken = this.issueAccess?.(claim.estate, claim.itemId, heir58);
     return { heir: heir58, requestAnchorTx: claim.anchorTx, auditAnchorTx, attestTx, ...(accessToken ? { accessToken } : {}) };
+  }
+
+  /**
+   * The heir proved who they are and declines. The proof check is anchored as
+   * for a claim, then the decline itself, naming the fallback record it
+   * follows. A charity, or another heir who already proved their ID for one of
+   * their own valuables, is attested at once; a backup heir, or another heir
+   * who has not, proves their ID for this valuable. Either way the waiting
+   * period runs from that attestation, as for any claim.
+   */
+  private async decline(claim: PendingClaim, view: EstateView, item: EstateView["items"][number], auditRecord: unknown): Promise<DeclineResult> {
+    const d = this.declines;
+    const fallback = d?.fallback(claim.estate, item.nomineeCommitment);
+    if (!d || !fallback) throw new ClaimRefused("no-fallback");
+    const { anchorTx: auditAnchorTx, anchorHash } = await this.chain.anchorAuditRecord(auditRecord);
+    const record = declineRecord(claim.estate, claim.itemId, Buffer.from(item.nomineeCommitment).toString("hex"), Buffer.from(anchorHash).toString("hex"), fallback.recordHash);
+    const declineHash = new Uint8Array(Buffer.from(sha256hex(record), "hex"));
+    const declineTx = await d.anchor(declineHash);
+    if (!d.putDecline(claim.estate, claim.itemId, fallback.recordHash, declineTx, this.now())) throw new ClaimRefused("item-declined");
+    d.logAction({ estate: claim.estate, itemId: claim.itemId, action: "decline", outputHash: sha256hex(record), wording: "rule", model: null, at: this.now() });
+
+    const c = fallback.choice;
+    let to: AccountAddress.Type | undefined;
+    if (c.kind === "charity") to = AccountAddress.fromBase58(c.account);
+    else if (c.kind === "other-heir") {
+      const other = new Uint8Array(Buffer.from(c.commitmentHex, "hex"));
+      to = view.items.find((i) => i.attestation && sameHash(i.nomineeCommitment, other))?.attestation?.heir;
+    }
+    let attestTx: string | undefined;
+    if (to) {
+      attestTx = await this.chain.attestClaim(claim.estate, claim.itemId, to, declineHash);
+      this.onAttested(claim.estate);
+    }
+    d.onDeclined?.(claim.estate, claim.itemId);
+    return { declined: true, requestAnchorTx: claim.anchorTx, auditAnchorTx, declineTx, fallback: c.kind, ...(attestTx ? { attestTx } : {}) };
   }
 
   /**

@@ -13,6 +13,7 @@ import { SpendCapReached } from "./spendCap.js";
 import { AuthRefused, WalletSignature, clearedSessionCookie, readSessionCookie, sessionCookie, type AuthService } from "./auth.js";
 import { NomineeBody, createNominee, type NomineeDeps } from "./nominees.js";
 import { NoteBody, uploadNote, type NoteDeps } from "./notes.js";
+import { FallbackBody, type FallbackRefusal } from "./fallback.js";
 import type { EstateJson, TxJson } from "./reads.js";
 import { PAYMENT_HEADERS, encodeHeader, type YearOutcome, type yearStatus } from "./x402.js";
 import type { HandoverPlan, HandoverRefusal } from "./handover.js";
@@ -68,6 +69,11 @@ export interface AppDeps {
   handover(token: string): Promise<{ ok: true; plan: HandoverPlan } | { ok: false; reason: HandoverRefusal }>;
   paperwork(token: string, document: (typeof PAPERWORK_DOCUMENTS)[number]): Promise<{ ok: true; draft: PaperworkDraft } | { ok: false; reason: HandoverRefusal | "document-not-for-this-valuable" }>;
   heirChat(token: string, question: string): Promise<{ ok: true; answer: ChatAnswer } | { ok: false; reason: HandoverRefusal | "rate-limited" | "bad-question" }>;
+  /** If they decline: the owner's choices per heir. Optional so tests can leave it out. */
+  fallbacks?: {
+    set(sessionAccount: string | undefined, estate: { index: bigint; subindex: bigint }, body: z.infer<typeof FallbackBody>): Promise<{ ok: true; recordHash: string; record: string } | { ok: false; reason: FallbackRefusal }>;
+    list(estate: { index: bigint; subindex: bigint }): { heir: string; record: string; recordHash: string; anchorTx: string | null }[];
+  };
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
@@ -144,6 +150,35 @@ export function createApp(deps: AppDeps) {
   app.post("/api/claims/complete", async (req, res) => {
     const body = parse(CompleteClaimBody, req.body);
     res.json(await deps.claims.completeClaim(body.claimId, body.presentation));
+  });
+
+  // Declining: the same ID proof as a claim, under its own request, so a claim's proof cannot decline.
+  app.post("/api/declines/start", async (req, res) => {
+    const body = parse(StartClaimBody, req.body);
+    const r = await deps.claims.startClaim(body.estate, body.itemId, body.connectionId, "decline");
+    res.set("Cache-Control", "no-store").json(wire({ claimId: r.claimId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/declines/complete", async (req, res) => {
+    const body = parse(CompleteClaimBody, req.body);
+    res.set("Cache-Control", "no-store").json(await deps.claims.completeDecline(body.claimId, body.presentation));
+  });
+
+  // The owner's "If they decline" choice for one heir; its SHA-256 is anchored on-chain.
+  app.post("/api/estates/:index/:subindex/fallbacks", async (req, res) => {
+    if (!deps.fallbacks) throw new HttpError(404, "not-found");
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    const body = parse(FallbackBody, req.body);
+    const r = await deps.fallbacks.set(deps.auth.sessionAccount(readSessionCookie(req.get("cookie"))), estate, body);
+    if (!r.ok) throw new HttpError(r.reason === "not-logged-in" ? 401 : r.reason === "rate-limited" ? 429 : r.reason === "not-a-balcon-estate" ? 404 : r.reason === "not-owner" || r.reason === "year-lapsed" ? 403 : 422, r.reason);
+    res.set("Cache-Control", "no-store").json({ recordHash: r.recordHash, record: r.record });
+  });
+
+  // Anyone may read the choices, recompute each hash and find it on-chain. Commitments only: no names, no numbers.
+  app.get("/api/estates/:index/:subindex/fallbacks", (req, res) => {
+    if (!deps.fallbacks) throw new HttpError(404, "not-found");
+    const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
+    res.set("Cache-Control", "no-store").json({ fallbacks: deps.fallbacks.list(estate) });
   });
 
   app.post("/api/lookup/start", async (req, res) => {

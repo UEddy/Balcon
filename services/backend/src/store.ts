@@ -16,6 +16,31 @@ import type { WebAuthnCredential } from "@simplewebauthn/server";
 import { createHash } from "node:crypto";
 import type { AccessStore, HeirAccess } from "./handover.js";
 import type { TopUpRecord } from "./topUp.js";
+
+/** Who a Telegram chat is linked to: an estate's owner, or the heir behind one commitment. */
+export interface TelegramSlot {
+  role: "heir" | "owner";
+  estate: EstateRef;
+  commitment?: Uint8Array;
+}
+
+export interface FallbackRow {
+  itemCommitment: Uint8Array;
+  record: string;
+  recordHash: string;
+  anchorTx: string | undefined;
+  at: number;
+}
+
+interface FallbackDbRow {
+  item_commitment: Uint8Array;
+  record: string;
+  record_hash: string;
+  anchor_tx: string | null;
+  at: number;
+}
+
+const fallbackRow = (r: FallbackDbRow): FallbackRow => ({ itemCommitment: new Uint8Array(r.item_commitment), record: r.record, recordHash: r.record_hash, anchorTx: r.anchor_tx ?? undefined, at: r.at });
 import type { ActionEntry } from "./heirChat.js";
 
 export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore, AccessStore {
@@ -103,6 +128,52 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         amount_micro_ccd TEXT NOT NULL,
         at INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS fallback_choice (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        item_commitment BLOB NOT NULL CHECK (length(item_commitment) = 32),
+        seq INTEGER NOT NULL,
+        record TEXT NOT NULL,
+        record_hash TEXT NOT NULL,
+        anchor_tx TEXT,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex, item_commitment, seq)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS item_decline (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        item_id INTEGER NOT NULL,
+        fallback_record_hash TEXT NOT NULL,
+        decline_tx TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex, item_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS telegram_link_token (
+        token_hash TEXT PRIMARY KEY,
+        role TEXT NOT NULL CHECK (role IN ('heir', 'owner')),
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        commitment BLOB,
+        expires_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS telegram_chat (
+        role TEXT NOT NULL CHECK (role IN ('heir', 'owner')),
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        commitment BLOB NOT NULL,
+        chat_id TEXT NOT NULL,
+        PRIMARY KEY (role, estate_index, estate_subindex, commitment, chat_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS telegram_sent (
+        key TEXT PRIMARY KEY,
+        at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS a2a_payment (
+        tx_hash TEXT PRIMARY KEY,
+        badge TEXT NOT NULL,
+        amount_micro_ccd TEXT NOT NULL,
+        at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS opened_claims (
         estate_index TEXT NOT NULL,
         estate_subindex TEXT NOT NULL,
@@ -115,7 +186,8 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
   }
 
   /**
-   * The action log also holds sponsor top-ups and claims the agent opened. A
+   * The action log also holds sponsor top-ups, claims the agent opened,
+   * declines and answers to other agents. A
    * log made before that only allowed heir chat and paperwork rows, each about
    * one valuable; it is rebuilt once, keeping every row and its hashes.
    */
@@ -126,7 +198,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         estate_index TEXT,
         estate_subindex TEXT,
         item_id INTEGER,
-        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims')),
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status')),
         output_hash TEXT NOT NULL,
         wording TEXT NOT NULL,
         model TEXT,
@@ -138,7 +210,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db.exec(`CREATE TABLE agent_log ${table};`);
       return;
     }
-    if (existing.includes("'sponsor-top-up'")) return;
+    if (existing.includes("'a2a-status'")) return;
     this.db.exec(`
       BEGIN;
       CREATE TABLE agent_log_next ${table};
@@ -387,10 +459,118 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
     }));
   }
 
-  /** Every fee counted so far: setup fees and years, in microCCD. */
+  /** Every fee counted so far, in microCCD: setup fees, years, and other agents' status questions. */
   feesEarned(): bigint {
-    const rows = this.db.prepare("SELECT amount_micro_ccd FROM year_payment").all() as { amount_micro_ccd: string }[];
+    const rows = this.db.prepare("SELECT amount_micro_ccd FROM year_payment UNION ALL SELECT amount_micro_ccd FROM a2a_payment").all() as { amount_micro_ccd: string }[];
     return rows.reduce((sum, r) => sum + BigInt(r.amount_micro_ccd), 0n);
+  }
+
+  // Fallbacks: what happens to a valuable if its heir declines.
+
+  /** Adds a new version of the owner's choice for one heir's valuable; the latest anchored one is in force. */
+  putFallback(estate: EstateRef, itemCommitment: Uint8Array, record: string, recordHash: string, at: number): void {
+    const e = [String(estate.index), String(estate.subindex)];
+    const seq = ((this.db.prepare("SELECT max(seq) AS m FROM fallback_choice WHERE estate_index = ? AND estate_subindex = ? AND item_commitment = ?").get(...e, itemCommitment) as { m: number | null }).m ?? 0) + 1;
+    this.db.prepare("INSERT INTO fallback_choice VALUES (?, ?, ?, ?, ?, ?, NULL, ?)").run(...e, itemCommitment, seq, record, recordHash, at);
+  }
+
+  setFallbackAnchor(recordHash: string, anchorTx: string): void {
+    this.db.prepare("UPDATE fallback_choice SET anchor_tx = ? WHERE record_hash = ? AND anchor_tx IS NULL").run(anchorTx, recordHash);
+  }
+
+  /** Choices not yet anchored, oldest first. */
+  unanchoredFallbacks(): { recordHash: string }[] {
+    return (this.db.prepare("SELECT record_hash FROM fallback_choice WHERE anchor_tx IS NULL ORDER BY at").all() as { record_hash: string }[]).map((r) => ({ recordHash: r.record_hash }));
+  }
+
+  /** The latest anchored choice for one heir's valuable, or the latest one at all with anchored: false. */
+  fallback(estate: EstateRef, itemCommitment: Uint8Array): FallbackRow | undefined {
+    const e = [String(estate.index), String(estate.subindex)];
+    const r = (this.db.prepare("SELECT * FROM fallback_choice WHERE estate_index = ? AND estate_subindex = ? AND item_commitment = ? AND anchor_tx IS NOT NULL ORDER BY seq DESC LIMIT 1").get(...e, itemCommitment) ??
+      this.db.prepare("SELECT * FROM fallback_choice WHERE estate_index = ? AND estate_subindex = ? AND item_commitment = ? ORDER BY seq DESC LIMIT 1").get(...e, itemCommitment)) as FallbackDbRow | undefined;
+    return r && fallbackRow(r);
+  }
+
+  /** Every heir's latest choice in one estate, for anyone to check against the chain. */
+  fallbacks(estate: EstateRef): FallbackRow[] {
+    const rows = this.db
+      .prepare("SELECT f.* FROM fallback_choice f WHERE estate_index = ? AND estate_subindex = ? AND seq = (SELECT max(seq) FROM fallback_choice g WHERE g.estate_index = f.estate_index AND g.estate_subindex = f.estate_subindex AND g.item_commitment = f.item_commitment) ORDER BY at")
+      .all(String(estate.index), String(estate.subindex)) as unknown as FallbackDbRow[];
+    return rows.map(fallbackRow);
+  }
+
+  /** Records a decline once; false if this valuable was already declined. */
+  putDecline(estate: EstateRef, itemId: number, fallbackRecordHash: string, declineTx: string, at: number): boolean {
+    const r = this.db.prepare("INSERT OR IGNORE INTO item_decline VALUES (?, ?, ?, ?, ?, ?)").run(String(estate.index), String(estate.subindex), itemId, fallbackRecordHash, declineTx, at);
+    return r.changes === 1;
+  }
+
+  decline(estate: EstateRef, itemId: number): { fallbackRecordHash: string; declineTx: string; at: number } | undefined {
+    const r = this.db
+      .prepare("SELECT fallback_record_hash, decline_tx, at FROM item_decline WHERE estate_index = ? AND estate_subindex = ? AND item_id = ?")
+      .get(String(estate.index), String(estate.subindex), itemId) as { fallback_record_hash: string; decline_tx: string; at: number } | undefined;
+    return r && { fallbackRecordHash: r.fallback_record_hash, declineTx: r.decline_tx, at: r.at };
+  }
+
+  /** The fallback record a decline used, by its hash. */
+  fallbackByHash(recordHash: string): FallbackRow | undefined {
+    const r = this.db.prepare("SELECT * FROM fallback_choice WHERE record_hash = ? LIMIT 1").get(recordHash) as FallbackDbRow | undefined;
+    return r && fallbackRow(r);
+  }
+
+  // Telegram: one-time link tokens (only their SHA-256) and linked chat ids. No names, no numbers.
+
+  putTelegramToken(tokenHash: string, t: TelegramSlot & { expiresAt: number }): void {
+    this.db
+      .prepare("INSERT INTO telegram_link_token VALUES (?, ?, ?, ?, ?, ?)")
+      .run(tokenHash, t.role, String(t.estate.index), String(t.estate.subindex), t.commitment ?? null, t.expiresAt);
+  }
+
+  /** Uses a link token once: returns its slot and deletes it, or undefined if unknown or expired. */
+  takeTelegramToken(tokenHash: string, now: number): TelegramSlot | undefined {
+    const r = this.db.prepare("SELECT * FROM telegram_link_token WHERE token_hash = ?").get(tokenHash) as
+      | { role: "heir" | "owner"; estate_index: string; estate_subindex: string; commitment: Uint8Array | null; expires_at: number }
+      | undefined;
+    this.db.prepare("DELETE FROM telegram_link_token WHERE token_hash = ? OR expires_at < ?").run(tokenHash, now);
+    if (!r || r.expires_at < now) return undefined;
+    return { role: r.role, estate: { index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }, ...(r.commitment ? { commitment: new Uint8Array(r.commitment) } : {}) };
+  }
+
+  linkTelegramChat(slot: TelegramSlot, chatId: string): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO telegram_chat VALUES (?, ?, ?, ?, ?)")
+      .run(slot.role, String(slot.estate.index), String(slot.estate.subindex), slot.commitment ?? new Uint8Array(0), chatId);
+  }
+
+  /** Removes every link of one chat (the person sent /stop). */
+  unlinkTelegramChat(chatId: string): number {
+    return Number(this.db.prepare("DELETE FROM telegram_chat WHERE chat_id = ?").run(chatId).changes);
+  }
+
+  telegramChats(slot: TelegramSlot): string[] {
+    return (
+      this.db
+        .prepare("SELECT chat_id FROM telegram_chat WHERE role = ? AND estate_index = ? AND estate_subindex = ? AND commitment = ?")
+        .all(slot.role, String(slot.estate.index), String(slot.estate.subindex), slot.commitment ?? new Uint8Array(0)) as { chat_id: string }[]
+    ).map((r) => r.chat_id);
+  }
+
+  /** Estates with at least one linked chat. */
+  telegramEstates(): EstateRef[] {
+    const rows = this.db.prepare("SELECT DISTINCT estate_index, estate_subindex FROM telegram_chat").all() as { estate_index: string; estate_subindex: string }[];
+    return rows.map((r) => ({ index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }));
+  }
+
+  /** Marks a message as sent once; false if it was already sent. */
+  markTelegramSent(key: string, at: number): boolean {
+    return this.db.prepare("INSERT OR IGNORE INTO telegram_sent VALUES (?, ?)").run(key, at).changes === 1;
+  }
+
+  // Answers to other agents, paid over x402: each payment counts once.
+
+  /** Counts a payment once; false if it was already used. */
+  useA2aPayment(txHash: string, badge: string, amountMicroCcd: bigint, at: number): boolean {
+    return this.db.prepare("INSERT OR IGNORE INTO a2a_payment VALUES (?, ?, ?, ?)").run(txHash.toLowerCase(), badge, amountMicroCcd.toString(), at).changes === 1;
   }
 
   /** What the executor has sent the sponsor from its fees, in all or on one UTC day. */

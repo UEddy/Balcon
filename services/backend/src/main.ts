@@ -27,6 +27,7 @@ import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
 import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
+import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
 
 const RELEASE_EVERY_MS = 30_000;
 const PRUNE_NOTES_EVERY_MS = 3_600_000;
@@ -49,6 +50,17 @@ async function main(): Promise<void> {
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
   const chain = new NodeChain(grpc, executor, (fee, what) => spendCap.reserve(fee, what));
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
+  // The owner's "If they decline" choices are anchored on-chain; each fee is reserved against the daily cap.
+  let anchoringFallbacks = false;
+  const anchorFallbacksNow = async () => {
+    if (anchoringFallbacks) return;
+    anchoringFallbacks = true;
+    try {
+      await anchorFallbacks({ store, anchor: (hash) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "fallback anchor")), log: (line) => console.log(line) });
+    } finally {
+      anchoringFallbacks = false;
+    }
+  };
   const claims = new ClaimService(
     chain,
     store,
@@ -56,6 +68,11 @@ async function main(): Promise<void> {
     Date.now,
     (estate) => store.watch(estate),
     (estate, itemId, heir) => issueAccess(store, { estate, itemId, heir }, Date.now()),
+    {
+      ...storeDeclines(store),
+      anchor: (hash) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "decline anchor")),
+      logAction: (e) => store.logAction(e),
+    },
   );
   // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
   const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
@@ -65,6 +82,7 @@ async function main(): Promise<void> {
     resourceId: config.BALCON_APP_ORIGIN,
     limit: () => lookupLimiter.take("lookup"),
     dailyLimit: 300,
+    claimant: (estate, item) => claims.claimantOf(estate, item),
     log: (line) => console.log(line),
   });
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
@@ -141,8 +159,28 @@ async function main(): Promise<void> {
     now: Date.now,
   };
 
+  const fallbackLimiter = new RateLimiter(60, 2000, 3_600_000);
   const app = createApp({
     claims,
+    fallbacks: {
+      set: (account, estate, body) =>
+        setFallback(
+          {
+            estateOwner,
+            executor: executor.address,
+            yearActive: ownerYearActive,
+            knowsCommitment: (e, c) => store.get(e, c) !== undefined,
+            putFallback: (e, c, record, hash, at) => store.putFallback(e, c, record, hash, at),
+            anchorSoon: () => void anchorFallbacksNow(),
+            limit: (key) => fallbackLimiter.take(key),
+            now: Date.now,
+          },
+          account,
+          estate,
+          body,
+        ),
+      list: (estate) => fallbackJson(store.fallbacks(estate)),
+    },
     lookup,
     handover: (token) => handoverPlan(handoverDeps, token),
     paperwork: (token, document) => paperworkDraft({ ...handoverDeps, logAction: (e) => store.logAction(e) }, token, document),
@@ -174,7 +212,7 @@ async function main(): Promise<void> {
       }),
       estate: async (estate) => {
         if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
-        return estateJson(estate, await sponsor.readEstate(estate));
+        return estateJson(estate, await sponsor.readEstate(estate), (itemId) => store.decline(estate, itemId) !== undefined);
       },
       tx: (hash) => txJson(grpc, hash),
     },
@@ -229,6 +267,7 @@ async function main(): Promise<void> {
     now: Date.now,
     log: (line: string) => console.log(line),
   };
+  const fallbackAnchorLoop = setInterval(() => void anchorFallbacksNow(), FALLBACK_ANCHOR_EVERY_MS);
   const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
 
   // The agent opens claims itself once a check-in deadline has passed; the heir's button stays as a fallback.
@@ -283,6 +322,7 @@ async function main(): Promise<void> {
     clearInterval(releaseLoop);
     clearInterval(pruneLoop);
     clearInterval(logAnchorLoop);
+    clearInterval(fallbackAnchorLoop);
     clearInterval(autoOpenLoop);
     if (topUpLoop) clearInterval(topUpLoop);
     server.close(() => {
