@@ -74,6 +74,7 @@ function Outro() {
       <Mark p={draw} size={260} />
       <div style={{ fontFamily: SERIF, fontSize: 96, lineHeight: 1.05, marginTop: 56, opacity: line, translate: `0 ${(1 - line) * 24}px` }}>
         {L.title} <em style={{ color: T.brassDeep }}>{L.titleEm}</em>
+        {L.titleEnd}
       </div>
       <div style={{ fontFamily: MONO, fontSize: 34, letterSpacing: "0.04em", color: T.ink, marginTop: 44, opacity: url }}>trybalcon.vercel.app</div>
     </Stage>

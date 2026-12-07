@@ -36,7 +36,7 @@ Plain and warm, one calm voice, no music under the words. Generate each line as 
 
 ### Balcon, 2:15 to 2:30
 
-- **2:17.5** `vo17`: "Balcon. What you leave behind finds its way home."
+- **2:17.5** `vo17`: "Balcon. Everything you leave reaches the right person."
 
 ## Pictures
 
@@ -68,7 +68,7 @@ Each clip sits in a browser window (desktop) or a phone frame, with a caption na
 
 ### Balcon, 2:15 to 2:30
 
-- 2:15 The loop mark draws itself, then "What you leave behind finds its way home." and trybalcon.vercel.app.
+- 2:15 The loop mark draws itself, then "Everything you leave reaches the right person." and trybalcon.vercel.app.
 
 ## Recordings to capture
 
