@@ -10,13 +10,15 @@ const WalletRoutes = lazy(() => import("./walletRoutes"));
 const WALLET_PATHS = new Set(["/app", "/heir", "/idtest", "/agent"]);
 
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
+// Every address under /app is the owner dashboard (one view each).
+const walletPath = path.startsWith("/app/") ? "/app" : path;
 
 function Page() {
   if (path === "/judges") return <JudgesPage />;
-  if (WALLET_PATHS.has(path)) {
+  if (WALLET_PATHS.has(walletPath)) {
     return (
       <Suspense fallback={<main aria-busy="true"><p>{COPY.loading}</p></main>}>
-        <WalletRoutes path={path as "/app"} />
+        <WalletRoutes path={walletPath as "/app"} />
       </Suspense>
     );
   }

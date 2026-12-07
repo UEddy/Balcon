@@ -65,6 +65,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = window.location.pathname;
   // Inside the app (owner dashboard, heir page and the rest) the person has already started.
   const showStart = path === "/" || path === "/judges";
+  // The owner dashboard is an app: no site footer inside it.
+  const inApp = path === "/app" || path.startsWith("/app/");
   return (
     <div className="shell">
       <header className="topbar">
@@ -84,7 +86,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {children}
-      <footer className="footer">
+      {!inApp && <footer className="footer">
         <div className="footer-inner">
           <div className="footer-brand">
             <a className="brand" href="/" aria-label={COPY.nav.home}>
@@ -112,7 +114,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <p>{F.copyright}</p>
           </div>
         </div>
-      </footer>
+      </footer>}
     </div>
   );
 }

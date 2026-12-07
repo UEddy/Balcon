@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
@@ -6,7 +6,7 @@ import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
 import { createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey, saveMap, sessionAccount, yearStatus, type AppConfig, type EstateRef, type FlowWallet, type YearStatus } from "../estate/flows";
 import { ed25519Supported } from "../heartbeat/deviceKey";
-import { MapEditor, toNewItems, type DraftItem } from "./MapEditor";
+import { MapEditor, commitPending, commitTo, keepPending, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
 import { Arrow } from "../ui/GetStarted";
 import { LetThemKnow, TelegramReminders } from "./LetThemKnow";
@@ -15,6 +15,9 @@ import { SectionNav } from "../ui/SectionNav";
 import { ShortcutsHelp, type ShortcutsHelpHandle } from "./ShortcutsHelp";
 import { useShortcuts } from "./shortcuts";
 import { InstallHint } from "../ui/InstallHint";
+import { CHECKIN_PRESETS, DEFAULT_ONE_TAP, DurationError, ONE_TAP_MAX, ONE_TAP_MIN, WAITING_PRESETS, choiceMs, presetsFor, validOneTap, type DurationChoice } from "./durations";
+import { followLink, navigate, routePath, useRoute, type Step, type View } from "./routes";
+import { DurationPicker, StepActions, Stepper, choiceText } from "./Setup";
 
 export interface EstateJson {
   owner: string;
@@ -29,53 +32,44 @@ export interface EstateJson {
   maxHeartbeatStreak: number;
 }
 
-type DurationUnit = keyof typeof UNIT_MS;
-/** Durations can be set in minutes for the testnet demo (3-minute check-ins, 2-minute waiting period). */
-const UNIT_MS = { minutes: 60_000n, hours: 3_600_000n, days: 86_400_000n } as const;
-const durationMs = (value: string, unit: DurationUnit) => {
-  if (!/^\d{1,6}$/.test(value) || Number(value) < 1) throw new Error(COPY.owner.wholeNumber);
-  return BigInt(value) * UNIT_MS[unit];
-};
-const unitSelect = (value: DurationUnit, onChange: (u: DurationUnit) => void, label: string) => (
-  <select value={value} onChange={(e) => onChange(e.target.value as DurationUnit)} aria-label={label}>
-    {(Object.keys(UNIT_MS) as DurationUnit[]).map((u) => (
-      <option key={u} value={u}>
-        {COPY.units[u]}
-      </option>
-    ))}
-  </select>
-);
+/** The setup's choices, kept while the owner moves between its steps. */
+interface Plan {
+  checkin: DurationChoice;
+  waiting: DurationChoice;
+  oneTap: string;
+}
+
 const webauthn = { startRegistration, startAuthentication };
 const storeKey = (account: string) => `balcon:estate:testnet:${account}`;
+/** An account address in short form, for the one place it is shown. */
+export const shortAddress = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+const N = COPY.appNav;
+const S = COPY.setup;
+const viewPath = (view: View) => routePath({ kind: "view", view });
+const stepPath = (step: Step) => routePath({ kind: "setup", step });
 
-/** The owner dashboard. */
+/** The owner dashboard: a short guided setup the first time, then one view per address. */
 export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const state = useWallet(wallet);
+  const route = useRoute();
   const account = state.status === "connected" && state.onTestnet ? state.account : undefined;
   const [config, setConfig] = useState<AppConfig>();
   const [estate, setEstate] = useState<EstateRef>();
+  // The account whose saved set has been looked up in this browser.
+  const [checkedFor, setCheckedFor] = useState<string>();
   const [view, setView] = useState<EstateJson>();
   const [year, setYear] = useState<YearStatus>();
   const [session, setSession] = useState<string>();
   const [draft, setDraft] = useState<DraftItem[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [plan, setPlan] = useState<Plan>({ checkin: { kind: "preset", id: "month" }, waiting: { kind: "preset", id: "week" }, oneTap: String(DEFAULT_ONE_TAP) });
   const [busy, setBusy] = useState("");
+  const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [days, setDays] = useState({ checkin: "30", checkinUnit: "days" as DurationUnit, challenge: "7", challengeUnit: "days" as DurationUnit, streak: "3" });
-  const help = useRef<ShortcutsHelpHandle>(null);
-  useShortcuts((s) => {
-    if (s === "help") {
-      help.current?.open();
-      return true;
-    }
-    const target = document.querySelector<HTMLElement>(`[data-shortcut="${s}"]:not(:disabled)`);
-    if (!target) return false;
-    target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    if (s === "checkin") target.click();
-    else target.focus({ preventScroll: true });
-    return true;
-  });
   const [openIndex, setOpenIndex] = useState("");
+  const [copied, setCopied] = useState(false);
+  const help = useRef<ShortcutsHelpHandle>(null);
 
   const flowWallet: FlowWallet = {
     account: () => wallet.account(),
@@ -94,9 +88,10 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
       const m = await f();
       if (m) setMessage(m);
     } catch (e) {
-      setError(errorText(e));
+      setError(e instanceof DurationError ? COPY.owner.wholeNumber : errorText(e));
     } finally {
       setBusy("");
+      setProgress("");
     }
   };
 
@@ -118,39 +113,88 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   useEffect(() => {
     if (!account) return;
     const saved = localStorage.getItem(storeKey(account));
-    if (saved) setEstate(JSON.parse(saved) as EstateRef);
+    setEstate(saved ? (JSON.parse(saved) as EstateRef) : undefined);
+    setCheckedFor(account);
   }, [account]);
 
   useEffect(() => {
     if (estate) void refresh(estate).catch((e: unknown) => setError(errorText(e)));
   }, [estate, refresh]);
 
-  const choose = (e: EstateRef) => {
-    if (account) localStorage.setItem(storeKey(account), JSON.stringify(e));
-    setEstate(e);
-    setDraft([]);
+  // /app opens the setup the first time, and Valuables once something is set up.
+  // A finished setup's addresses lead to Valuables too.
+  useEffect(() => {
+    if (!account || checkedFor !== account || busy) return;
+    if (route.kind === "home") navigate(estate ? viewPath("valuables") : stepPath("payment"), { replace: true });
+    else if (route.kind === "setup" && estate) navigate(viewPath("valuables"), { replace: true });
+  }, [route, account, checkedFor, estate, busy]);
+
+  // A message belongs to the screen it was shown on, except where Balcon itself
+  // moves on after finishing something (then it reports there).
+  const routeKey = route.kind === "view" ? route.view : route.kind === "setup" ? route.step : "home";
+  const lastRoute = useRef(routeKey);
+  const keepOn = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (lastRoute.current === routeKey) return;
+    lastRoute.current = routeKey;
+    if (keepOn.current === routeKey) {
+      keepOn.current = undefined;
+      return;
+    }
+    setMessage("");
+    setError("");
+  }, [routeKey]);
+  const moveOnTo = (view: View) => {
+    keepOn.current = view;
+    navigate(viewPath(view));
   };
 
+  const choose = (e: EstateRef, keepDraft = false) => {
+    if (account) localStorage.setItem(storeKey(account), JSON.stringify(e));
+    setEstate(e);
+    setView(undefined);
+    if (!keepDraft) setDraft([]);
+  };
+
+  useShortcuts((s) => {
+    if (s === "help") {
+      help.current?.open();
+      return true;
+    }
+    if (route.kind !== "view") return false;
+    if (s === "new") {
+      if (route.view !== "valuables") navigate(viewPath("valuables"));
+      setAdding(true);
+      setTimeout(() => document.querySelector<HTMLElement>('[data-shortcut="new"]:not(:disabled)')?.focus(), 50);
+      return true;
+    }
+    const target = document.querySelector<HTMLElement>('[data-shortcut="checkin"]:not(:disabled)');
+    if (target) target.click();
+    else if (route.view !== "checkin") navigate(viewPath("checkin"));
+    else return false;
+    return true;
+  });
+
   if (state.status !== "connected") {
-    const busy = state.status === "connecting";
+    const connecting = state.status === "connecting";
     return (
       <main className="narrow connect">
         <h1>{COPY.owner.title}</h1>
         <p className="lede">{COPY.ownerIntro}</p>
         <p className="connect-tag">{COPY.owner.connectTag}</p>
-        <div className="connect-options" aria-busy={busy}>
-          <button className="connect-option" disabled={busy} onClick={() => void wallet.connect("browser")}>
+        <div className="connect-options" aria-busy={connecting}>
+          <button className="connect-option" disabled={connecting} onClick={() => void wallet.connect("browser")}>
             <span className="choice-title">{COPY.owner.browserWallet}</span>
             <span className="choice-body">{COPY.owner.browserWalletHint}</span>
             <Arrow />
           </button>
-          <button className="connect-option" disabled={busy} onClick={() => void wallet.connect("walletconnect")}>
+          <button className="connect-option" disabled={connecting} onClick={() => void wallet.connect("walletconnect")}>
             <span className="choice-title">{COPY.owner.mobileWallet}</span>
             <span className="choice-body">{COPY.owner.mobileWalletHint}</span>
             <Arrow />
           </button>
         </div>
-        {busy && (
+        {connecting && (
           <p className="connect-status" role="status">
             {COPY.owner.connecting}
           </p>
@@ -167,21 +211,449 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
     );
   }
 
-  const isOwner = view && account && view.owner === account;
+  const isOwner = !!(view && account && view.owner === account);
   const loggedIn = session !== undefined && session === account;
-  const N = COPY.appNav;
   const owned = !!(estate && view && isOwner);
+  const paid = !!year?.active;
+  const draftTotal = draft.reduce((n, i) => n + i.amountMicroCcd, 0n);
+  const checkinPresets = presetsFor(CHECKIN_PRESETS, config?.network);
+  const waitingPresets = presetsFor(WAITING_PRESETS, config?.network);
+
+  const status = (
+    <div className="app-status" aria-live="polite">
+      {busy && <p>{progress || COPY.working}</p>}
+      {message && <p>{message}</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+
+  const link = (href: string, text: ReactNode, className = "button") => (
+    <a className={className} href={href} onClick={(e) => followLink(e, href)}>
+      {text}
+    </a>
+  );
+
+  const loginButtons = (
+    <div className="button-row">
+      <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return COPY.owner.loggedInNow; })}>
+        {COPY.login}
+      </button>
+      <button className="secondary" disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return COPY.owner.passkeyAdded; })}>
+        {COPY.addPasskey}
+      </button>
+    </div>
+  );
+
+  const payButton = account && year?.renewOpen && (
+    <button
+      disabled={!!busy}
+      onClick={() =>
+        void run("pay", async () => {
+          const r = await payYear(fetchApi, flowWallet, loggedIn ? undefined : webauthn, realWaiter);
+          await refreshYear(account);
+          if (r.passkey === "linked") {
+            setSession(account);
+          } else if (!loggedIn) {
+            // Wallets without memo support link the passkey with a message signature instead.
+            setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
+          }
+          return COPY.owner.paid(COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString()), r.txHash);
+        })
+      }
+    >
+      {!year.includesSetupFee
+        ? COPY.renew(formatCcd(year.yearlyFeeMicroCcd))
+        : (!loggedIn && wallet.canSendMemo() ? COPY.payFirstWithPasskey : COPY.payFirstYear)(formatCcd(year.dueMicroCcd), formatCcd(year.setupFeeMicroCcd), formatCcd(year.yearlyFeeMicroCcd))}
+    </button>
+  );
+
+  const saveDraft = (e: EstateRef) =>
+    run("save", async () => {
+      const committed = await commitPending(draft, commitTo(fetchApi, e, config?.notesPublicKeyHex ?? ""), setDraft);
+      const tx = await saveMap(fetchApi, flowWallet, e, toNewItems(committed), realWaiter);
+      setDraft([]);
+      setAdding(false);
+      await refresh(e);
+      return COPY.owner.saved(tx);
+    });
+
+  const create = () =>
+    run("create", async () => {
+      const R = S.review;
+      const oneTap = Number(plan.oneTap);
+      if (!validOneTap(oneTap)) throw new Error(S.timing.oneTapRange(ONE_TAP_MIN, ONE_TAP_MAX));
+      const settings = { checkinIntervalMs: choiceMs(plan.checkin, checkinPresets), challengePeriodMs: choiceMs(plan.waiting, waitingPresets), maxHeartbeatStreak: oneTap };
+      setProgress(R.creating);
+      const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
+      choose(r.estate, true);
+      const oneTapNote = r.oneTap ? ` ${COPY.createdOneTap}` : "";
+      if (draft.length === 0) {
+        moveOnTo("valuables");
+        return `${R.created(r.estate.index, r.tx)}${oneTapNote}`;
+      }
+      try {
+        setProgress(R.sending);
+        const committed = await commitPending(draft, commitTo(fetchApi, r.estate, config?.notesPublicKeyHex ?? ""), setDraft);
+        setProgress(R.saving);
+        const saveTx = await saveMap(fetchApi, flowWallet, r.estate, toNewItems(committed), realWaiter);
+        setDraft([]);
+        await refresh(r.estate);
+        return `${R.createdSaved(r.estate.index, r.tx, saveTx)}${oneTapNote}`;
+      } catch (e) {
+        setAdding(true);
+        throw new Error(`${R.saveFailed} ${errorText(e)}`);
+      } finally {
+        moveOnTo("valuables");
+      }
+    });
+
+  // ---------- First-run setup: one step per screen ----------
+
+  if (route.kind === "setup" || (route.kind === "home" && !estate)) {
+    const step: Step = route.kind === "setup" ? route.step : "payment";
+    const paymentDone = paid && loggedIn;
+    const T = S.timing;
+    const R = S.review;
+    let body: ReactNode;
+    switch (step) {
+      case "payment":
+        body = (
+          <>
+            <h1>{S.payment.title}</h1>
+            {!year ? (
+              <p className="muted">{COPY.loading}</p>
+            ) : paid ? (
+              <>
+                <p className="step-done">{S.payment.paid(new Date(year.paidUntil!).toLocaleDateString())}</p>
+                {!loggedIn && (
+                  <>
+                    <p>{S.payment.loginFirst}</p>
+                    {loginButtons}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="lede">{S.payment.lede}</p>
+                {year.paidUntil && <p role="status">{COPY.lapsed}</p>}
+                {payButton}
+              </>
+            )}
+            <StepActions next={stepPath("timing")} nextDisabled={!paymentDone} />
+          </>
+        );
+        break;
+      case "timing":
+        body = (
+          <>
+            <h1>{T.title}</h1>
+            <p className="lede">{T.lede}</p>
+            <DurationPicker name="checkin" legend={T.checkin} presets={checkinPresets} labels={T.checkinPresets} value={plan.checkin} onChange={(c) => setPlan({ ...plan, checkin: c })} help={config?.network === "testnet" ? T.demoHelp : undefined} />
+            <DurationPicker name="waiting" legend={T.waiting} presets={waitingPresets} labels={T.waitingPresets} value={plan.waiting} onChange={(c) => setPlan({ ...plan, waiting: c })} help={COPY.challengePeriodHelp} />
+            <details className="advanced">
+              <summary>{T.advanced}</summary>
+              <label>
+                {T.oneTap}
+                <input inputMode="numeric" size={3} value={plan.oneTap} onChange={(e) => setPlan({ ...plan, oneTap: e.target.value.trim() })} aria-describedby="one-tap-help" />
+              </label>
+              <small id="one-tap-help">{T.oneTapHelp}</small>
+            </details>
+            <StepActions back={stepPath("payment")} next={stepPath("valuables")} />
+          </>
+        );
+        break;
+      case "valuables":
+        body = (
+          <>
+            <h1>{S.valuables.title}</h1>
+            <p className="lede">{S.valuables.lede}</p>
+            <MapEditor commit={keepPending} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
+            {draft.length === 0 && <p className="muted">{S.valuables.skip}</p>}
+            <StepActions back={stepPath("timing")} next={stepPath("review")} />
+          </>
+        );
+        break;
+      case "review":
+        body = (
+          <>
+            <h1>{R.title}</h1>
+            <dl className="review">
+              <div>
+                <dt>{R.payment}</dt>
+                <dd>{paid && year?.paidUntil ? COPY.protectedUntil(new Date(year.paidUntil).toLocaleDateString()) : COPY.payFirst}</dd>
+                <dd>{link(stepPath("payment"), R.edit, "link")}</dd>
+              </div>
+              <div>
+                <dt>{R.checkin}</dt>
+                <dd>{choiceText(plan.checkin, T.checkinPresets, true)}</dd>
+                <dd>{link(stepPath("timing"), R.edit, "link")}</dd>
+              </div>
+              <div>
+                <dt>{R.waiting}</dt>
+                <dd>{choiceText(plan.waiting, T.waitingPresets, false)}</dd>
+                <dd>{link(stepPath("timing"), R.edit, "link")}</dd>
+              </div>
+              <div>
+                <dt>{R.oneTap}</dt>
+                <dd>{plan.oneTap}</dd>
+                <dd>{link(stepPath("timing"), R.edit, "link")}</dd>
+              </div>
+              <div>
+                <dt>{R.valuables}</dt>
+                <dd>
+                  {draft.length === 0 ? (
+                    R.none
+                  ) : (
+                    <ul>
+                      {draft.map((i) => (
+                        <li key={i.commitmentHex}>
+                          {i.label}: {i.kind === "Ccd" ? formatCcd(i.amountMicroCcd) : COPY.heldElsewhere}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+                <dd>{link(stepPath("valuables"), R.edit, "link")}</dd>
+              </div>
+            </dl>
+            <StepActions back={stepPath("valuables")}>
+              <div className="create">
+                <button disabled={!!busy || !paymentDone} onClick={() => void create()}>
+                  {R.create}
+                </button>
+                <small>{R.feeNote(draft.length, formatCcd(draftTotal))}</small>
+              </div>
+            </StepActions>
+          </>
+        );
+        break;
+    }
+    return (
+      <main className="setup">
+        <p className="setup-title">{S.title}</p>
+        <Stepper step={step} done={(s) => (s === "payment" ? paymentDone : s === "valuables" ? draft.length > 0 : s === "timing" ? step === "valuables" || step === "review" : false)} />
+        {status}
+        <section className="panel setup-step">{body}</section>
+        <p className="setup-open">{link(viewPath("settings"), S.openInstead, "link")}</p>
+      </main>
+    );
+  }
+
+  // ---------- The dashboard: one view per address ----------
+
+  const current: View = route.kind === "view" ? route.view : "valuables";
+  const startSetup = link(stepPath("payment"), N.startSetup);
+  let body: ReactNode;
+  switch (current) {
+    case "valuables":
+      body = (
+        <>
+          <h1>{COPY.yourValuables}</h1>
+          {!estate ? (
+            <div className="empty">
+              <p>{N.notSetUp}</p>
+              {startSetup}
+            </div>
+          ) : !view ? (
+            <p className="muted">{COPY.loading}</p>
+          ) : !isOwner ? (
+            <p role="alert">{COPY.notOwner}</p>
+          ) : (
+            <>
+              <p className="muted">
+                {COPY.settings.number(estate.index)}.{" "}
+                {COPY.owner.summary(COPY.status[view.status.kind] ?? view.status.kind, new Date(view.lastCheckin).toLocaleString(), view.items.length, formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n)))}
+              </p>
+              {view.items.length > 0 && (
+                <ol className="saved-items">
+                  {view.items.map((i, n) => (
+                    <li key={i.id}>
+                      <span>{COPY.valuableOf(n + 1, view.items.length)}</span>
+                      <span>{i.kind === "Ccd" ? formatCcd(BigInt(i.amountMicroCcd)) : COPY.heldElsewhere}</span>
+                      <span className="muted">{i.released ? N.released : N.saved}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {!paid ? (
+                <p>
+                  {year?.paidUntil ? COPY.lapsed : COPY.payFirst} {link(viewPath("payments"), N.toPayments, "link")}
+                </p>
+              ) : !loggedIn ? (
+                <>
+                  <p>{COPY.needPasskey}</p>
+                  {loginButtons}
+                </>
+              ) : adding || draft.length > 0 ? (
+                <>
+                  <MapEditor commit={commitTo(fetchApi, estate, config?.notesPublicKeyHex ?? "")} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
+                  {draft.length > 0 && (
+                    <button disabled={!!busy || view.status.kind !== "Active"} onClick={() => void saveDraft(estate)}>
+                      {COPY.saveAll(draft.length, formatCcd(draftTotal))}
+                    </button>
+                  )}
+                </>
+              ) : view.items.length === 0 ? (
+                <div className="empty">
+                  <p>{N.valuablesEmpty}</p>
+                  <button onClick={() => setAdding(true)} data-shortcut="new">
+                    {COPY.addValuable}
+                  </button>
+                </div>
+              ) : (
+                <button className="secondary" onClick={() => setAdding(true)}>
+                  {COPY.addValuable}
+                </button>
+              )}
+            </>
+          )}
+        </>
+      );
+      break;
+    case "checkin":
+      body = (
+        <>
+          <h1>{COPY.checkInTitle}</h1>
+          {owned && estate && view ? (
+            <>
+              <CheckInPanel estate={estate} view={view} loggedIn={!!session} busy={!!busy} run={run} flowWallet={flowWallet} refresh={() => refresh(estate)} />
+              {config?.telegramBot && session && <TelegramReminders api={fetchApi} estate={estate} />}
+            </>
+          ) : (
+            <div className="empty">
+              <p>{N.checkinEmpty}</p>
+              {!estate && startSetup}
+            </div>
+          )}
+        </>
+      );
+      break;
+    case "heirs":
+      body = (
+        <>
+          <h1>{N.heirsTitle}</h1>
+          {owned && estate && view && view.items.length > 0 ? (
+            <LetThemKnow api={fetchApi} estate={estate} items={view.items} telegramBot={config?.telegramBot} />
+          ) : (
+            <div className="empty">
+              <p>{N.heirsEmpty}</p>
+              {estate ? (
+                <a
+                  className="button"
+                  href={viewPath("valuables")}
+                  onClick={(e) => {
+                    setAdding(true);
+                    followLink(e, viewPath("valuables"));
+                  }}
+                >
+                  {COPY.addValuable}
+                </a>
+              ) : (
+                startSetup
+              )}
+            </div>
+          )}
+        </>
+      );
+      break;
+    case "payments":
+      body = (
+        <>
+          <h1>{N.paymentsTitle}</h1>
+          {!year ? (
+            <p className="muted">{N.paymentsEmpty}</p>
+          ) : (
+            <>
+              {year.active && year.paidUntil && <p>{COPY.protectedUntil(new Date(year.paidUntil).toLocaleDateString())}</p>}
+              {!year.active && year.paidUntil && <p role="status">{COPY.lapsed}</p>}
+              {!year.paidUntil && <p>{COPY.payFirst}</p>}
+              {year.renewOpen && year.paidUntil && <p>{COPY.renewHelp}</p>}
+              {payButton}
+            </>
+          )}
+          {config && (
+            <p className="muted">
+              {COPY.settings.pricing}: {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
+            </p>
+          )}
+        </>
+      );
+      break;
+    case "settings":
+      body = (
+        <>
+          <h1>{N.settingsTitle}</h1>
+          <section className="setting">
+            <h2>{COPY.settings.wallet}</h2>
+            <p className="wallet-line">
+              <code title={state.account}>{state.account ? shortAddress(state.account) : COPY.owner.noAccount}</code>
+              {state.account && (
+                <button
+                  className="secondary small"
+                  aria-label={COPY.settings.copyAddress}
+                  onClick={() =>
+                    void navigator.clipboard.writeText(state.account!).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    })
+                  }
+                >
+                  {copied ? COPY.settings.copied : COPY.settings.copy}
+                </button>
+              )}
+            </p>
+            <p className="muted">{state.onTestnet ? COPY.settings.testnetOk : COPY.settings.switchToTestnet}</p>
+            <button className="secondary" onClick={() => void wallet.disconnect()}>
+              {COPY.disconnect}
+            </button>
+          </section>
+          {paid && (
+            <section className="setting">
+              <h2>{COPY.passkeyTitle}</h2>
+              {loggedIn ? <p>{COPY.loggedIn}</p> : loginButtons}
+            </section>
+          )}
+          {estate && (
+            <section className="setting">
+              <h2>{COPY.settings.yourSet}</h2>
+              <p>{COPY.settings.number(estate.index)}</p>
+              <p className="muted">{COPY.settings.numberHelp}</p>
+            </section>
+          )}
+          <section className="setting">
+            <h2>{COPY.openTitle}</h2>
+            <div className="button-row">
+              <input aria-label={COPY.openPlaceholder} placeholder={COPY.openPlaceholder} inputMode="numeric" value={openIndex} onChange={(e) => setOpenIndex(e.target.value.trim())} size={8} />
+              <button
+                className="secondary"
+                disabled={!/^\d+$/.test(openIndex)}
+                onClick={() => {
+                  choose({ index: openIndex, subindex: "0" });
+                  setOpenIndex("");
+                  navigate(viewPath("valuables"));
+                }}
+              >
+                {COPY.open}
+              </button>
+            </div>
+          </section>
+        </>
+      );
+      break;
+  }
 
   return (
     <div className="app-shell">
       <SectionNav
         label={N.label}
+        current={current}
+        onNavigate={followLink}
         items={[
-          { id: "valuables", label: N.valuables, icon: "valuables" },
-          { id: "checkin", label: N.checkin, icon: "checkin" },
-          { id: "heirs", label: N.heirs, icon: "heirs" },
-          { id: "payments", label: N.payments, icon: "payments" },
-          { id: "settings", label: N.settings, icon: "settings" },
+          { id: "valuables", label: N.valuables, icon: "valuables", href: viewPath("valuables") },
+          { id: "checkin", label: N.checkin, icon: "checkin", href: viewPath("checkin") },
+          { id: "heirs", label: N.heirs, icon: "heirs", href: viewPath("heirs") },
+          { id: "payments", label: N.payments, icon: "payments", href: viewPath("payments") },
+          { id: "settings", label: N.settings, icon: "settings", href: viewPath("settings") },
         ]}
         footer={
           <button type="button" className="link keys-hint" onClick={() => help.current?.open()}>
@@ -191,192 +663,8 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
       />
       <ShortcutsHelp ref={help} />
       <main className="app-main">
-        <h1>{COPY.owner.title}</h1>
-        <div className="app-status" aria-live="polite">
-          {busy && <p>{COPY.working}</p>}
-          {message && <p>{message}</p>}
-          {error && <p role="alert">{error}</p>}
-        </div>
-
-        <div className="app-grid">
-          <section id="valuables" className="panel p-valuables">
-            {!estate ? (
-              <>
-                <h2>{COPY.createTitle}</h2>
-                {!year?.active && (
-                  <p>
-                    {COPY.payFirst} <a href="#payments">{N.toPayments}</a>
-                  </p>
-                )}
-                <label>
-                  {COPY.checkinEvery} <input value={days.checkin} onChange={(e) => setDays({ ...days, checkin: e.target.value })} size={4} /> {unitSelect(days.checkinUnit, (u) => setDays({ ...days, checkinUnit: u }), COPY.checkinEvery)}
-                </label>
-                <label>
-                  {COPY.challengePeriod} <input value={days.challenge} onChange={(e) => setDays({ ...days, challenge: e.target.value })} size={4} aria-describedby="waiting-help" /> {unitSelect(days.challengeUnit, (u) => setDays({ ...days, challengeUnit: u }), COPY.challengePeriod)}
-                </label>
-                <small id="waiting-help">{COPY.challengePeriodHelp}</small>
-                <label>
-                  {COPY.streakCap} <input value={days.streak} onChange={(e) => setDays({ ...days, streak: e.target.value })} size={3} />
-                </label>
-                <button
-                  disabled={!!busy || !account || !year?.active}
-                  onClick={() =>
-                    void run("create", async () => {
-                      const settings = { checkinIntervalMs: durationMs(days.checkin, days.checkinUnit), challengePeriodMs: durationMs(days.challenge, days.challengeUnit), maxHeartbeatStreak: Number(days.streak) };
-                      const r = await createWithDeviceKey(fetchApi, flowWallet, settings, { store: keyStore, supported: await ed25519Supported() }, realWaiter);
-                      choose(r.estate);
-                      return COPY.owner.setUp(r.estate.index, r.tx, r.oneTap ? COPY.createdOneTap : "");
-                    })
-                  }
-                >
-                  {COPY.create}
-                </button>
-                <h2>{COPY.openTitle}</h2>
-                <input placeholder={COPY.openPlaceholder} value={openIndex} onChange={(e) => setOpenIndex(e.target.value.trim())} />
-                <button disabled={!/^\d+$/.test(openIndex)} onClick={() => choose({ index: openIndex, subindex: "0" })}>
-                  {COPY.open}
-                </button>
-              </>
-            ) : (
-              <>
-                <h2>
-                  {COPY.yourValuables} {COPY.owner.number(estate.index)} <button className="secondary" onClick={() => { setEstate(undefined); setView(undefined); if (account) localStorage.removeItem(storeKey(account)); }}>{COPY.switchSet}</button>
-                </h2>
-                {view && (
-                  <p>
-                    {COPY.owner.summary(
-                      COPY.status[view.status.kind] ?? view.status.kind,
-                      new Date(view.lastCheckin).toLocaleString(),
-                      view.items.length,
-                      formatCcd(view.items.reduce((n, i) => n + BigInt(i.amountMicroCcd), 0n)),
-                    )}
-                  </p>
-                )}
-                {view && !isOwner && <p role="alert">{COPY.notOwner}</p>}
-                {isOwner && (
-                  <>
-                    {!year?.active ? (
-                      <p>{year?.paidUntil ? COPY.lapsed : COPY.payFirst}</p>
-                    ) : !loggedIn ? (
-                      <p>{COPY.needPasskey}</p>
-                    ) : (
-                      <>
-                        <MapEditor api={fetchApi} estate={estate} notesPublicKeyHex={config?.notesPublicKeyHex ?? ""} items={draft} onAdd={(i) => setDraft([...draft, i])} onRemove={(n) => setDraft(draft.filter((_, k) => k !== n))} />
-                        <button
-                          disabled={!!busy || draft.length === 0 || view?.status.kind !== "Active"}
-                          onClick={() =>
-                            void run("save", async () => {
-                              const tx = await saveMap(fetchApi, flowWallet, estate, toNewItems(draft), realWaiter);
-                              setDraft([]);
-                              await refresh(estate);
-                              return COPY.owner.saved(tx);
-                            })
-                          }
-                        >
-                          {COPY.saveAll(draft.length, formatCcd(draft.reduce((n, i) => n + i.amountMicroCcd, 0n)))}
-                        </button>
-                      </>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </section>
-
-          <section id="checkin" className="panel p-checkin">
-            <h2>{COPY.checkInTitle}</h2>
-            {owned && estate && view ? (
-              <>
-                <CheckInPanel estate={estate} view={view} loggedIn={!!session} busy={!!busy} run={run} flowWallet={flowWallet} refresh={() => refresh(estate)} />
-                {config?.telegramBot && session && <TelegramReminders api={fetchApi} estate={estate} />}
-              </>
-            ) : (
-              <p className="muted">{N.checkinEmpty}</p>
-            )}
-          </section>
-
-          <section id="heirs" className="panel p-heirs">
-            <h2>{N.heirsTitle}</h2>
-            {owned && estate && view && view.items.length > 0 ? <LetThemKnow api={fetchApi} estate={estate} items={view.items} telegramBot={config?.telegramBot} /> : <p className="muted">{N.heirsEmpty}</p>}
-          </section>
-
-          <section id="payments" className="panel p-payments">
-            {account && year ? (
-              <>
-                <h2>{N.paymentsTitle}</h2>
-                {year.active && year.paidUntil && <p>{COPY.protectedUntil(new Date(year.paidUntil).toLocaleDateString())}</p>}
-                {!year.active && year.paidUntil && <p role="status">{COPY.lapsed}</p>}
-                {!year.paidUntil && <p>{COPY.payFirst}</p>}
-                {year.renewOpen && (
-                  <>
-                    {year.paidUntil && <p>{COPY.renewHelp}</p>}
-                    <button
-                      disabled={!!busy}
-                      onClick={() =>
-                        void run("pay", async () => {
-                          const r = await payYear(fetchApi, flowWallet, loggedIn ? undefined : webauthn, realWaiter);
-                          await refreshYear(account);
-                          if (r.passkey === "linked") {
-                            setSession(account);
-                          } else if (!loggedIn) {
-                            // Wallets without memo support link the passkey with a message signature instead.
-                            setSession(await registerPasskey(fetchApi, flowWallet, webauthn));
-                          }
-                          return COPY.owner.paid(COPY.protectedUntil(new Date(r.paidUntil).toLocaleDateString()), r.txHash);
-                        })
-                      }
-                    >
-                      {!year.includesSetupFee
-                        ? COPY.renew(formatCcd(year.yearlyFeeMicroCcd))
-                        : (!loggedIn && wallet.canSendMemo() ? COPY.payFirstWithPasskey : COPY.payFirstYear)(
-                            formatCcd(year.dueMicroCcd),
-                            formatCcd(year.setupFeeMicroCcd),
-                            formatCcd(year.yearlyFeeMicroCcd),
-                          )}
-                    </button>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <h2>{N.paymentsTitle}</h2>
-                <p className="muted">{N.paymentsEmpty}</p>
-              </>
-            )}
-          </section>
-
-          <section id="settings" className="panel p-settings">
-            <h2>{N.settingsTitle}</h2>
-            <p>
-              {COPY.owner.account} <code>{state.account ?? COPY.owner.noAccount}</code> {state.onTestnet ? COPY.owner.onTestnet : COPY.owner.switchToTestnet}{" "}
-              <button className="secondary" onClick={() => void wallet.disconnect()}>
-                {COPY.disconnect}
-              </button>
-            </p>
-            {config && (
-              <p>
-                {COPY.owner.executor} <code>{config.executor}</code>. {COPY.pricing(formatCcd(config.setupFeeMicroCcd), formatCcd(config.yearlyFeeMicroCcd))}
-              </p>
-            )}
-            {owned && (
-              <>
-                <h3>{COPY.passkeyTitle}</h3>
-                    {loggedIn ? (
-                      <p>{COPY.loggedIn}</p>
-                    ) : (
-                      <>
-                        <button disabled={!!busy} onClick={() => void run("login", async () => { setSession(await loginPasskey(fetchApi, webauthn)); return COPY.owner.loggedInNow; })}>
-                          {COPY.login}
-                        </button>
-                        <button disabled={!!busy} onClick={() => void run("register", async () => { setSession(await registerPasskey(fetchApi, flowWallet, webauthn)); return COPY.owner.passkeyAdded; })}>
-                          {COPY.addPasskey}
-                        </button>
-                </>
-              )}
-              </>
-            )}
-          </section>
-        </div>
+        {status}
+        <section className={`panel app-view v-${current}`}>{body}</section>
         <InstallHint />
       </main>
     </div>

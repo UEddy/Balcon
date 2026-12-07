@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 export type NavIcon = "valuables" | "checkin" | "heirs" | "payments" | "settings" | "find" | "prove" | "receive";
 
@@ -59,22 +59,42 @@ export interface NavItem {
   id: string;
   label: string;
   icon: NavIcon;
+  /** A page of its own (the owner dashboard); without it the link goes to a section of this page. */
+  href?: string;
 }
 
 /**
  * In-page navigation for /app and /heir. One list of links to the page's
  * sections: a left sidebar on wide screens, a tab bar along the bottom on
  * phones (CSS decides; tabsOnly has no sidebar). The link for the section in view is marked current.
+ * With `current` set, each item is a page of its own: the given one is marked
+ * current and onNavigate opens the others in place.
  */
-export function SectionNav({ items, label, footer, tabsOnly }: { items: NavItem[]; label: string; footer?: ReactNode; tabsOnly?: boolean }) {
-  const [current, setCurrent] = useState(items[0]?.id);
+export function SectionNav({
+  items,
+  label,
+  footer,
+  tabsOnly,
+  current: page,
+  onNavigate,
+}: {
+  items: NavItem[];
+  label: string;
+  footer?: ReactNode;
+  tabsOnly?: boolean;
+  current?: string;
+  onNavigate?: (e: MouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
+  const [inView, setCurrent] = useState(items[0]?.id);
+  const current = page ?? inView;
+  const pages = page !== undefined;
   // A tapped link stays current while the page scrolls to it, even if a short
   // page cannot bring that section up to the reading line.
   const pinned = useRef(0);
   const ids = items.map((i) => i.id).join(" ");
 
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
+    if (pages || typeof IntersectionObserver === "undefined") return;
     // The current section is the first, in page order, that crosses a line a
     // third of the way down the screen. Side-by-side panels resolve to the first.
     const order = ids.split(" ");
@@ -95,17 +115,22 @@ export function SectionNav({ items, label, footer, tabsOnly }: { items: NavItem[
       if (el) io.observe(el);
     }
     return () => io.disconnect();
-  }, [ids]);
+  }, [ids, pages]);
 
   return (
     <nav className={tabsOnly ? "section-nav tabs-only" : "section-nav"} aria-label={label}>
       <ul>
         {items.map((i) => (
           <li key={i.id}>
-            <a href={`#${i.id}`} aria-current={current === i.id ? "location" : undefined} onClick={() => {
+            <a
+              href={i.href ?? `#${i.id}`}
+              aria-current={current === i.id ? (pages ? "page" : "location") : undefined}
+              onClick={(e) => {
+                if (i.href && onNavigate) return onNavigate(e, i.href);
                 pinned.current = Date.now() + 1200;
                 setCurrent(i.id);
-              }}>
+              }}
+            >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 {ICONS[i.icon]}
               </svg>
