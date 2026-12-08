@@ -5,7 +5,6 @@ One owner, one heir, everything on Concordium testnet at https://trybalcon.verce
 - **Owner:** a new account in the Concordium Browser Wallet on your PC, set to Testnet, funded with Request CCD. Not the Executor or Sponsor account.
 - **Heir:** the identity in the Concordium ID app on your phone.
 - **Demo timings:** check in at least every 3 minutes, waiting period 2 minutes, 2 device check-ins in a row.
-- **Before you start:** the branch with "Open claims" and minute durations must be merged and deployed (morning list, items 1 to 3). Without it the form only takes days and nobody can open claims.
 
 Write each transaction hash into the table at the end as you go. Every hash can be looked up at https://testnet.ccdscan.io.
 

@@ -9,4 +9,4 @@ Eight slides, ink on paper cream, brass accents; Instrument Serif headlines, Gei
 5. **After.** The contract releases each valuable to its proven heir. CCD paid; for the rest, the note, a handover plan, letters and a heir chat that never sees private data.
 6. **Trust, verifiable.** Module reference, three ways to check it (read-back, sha256, verify-build), the components table in brief, the recorded run.
 7. **Business.** 1,000 CCD setup plus 500 CCD a year, no percentage; mainnet in a stablecoin; professional executor licences.
-8. **Honest limits and path to mainnet.** The six limits in one line each; then stablecoins, audit, key custody, outreach, non-custodial onboarding, professional licences.
+8. **Honest limits and path to mainnet.** The limits from /judges in one line each; then stablecoins, audit, key custody, outreach, non-custodial onboarding, professional licences.

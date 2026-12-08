@@ -1,6 +1,6 @@
 # Concordium Wallet as an heir path: investigation
 
-Status: investigated and a diagnostic built on /idtest. Not offered to heirs until a phone test passes (morning list).
+Status: investigated and a diagnostic built on /idtest. Not offered to heirs until a phone test passes.
 
 ## What we saw
 
@@ -25,7 +25,7 @@ On /idtest, a "Concordium Wallet (test)" button:
 - logs the proposal and the answer: approval (chains, number of accounts, methods), rejection (code and reason), or cancellation with no answer, which means the pairing failed in the wallet. The log never holds the pairing link, a topic, a key or an account;
 - once connected, "Request proof" sends the same V1 request as for the ID app.
 
-## Test (morning list)
+## Test
 
 On the phone, Concordium Wallet set to testnet, created from a seed phrase, with an account under an identity. On the PC open https://trybalcon.vercel.app/idtest, press **Connect Concordium Wallet**, and in the wallet tap its scan button and scan the QR code once. Then press **Request proof** and approve.
 
