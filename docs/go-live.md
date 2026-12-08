@@ -55,4 +55,5 @@ Today the owner checks in on a fixed interval, and the first step is already run
 
 - **Trust in the executor:** the contract trusts the executor's off-chain proof check. Mitigations: the owner's check-in always wins, the waiting period, every attestation and decline recorded on-chain, and in phase 4 a choice of executor.
 - **Heirs who never get an ID:** the owner can name a backup heir or a charity for each valuable, and a decline follows that choice.
+- **An heir's document is renewed:** a passport number changes on renewal, so a commitment to it would stop matching. The owner can commit to the national ID number instead where the heir has one (it usually stays the same for life), and from the pilot the agent asks the owner once a year to confirm each heir's document is still current, using the contract's `updateItem`, which already lets the owner change an heir.
 - **Owners who forget to check in:** reminders over their own channels before the deadline, one-tap check-ins, and a waiting period long enough to come back.

@@ -211,6 +211,10 @@ async function main(): Promise<void> {
           commitmentHex,
         ),
     },
+    agentLog: {
+      entries: (from, limit) => store.agentLogEntries(from, limit),
+      anchors: () => store.logAnchors(),
+    },
     fallbacks: {
       set: (account, estate, body) =>
         setFallback(
@@ -396,6 +400,8 @@ async function main(): Promise<void> {
     logAction: (e) => store.logAction(e),
     log: (line) => console.log(line),
     now: Date.now,
+    loadMemory: (e) => store.livenessMemory(e),
+    saveMemory: (e, m) => store.setLivenessMemory(e, m),
   });
   const notifyLoop = bot
     ? setInterval(async () => {

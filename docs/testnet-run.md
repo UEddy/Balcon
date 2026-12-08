@@ -24,7 +24,7 @@ The valuables contract of this run: [`<13283,0>`](https://testnet.ccdscan.io/?dc
 
 ## Run 2: an heir's claim, from proof to handover plan
 
-8 Dec 2026. A second owner and an heir, each with their own testnet account and a Concordium testnet identity from the Test identity provider. Fake data only: the heir's document number is `BLC204242`. The heir's proofs are verifiable presentations V1, built with `@concordium/web-sdk` from the heir's account credential, as the Concordium ID app builds them. The owner signed their own transactions in this run, so they were not sponsored.
+8 Dec 2026. A second owner and an heir, each with their own testnet account and a Concordium testnet identity from the Test identity provider. Fake data only: the heir's document number is `BLC204242`. The heir's proofs are verifiable presentations V1, built with `@concordium/web-sdk` from the heir's account credential, from a test script kept outside the repository (it reads the throwaway heir's key from a local file), in the same form the Concordium Wallet sends; no wallet app was used in this run. The owner signed their own transactions in this run, so they were not sponsored.
 
 The valuables contract of this run: [`<13329,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13329&dcontractAddressSubIndex=0) on testnet.ccdscan.io. Every row below was read back from the explorer.
 

@@ -36,6 +36,12 @@ export interface ActionEntry {
   wording: "model" | "template" | "rule";
   model: string | null;
   at: number;
+  /**
+   * For a decision whose record may be published (the liveness watch's), the
+   * exact record whose SHA-256 is outputHash: numbers, a label and a reason,
+   * never a name, account or note. Served with the log so anyone can check it.
+   */
+  detail?: string;
 }
 
 export interface ChatAnswer {

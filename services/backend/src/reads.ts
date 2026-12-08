@@ -69,7 +69,16 @@ export function estateJson(estate: EstateRef, v: EstateView, declined: (itemId: 
 
 export type TxJson =
   | { status: "pending" }
-  | { status: "finalized"; success: true; contract: { index: string; subindex: string } | null }
+  | {
+      status: "finalized";
+      success: true;
+      contract: { index: string; subindex: string } | null;
+      /** Who signed it, and who paid its fee when that was a sponsor (Concordium sponsored transactions). */
+      sender: string | null;
+      sponsor: string | null;
+      /** For register_data: the registered bytes, hex, so an anchor can be checked from here too. */
+      registeredData?: string;
+    }
   | { status: "finalized"; success: false; rejectReason: string };
 
 /** Outcome of a transaction, as the web app needs it: pending, or finalized with success and any new contract. */
@@ -80,9 +89,11 @@ export async function txJson(chain: { getBlockItemStatus(h: TransactionHash.Type
   if (!s) return { status: "finalized", success: false, rejectReason: "unknown-outcome" };
   if (s.type !== TransactionSummaryType.AccountTransaction) return { status: "finalized", success: false, rejectReason: "not-an-account-transaction" };
   if (s.transactionType === TransactionKindString.Failed) return { status: "finalized", success: false, rejectReason: s.rejectReason?.tag ?? "unknown" };
+  const who = { sender: s.sender ? AccountAddress.toBase58(s.sender) : null, sponsor: s.sponsor ? AccountAddress.toBase58(s.sponsor.sponsor) : null };
   if (s.transactionType === TransactionKindString.InitContract) {
     const a = s.contractInitialized.address;
-    return { status: "finalized", success: true, contract: { index: a.index.toString(), subindex: a.subindex.toString() } };
+    return { status: "finalized", success: true, contract: { index: a.index.toString(), subindex: a.subindex.toString() }, ...who };
   }
-  return { status: "finalized", success: true, contract: null };
+  if (s.transactionType === TransactionKindString.RegisterData) return { status: "finalized", success: true, contract: null, ...who, registeredData: s.dataRegistered.data };
+  return { status: "finalized", success: true, contract: null, ...who };
 }

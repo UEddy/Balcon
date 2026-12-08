@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
 import type { EstateView } from "../src/contract.js";
@@ -121,6 +122,32 @@ describe("liveness watch", () => {
     expect((await t.watch.look(E, next))?.action).toBe("remind");
     expect(inputs.at(-1)!.pastCheckinFractions).toEqual([0.9]);
     expect(inputs.at(-1)!.elapsedFraction).toBeCloseTo(0.3, 3);
+  });
+
+  it("keeps its memory across a restart, and publishes each decision's record with its hash", async () => {
+    const saved = new Map<string, string>();
+    let nonce = 10n;
+    const actions: ActionEntry[] = [];
+    let now = T0 + 0.3 * INTERVAL;
+    const make = () =>
+      new LivenessWatch({
+        ownerNonce: async () => nonce,
+        logAction: (e) => actions.push(e),
+        log: () => {},
+        now: () => now,
+        loadMemory: (e) => saved.get(`${e.index},${e.subindex}`),
+        saveMemory: (e, m) => void saved.set(`${e.index},${e.subindex}`, m),
+      });
+    await make().look(E, view());
+    nonce = 11n; // the owner signs something while the service restarts
+    now = T0 + 0.55 * INTERVAL;
+    const d = await make().look(E, view());
+    // The baseline from before the restart is kept, so the activity is seen.
+    expect(d?.input.ownerSignedOnChainSinceCheckin).toBe(true);
+    expect(d?.action).toBe("wait");
+    const detail = actions.at(-1)!.detail!;
+    expect(createHash("sha256").update(detail).digest("hex")).toBe(actions.at(-1)!.outputHash);
+    expect(JSON.parse(detail)).toMatchObject({ contract: "9300,0", action: "wait", wording: "rule", input: { ownerSignedOnChainSinceCheckin: true } });
   });
 
   it("has a plain rule", () => {

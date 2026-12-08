@@ -18,7 +18,10 @@
  *  - without a model, or if the model fails or answers out of shape, a fixed
  *    rule decides instead;
  *  - every decision, remind or wait, goes into the hash-chained action log,
- *    whose head is anchored on-chain daily, with the inputs and the reason.
+ *    whose head is anchored on-chain daily; its record (inputs, action,
+ *    reason) is published with the log at GET /api/agent/log, so anyone can
+ *    hash it and check it against the chain.
+ *  - what it remembers per estate is kept in the store across restarts.
  */
 import { createHash } from "node:crypto";
 import type { AccountAddress } from "@concordium/web-sdk";
@@ -34,6 +37,9 @@ export interface LivenessDeps {
   logAction(e: ActionEntry): void;
   log(line: string): void;
   now(): number;
+  /** Where the watch keeps what it remembers about each estate, so a restart loses nothing. */
+  loadMemory?(estate: EstateRef): string | undefined;
+  saveMemory?(estate: EstateRef, memory: string): void;
 }
 
 export interface LivenessDecision {
@@ -74,6 +80,27 @@ export class LivenessWatch {
 
   constructor(private readonly d: LivenessDeps) {}
 
+  private recall(estate: EstateRef): Memory | undefined {
+    const cached = this.memory.get(key(estate));
+    if (cached) return cached;
+    const saved = this.d.loadMemory?.(estate);
+    if (!saved) return undefined;
+    try {
+      const j = JSON.parse(saved) as Omit<Memory, "baselineNonce"> & { baselineNonce?: string };
+      const { baselineNonce, ...rest } = j;
+      const m: Memory = baselineNonce === undefined ? rest : { ...rest, baselineNonce: BigInt(baselineNonce) };
+      this.memory.set(key(estate), m);
+      return m;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private keep(estate: EstateRef, m: Memory): void {
+    this.memory.set(key(estate), m);
+    this.d.saveMemory?.(estate, JSON.stringify({ ...m, baselineNonce: m.baselineNonce?.toString() }));
+  }
+
   /**
    * Looks at one owner's current period. Returns a decision when it looked
    * (remind or wait, already logged), or undefined when this is not the
@@ -87,11 +114,11 @@ export class LivenessWatch {
     const deadline = checkinAt + interval;
     const elapsed = (now - checkinAt) / interval;
 
-    let m = this.memory.get(key(estate));
+    let m = this.recall(estate);
     if (!m || m.checkinAt !== checkinAt) {
       const history = m ? [...m.history, Math.min(2, Math.max(0, (checkinAt - m.checkinAt) / interval))].slice(-5) : [];
       m = { checkinAt, reminded: false, history };
-      this.memory.set(key(estate), m);
+      this.keep(estate, m);
     }
     if (m.baselineNonce === undefined) {
       try {
@@ -99,6 +126,7 @@ export class LivenessWatch {
       } catch {
         return undefined;
       }
+      this.keep(estate, m);
     }
     if (m.reminded || elapsed < FIRST_LOOK || elapsed >= RULE_TAKES_OVER) return undefined;
     if (m.lastLookAt !== undefined && now - m.lastLookAt < Math.max(MIN_LOOK_EVERY_MS, interval / 10)) return undefined;
@@ -132,9 +160,10 @@ export class LivenessWatch {
       }
     }
     if (out.action === "remind") m.reminded = true;
+    this.keep(estate, m);
 
     const record = JSON.stringify({ contract: key(estate), deadline: new Date(deadline).toISOString(), input, action: out.action, reason: out.reason, wording, model: wording === "model" ? this.d.model!.name : null });
-    this.d.logAction({ estate, action: "liveness-decision", outputHash: createHash("sha256").update(record).digest("hex"), wording, model: wording === "model" ? this.d.model!.name : null, at: now });
+    this.d.logAction({ estate, action: "liveness-decision", outputHash: createHash("sha256").update(record).digest("hex"), wording, model: wording === "model" ? this.d.model!.name : null, at: now, detail: record });
     this.d.log(`liveness <${key(estate)}>: ${out.action} (${wording}, ${Math.round(elapsed * 100)}% of the period): ${out.reason}`);
     return { action: out.action, reason: out.reason, wording, input };
   }

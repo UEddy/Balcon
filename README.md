@@ -32,6 +32,8 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 | The executor in the Agent Registry | Agent 1978 in `<12802,0>`, badge `JyP9XQ1VyQ8dYhJ51Hg2x`: [badge check](https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9XQ1VyQ8dYhJ51Hg2x) |
 | Its Agent Card and the hash the registry holds | [agent-card.json](https://trybalcon.vercel.app/.well-known/agent-card.json), SHA-256 in `apps/web/agent-card.sha256` |
 | The contract module, verifiable | [Verify the contract](#verify-the-contract) |
+| The agent's action log, rebuilt and checked against its on-chain anchors | `GET /api/agent/log` and `/api/agent/log/anchors`; run `node dist/verifyAgentLog.js` in `services/backend` after `npm run build` (reads only) |
+| Who signed a transaction and who sponsored its fee | `GET /api/tx/{hash}` returns `sender` and `sponsor` |
 | The plan for going live | [docs/go-live.md](docs/go-live.md) |
 
 ## Concordium components
@@ -122,7 +124,7 @@ The full recorded run is in `docs/testnet-run.md`.
 
 ## Record keeping
 
-Every proof request and proof check, every claim, decline, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain with `register_data` or recorded by the contract. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
+Every proof request and proof check, every claim, decline, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain with `register_data` or recorded by the contract. The log itself is public: `GET /api/agent/log` serves each row's exact record (labels and hashes, never a person or account), so anyone can recompute every record hash and the chain, and `GET /api/agent/log/anchors` lists the `register_data` transactions holding its daily heads. For the liveness watch's decisions the log also serves the decision record (the numbers it saw, remind or wait, and its reason), which must hash to the row's output hash. `services/backend/src/verifyAgentLog.ts` does all of this and reads each anchor back from a testnet node. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
 
 ## Sealed notes
 
@@ -137,7 +139,7 @@ Each valuable can carry a note for the heir: where it is, who holds it, what to 
 
 ## Liveness watch
 
-The owner dashboard re-checks the check-in deadline every 15 seconds and warns as it nears: "check in soon" once a quarter of the interval is left, "check in now" at a tenth, and a plain alert once the deadline has passed (the contract then refuses one-tap check-ins, so only the wallet works). It also says when the next check-in must come from the wallet because one-tap check-ins are used up, and one tap before that. Once claims are open it says how many valuables are claimed and when the first handover is due, and that a wallet check-in cancels every claim not yet handed over. Owners who link Telegram also get a reminder per stage before each deadline (see Also built); there is no email or other outreach on testnet.
+The owner dashboard re-checks the check-in deadline every 15 seconds and warns as it nears: "check in soon" once a quarter of the interval is left, "check in now" at a tenth, and a plain alert once the deadline has passed (the contract then refuses one-tap check-ins, so only the wallet works). It also says when the next check-in must come from the wallet because one-tap check-ins are used up, and one tap before that. Once claims are open it says how many valuables are claimed and when the first handover is due, and that a wallet check-in cancels every claim not yet handed over. Owners who link Telegram also get the agent's judged reminder and the fixed ones (see The executor agent and Also built); there is no email or other outreach on testnet.
 
 ## Repository
 
