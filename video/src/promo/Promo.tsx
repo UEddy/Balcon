@@ -8,12 +8,12 @@ import { DOC_MASKED, RUN } from "./data";
 import { ChapterBar, clamp, ease, Kicker, Kinetic, Mark, Stage, T } from "./parts";
 import { typed, type Snap } from "./Screen";
 import { BotChat, Clock, Desktop, Mobile } from "./Shots";
+import { Caption, WalletApproval } from "./Wallet";
 import { CUE, FPS, s, TOTAL, VO_FILE } from "./timeline";
 import bot from "./screens/bot.json";
 import valuablesEmpty from "./screens/owner-valuables-empty.json";
 import valuablesFilled from "./screens/owner-valuables-filled.json";
 import valuablesConfirm from "./screens/owner-valuables-confirm.json";
-import ownerCreated from "./screens/owner-created.json";
 import phoneCheckin from "./screens/phone-checkin.json";
 import phoneCheckedIn from "./screens/phone-checked-in.json";
 import clockUrgent from "./screens/clock-urgent.json";
@@ -125,14 +125,21 @@ function Setup() {
           <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.3, x: 720, y: 1330 }, { t: 1.1, s: 1.45, x: 720, y: 1330 }]} />
         </Stage>
       </Shot>
-      <Shot name="save" from={c.save} to={c.save + 0.85}>
+      <Shot name="save" from={c.save} to={c.save + 0.6}>
         <Stage>
-          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.4, x: 720, y: 1420 }]} taps={[{ t: 0.45, x: 540, y: 1477 }]} />
+          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.4, x: 720, y: 1420 }]} taps={[{ t: 0.4, x: 540, y: 1477 }]} />
         </Stage>
       </Shot>
-      <Shot name="created" from={c.save + 0.85} to={c.checkIn}>
-        <Stage>
-          <Desktop snap={ownerCreated as Snap} url={`${APP}/valuables`} cam={[{ t: 0, s: 1.35, x: 685, y: 145 }]} />
+      <Shot name="walletSave" from={c.save + 0.6} to={c.checkIn}>
+        <Stage style={{ alignItems: "center", justifyContent: "center", paddingBottom: 90 }}>
+          <div style={{ scale: "1.35" }}>
+          <WalletApproval
+            title="Save valuables"
+            rows={[["Contract", `<${RUN.contract},0>`], ["Amount", "0 CCD"], ["Network fee", "Paid by Balcon"]]}
+            approveAt={0.75}
+            done="Approved"
+          />
+          </div>
         </Stage>
       </Shot>
     </>
@@ -197,7 +204,12 @@ function CheckIn() {
       </Shot>
       <Shot name="reminder" from={c.reminder} to={c.stop}>
         <Stage>
-          <BotChat who="Your phone" messages={[{ t: 0.3, time: "17:20", text: bot.reminder, buttons: [bot.openBalcon] }]} />
+          <div style={{ position: "absolute", inset: 0, translate: "300px 0" }}>
+            <BotChat who="Your phone, on Telegram" messages={[{ t: 0.2, time: "10:52", text: bot.ownerLinked, buttons: [] }, { t: 0.9, time: "10:59", text: bot.reminder, buttons: [bot.openBalcon] }]} />
+          </div>
+          <Caption at={0.3} label="Telegram" style={{ left: 200, top: 380 }}>
+            A reminder before each deadline
+          </Caption>
         </Stage>
       </Shot>
     </>
@@ -229,7 +241,12 @@ function Stops() {
       </Shot>
       <Shot name="tellsHeir" from={c.tellsHeir} to={c.nothingMoves}>
         <Stage>
-          <BotChat who="The heir's phone" messages={[{ t: 0.25, time: "17:21", text: bot.leftToYou, buttons: [bot.accept, bot.decline] }]} />
+          <div style={{ position: "absolute", inset: 0, translate: "300px 0" }}>
+            <BotChat who="The heir's phone, on Telegram" messages={[{ t: 0.25, time: "11:00", text: bot.leftToYou, buttons: [bot.accept, bot.decline] }]} />
+          </div>
+          <Caption at={0.3} label="Telegram" style={{ left: 200, top: 380 }}>
+            The heir hears from Balcon
+          </Caption>
         </Stage>
       </Shot>
     </>
@@ -243,7 +260,7 @@ function ClockPanel({ zero }: { zero: number }) {
   return (
     <ClockShot
       key={after ? "b" : "a"}
-      clock={<Clock from="17:20:30" to={RUN.deadline} start={0} end={zero} size={96} label="Check-in deadline" />}
+      clock={<Clock from="10:59:45" to={RUN.deadline} start={0} end={zero} size={96} label="Check-in deadline" />}
       snap={(after ? clockOverdue : clockUrgent) as Snap}
     />
   );
@@ -259,7 +276,17 @@ function Waiting() {
         </Stage>
       </Shot>
       <Shot name="comeBack" from={c.comeBack} to={c.proof}>
-        <ClockShot clock={<Clock from={RUN.claimsOpened} to="17:22:40" start={0.2} end={3.8} size={96} label="Waiting period" />} snap={clockOpen as Snap} cam={{ x: 720, y: 300 }} />
+        <Stage>
+          <div style={{ position: "absolute", inset: 0, translate: "-420px 0" }}>
+            <BotChat who="Your phone, on Telegram" messages={[{ t: 0.2, time: "11:01", text: bot.warnOpen, buttons: [bot.openBalcon] }]} />
+          </div>
+          <div style={{ position: "absolute", left: 1010, top: 330 }}>
+            <Clock from={RUN.claimsOpened} to={RUN.ownerCheckedIn} start={0.4} end={1.8} size={96} label="The owner checks in" />
+          </div>
+          <Caption at={2.1} label="Owner wins" style={{ left: 1010, top: 560 }}>
+            The claim is cancelled
+          </Caption>
+        </Stage>
       </Shot>
     </>
   );
@@ -307,7 +334,7 @@ function Handover() {
     <>
       <Shot name="waitEnds" from={c.waitEnds} to={c.release}>
         <Stage style={{ justifyContent: "center", paddingLeft: 200, paddingBottom: 120 }}>
-          <Clock from="17:22:40" to={RUN.waitingEnds} start={0.1} end={1.2} size={150} label="Waiting period ends" />
+          <Clock from="11:07:05" to={RUN.waitingEnds} start={0.1} end={1.2} size={150} label="Waiting period ends" />
         </Stage>
       </Shot>
       <Shot name="release" from={c.release} to={c.plan}>
@@ -349,13 +376,16 @@ function Tick() {
 function Records() {
   const f = useCurrentFrame();
   const lit = interpolate(f, [s(CUE.claimRelease - CUE.records), s(CUE.claimRelease - CUE.records) + 10], [0, 1], { ...clamp, easing: ease });
-  const rows: [string, boolean][] = [
-    ["Valuables created and saved", false],
-    ["One-tap check-in", false],
-    ["Claims opened by Balcon", false],
-    ["The heir's proof", false],
-    ["Claim", true],
-    ["Release", true],
+  const rows: [string, string, boolean][] = [
+    ["10:54:55", "Setup and first year paid with x402", false],
+    ["10:57:33", "Valuables saved", false],
+    ["11:00:45", "Claims opened by Balcon's agent", false],
+    ["11:01:21", "The owner checked in: claim cancelled", false],
+    ["11:04:57", "A wrong document number: refused", false],
+    ["11:05:15", "The heir's proof, checked and recorded", false],
+    ["11:05:21", "Claim", true],
+    ["11:07:43", "Release: 10 CCD to the heir", true],
+    ["11:08", "Handover plan logged", false],
   ];
   return (
     <Stage>
@@ -363,13 +393,16 @@ function Records() {
         <Kicker>Concordium testnet</Kicker>
         <div style={{ fontFamily: SERIF, fontSize: 84, marginTop: 10 }}>Each step leaves a record</div>
       </div>
-      <div style={{ position: "absolute", left: 200, top: 340, width: 1520 }}>
-        {rows.map(([k, named], i) => {
-          const p = interpolate(f, [6 + i * 5, 16 + i * 5], [0, 1], { ...clamp, easing: ease });
+      <div style={{ position: "absolute", left: 200, top: 300, width: 1520 }}>
+        {rows.map(([time, k, named], i) => {
+          const p = interpolate(f, [6 + i * 4, 16 + i * 4], [0, 1], { ...clamp, easing: ease });
           const on = named ? lit : 0;
           return (
-            <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 20px", borderBottom: `1px solid ${T.line}`, opacity: p, translate: `${(1 - p) * 30}px 0`, background: `rgba(176,141,87,${0.14 * on})` }}>
-              <span style={{ fontSize: 38, color: T.ink }}>{k}</span>
+            <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 20px", borderBottom: `1px solid ${T.line}`, opacity: p, translate: `${(1 - p) * 30}px 0`, background: `rgba(176,141,87,${0.14 * on})` }}>
+              <span style={{ display: "flex", alignItems: "baseline", gap: 32 }}>
+                <span style={{ fontFamily: MONO, fontSize: 24, color: T.muted, width: 130 }}>{time}</span>
+                <span style={{ fontSize: 34, color: T.ink }}>{k}</span>
+              </span>
               <span style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: MONO, fontSize: 26, color: T.brassDeep }}>
                 on-chain <Tick />
               </span>
@@ -442,7 +475,7 @@ function Outro() {
 /**
  * The Balcon promo, timed word by word to its voiceover: 1920 by 1080, light
  * only. The app scenes are the real web app's screens (see Screen.tsx), with
- * the testnet run's data; the chapter bar runs along the bottom.
+ * the data of testnet run 2; wallet approvals are drawn in Balcon's style; the chapter bar runs along the bottom.
  */
 export function Promo() {
   useFonts();
@@ -470,6 +503,17 @@ export function Promo() {
       </Shot>
       <Shot name="x402" from={c.beatX402} to={c.beatRegistry}>
         <Component name="x402" what="Setup and yearly fee, paid in CCD" whatAt={c.x402Fee - c.beatX402} detail="One transfer" />
+        <div style={{ position: "absolute", right: 150, top: 230 }}>
+          <Sequence from={s(c.x402Fee - c.beatX402 + 0.4)} layout="none">
+            <WalletApproval
+              width={600}
+              title="Send CCD"
+              rows={[["To", "Balcon's executor"], ["Amount", "1,500 CCD"], ["Memo", "balcon-passkey:…"], ["For", "Setup and first year"]]}
+              approveAt={2.2}
+              done="Paid"
+            />
+          </Sequence>
+        </div>
       </Shot>
       <Shot name="registry" from={c.beatRegistry} to={c.balcon}>
         <Component name="Agent Registry" what="Balcon's agent, listed" whatAt={c.listed - c.beatRegistry} detail={`Agent ${RUN.agent}`} badgeAt={c.verified - c.beatRegistry} />

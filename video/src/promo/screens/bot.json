@@ -1,7 +1,9 @@
 {
-  "reminder": "Your check-in deadline is close: 2026-12-07 17:20 UTC. Check in on Balcon so nothing opens to your heirs.",
+  "reminder": "Your check-in deadline is close: 2026-12-08 11:00 UTC. Check in on Balcon so nothing opens to your heirs.",
   "openBalcon": "Open Balcon",
   "leftToYou": "Something was left to you. Open Balcon to receive it or to decline it.",
   "accept": "Accept",
-  "decline": "Decline"
+  "decline": "Decline",
+  "ownerLinked": "You're connected. Balcon will remind you here before each check-in deadline. Send /stop to stop.",
+  "warnOpen": "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them."
 }
