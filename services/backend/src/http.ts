@@ -390,6 +390,8 @@ export function createApp(deps: AppDeps) {
     if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
     if (err instanceof AuthRefused) return void res.status(err.reason === "rate-limited" ? 429 : 401).json({ error: err.reason });
     if (err instanceof SpendCapReached) return void res.status(429).json({ error: "daily-cap" });
+    // The message is the reason and, for a refused proof, the verifier's detail with any value redacted (proofRefusal.ts).
+    if (err instanceof ClaimRefused || err instanceof LookupRefused) log(`refused ${req.method} ${req.path}: ${err.message}`);
     if (err instanceof ClaimRefused) return void res.status(err.reason === "rate-limited" ? 429 : 422).json({ error: err.reason });
     if (err instanceof LookupRefused) return void res.status(err.reason === "rate-limited" || err.reason === "daily-limit" ? 429 : 422).json({ error: err.reason });
     if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {

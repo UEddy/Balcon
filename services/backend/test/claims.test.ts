@@ -164,10 +164,19 @@ describe("heir claim", () => {
     expect(calls.attest[0]?.heir).toBe(AccountAddress.toBase58(HEIR));
   });
 
-  it("refuses a presentation the SDK check rejects (bad proof, inactive credential, wrong context)", async () => {
-    const { svc, calls, started } = await claim({ check: { ok: false, error: "One or more credentials included in the presentation is not active." } });
-    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("proof-invalid");
-    expect(calls.attest).toEqual([]);
+  it("refuses a presentation the SDK check rejects, with a reason the page can explain", async () => {
+    const cases: [string, string][] = [
+      ['Request statement does not include "identity" source', "identity-credential"],
+      ["One or more credentials included in the presentation is not active.", "credential-expired"],
+      ["Mismatch found when comparing atomic statements for verification/presentation request.", "statement-mismatch"],
+      ["Verification request anchor not finalized", "anchor-not-found"],
+      ["signature check failed", "proof-invalid"],
+    ];
+    for (const [error, reason] of cases) {
+      const { svc, calls, started } = await claim({ check: { ok: false, error } });
+      expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe(reason);
+      expect(calls.attest).toEqual([]);
+    }
   });
 
   it("refuses a credential whose validity ended before this month", async () => {
@@ -186,7 +195,7 @@ describe("heir claim", () => {
 
   it("refuses an identity-only proof, since it names no account to pay", async () => {
     const { svc, started } = await claim({ check: { ok: true, credentials: [{ kind: "identity", revealed: { idDocNo: DOC } }], auditRecord: {} } });
-    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("need-one-account-credential");
+    expect(await refusal(svc.completeClaim(started.claimId, {}))).toBe("identity-credential");
   });
 
   it("refuses a proof with two credentials", async () => {

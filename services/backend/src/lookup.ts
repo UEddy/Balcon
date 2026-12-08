@@ -16,6 +16,7 @@ import { z } from "zod";
 import { credentialValidInMonth, type ClaimChain, type EstateRef } from "./claims.js";
 import { COMMITTED_ATTRIBUTES, nomineeCommitment, sameHash, type CommittedAttribute } from "./commitment.js";
 import { unwrapPresentation } from "./idtest.js";
+import { proofRefusal, safeDetail, type ProofRefusal } from "./proofRefusal.js";
 
 export const StartLookupBody = z.object({ connectionId: z.string().min(1).max(256), attribute: z.enum(COMMITTED_ATTRIBUTES).default("idDocNo") }).strict();
 export const CompleteLookupBody = z.object({ lookupId: z.uuid(), presentation: z.unknown() }).strict();
@@ -34,11 +35,11 @@ export interface LookupMatch {
 /** found: false is the one neutral answer, whatever the reason. */
 export type LookupResult = { found: true; matches: LookupMatch[] } | { found: false };
 
-export type LookupRefusal = "rate-limited" | "daily-limit" | "unknown-lookup" | "lookup-expired" | "proof-invalid" | "need-one-account-credential";
+export type LookupRefusal = "rate-limited" | "daily-limit" | "unknown-lookup" | "lookup-expired" | ProofRefusal | "need-one-account-credential";
 
 export class LookupRefused extends Error {
-  constructor(readonly reason: LookupRefusal) {
-    super(reason);
+  constructor(readonly reason: LookupRefusal, detail?: string) {
+    super(detail ? `${reason}: ${detail}` : reason);
     this.name = "LookupRefused";
   }
 }
@@ -107,8 +108,9 @@ export class LookupService {
     if (this.now() > p.expiresAt) throw new LookupRefused("lookup-expired");
 
     const check = await this.deps.chain.checkPresentation(lookupId, p.request, unwrapPresentation(presentation));
-    if (!check.ok) throw new LookupRefused("proof-invalid");
+    if (!check.ok) throw new LookupRefused(proofRefusal(check.error), safeDetail(check.error));
     const creds = check.credentials;
+    if (creds.length === 1 && creds[0]!.kind === "identity") throw new LookupRefused("identity-credential");
     if (creds.length !== 1 || creds[0]!.kind !== "account" || !creds[0]!.credId) throw new LookupRefused("need-one-account-credential");
 
     // From here on, every path ends at the same floor.

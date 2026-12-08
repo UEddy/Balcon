@@ -181,6 +181,9 @@ export const COPY = {
   cancel: "Cancel",
   idAppScan: "Open the Concordium ID app and scan the code with the scanner inside the app, not your phone's camera.",
   idAppConnected: "Concordium ID app connected.",
+  proveWithWallet: "Prove with Concordium Wallet",
+  walletHint: "Or use the Concordium Wallet app on your phone, set to testnet, with an account opened from your identity. What you receive is paid into that account.",
+  walletConnected: "Concordium Wallet connected.",
   cwallet: {
     title: "Concordium Wallet (test)",
     intro: "Checks whether the Concordium Wallet on your phone accepts the same identity proof request as the ID app. Needs a wallet created from a seed phrase, set to testnet.",
@@ -712,7 +715,23 @@ const ERRORS: Record<string, string> = {
   "document-not-for-this-valuable": "That draft does not fit this valuable.",
   "daily-cap": "Balcon has reached today's limit for paying fees. Please try again tomorrow.",
   "no-match": "Your proof does not match the owner's record for this valuable.",
+  "attribute-missing": "Your proof did not reveal your ID document number. Start again and approve the request as it is.",
+  "heir-is-owner-or-executor": "That account cannot receive this valuable. Prove with an account of your own.",
+  "no-secret": "Balcon has no record for this valuable's heir. The owner needs to confirm the heir's number again.",
+  "not-found": "Not found. Check the number and try again.",
+  "bad-request": "Something in that request was not right. Please try again.",
   "credential-expired": "Your Concordium ID credential has expired or expires this month.",
+  "identity-credential": "The Concordium ID app proves your identity but not an account to receive into. Use Prove with Concordium Wallet, with an account opened from the same identity.",
+  "need-one-account-credential": "Approve the proof with one account: the one you want to receive into.",
+  "statement-mismatch": "Your proof did not answer Balcon's request. Start again and approve the new request.",
+  "anchor-not-found": "Balcon's request is not on testnet yet. Wait a few seconds and try again.",
+  "proof-invalid": "Your proof could not be checked. Please try again.",
+  "unknown-claim": "That request has expired. Start again.",
+  "claim-used": "That request was already answered. Start again.",
+  "claim-expired": "That request has expired. Start again.",
+  "lookup-expired": "That request has expired. Start again.",
+  "unknown-lookup": "That request has expired. Start again.",
+  "daily-limit": "Balcon has reached today's limit for checks. Please try again tomorrow.",
   "item-attested": "This valuable has already been claimed.",
   "telegram-off": "Telegram messages are not turned on for Balcon yet.",
   "item-declined": "This valuable has already been declined and now goes where the owner chose.",
@@ -751,5 +770,7 @@ export function errorText(e: unknown): string {
   const known = ERRORS[code ?? ""];
   if (known) return known;
   if (code === "payment-refused" && detail && ERRORS[detail]) return ERRORS[detail]!;
-  return /estate/i.test(raw) ? "Something went wrong. Please try again." : raw;
+  // A bare code nobody mapped (like "some-code" or "some-code: detail") is never shown as it is.
+  if (/estate/i.test(raw) || /^[a-z0-9]+(-[a-z0-9]+)+(:|$)/.test(raw)) return "Something went wrong. Please try again.";
+  return raw;
 }

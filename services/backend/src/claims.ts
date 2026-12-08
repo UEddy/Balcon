@@ -12,6 +12,7 @@ import { nomineeCommitment, sameHash, type CommittedAttribute } from "./commitme
 import type { EstateView } from "./contract.js";
 import { declineRecord, sha256hex, type FallbackChoice } from "./fallback.js";
 import type { ActionEntry } from "./heirChat.js";
+import { proofRefusal, safeDetail, type ProofRefusal } from "./proofRefusal.js";
 
 export interface EstateRef {
   index: bigint;
@@ -66,7 +67,7 @@ export type ClaimRefusal =
   | "claim-expired"
   | "claim-used"
   | "no-secret"
-  | "proof-invalid"
+  | ProofRefusal
   | "need-one-account-credential"
   | "attribute-missing"
   | "no-match"
@@ -235,11 +236,12 @@ export class ClaimService {
     claim.used = true;
 
     const check = await this.chain.checkPresentation(claimId, claim.request, presentation);
-    if (!check.ok) throw new ClaimRefused("proof-invalid", check.error);
+    if (!check.ok) throw new ClaimRefused(proofRefusal(check.error), safeDetail(check.error));
 
     // The payout account must come from the proof, so the proof must be about
     // exactly one account credential.
     const creds = check.credentials;
+    if (creds.length === 1 && creds[0]!.kind === "identity") throw new ClaimRefused("identity-credential");
     if (creds.length !== 1 || creds[0]!.kind !== "account" || !creds[0]!.credId) {
       throw new ClaimRefused("need-one-account-credential");
     }
