@@ -1,7 +1,7 @@
 /**
  * What the promo shows from the testnet run (docs/testnet-run.md, run 2 on
- * contract <13329,0>, 8 Dec 2026, UTC). The video shows no transaction
- * hashes: they are listed in the README and docs/testnet-run.md instead.
+ * contract <13329,0>, 8 Dec 2026, UTC). The record list shows each step's
+ * transaction hash, as in docs/testnet-run.md.
  */
 export const RUN = {
   contract: "13329",

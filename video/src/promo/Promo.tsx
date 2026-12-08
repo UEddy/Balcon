@@ -7,10 +7,10 @@ import { Drawer, Gold, Key, Locked, PhoneShape, Piece } from "./CutPaper";
 import { DOC_MASKED, RUN } from "./data";
 import { ChapterBar, clamp, ease, Kicker, Kinetic, Mark, Stage, T } from "./parts";
 import { typed, type Snap } from "./Screen";
-import { BotChat, Clock, Desktop, Mobile } from "./Shots";
+import { Clock, Desktop, Mobile, PhoneShot } from "./Shots";
+import { TELEGRAM } from "./telegram";
 import { Caption, WalletApproval } from "./Wallet";
 import { CUE, FPS, s, TOTAL, VO_FILE } from "./timeline";
-import bot from "./screens/bot.json";
 import valuablesEmpty from "./screens/owner-valuables-empty.json";
 import valuablesFilled from "./screens/owner-valuables-filled.json";
 import valuablesConfirm from "./screens/owner-valuables-confirm.json";
@@ -205,7 +205,7 @@ function CheckIn() {
       <Shot name="reminder" from={c.reminder} to={c.stop}>
         <Stage>
           <div style={{ position: "absolute", inset: 0, translate: "300px 0" }}>
-            <BotChat who="Your phone, on Telegram" messages={[{ t: 0.2, time: "10:52", text: bot.ownerLinked, buttons: [] }, { t: 0.9, time: "10:59", text: bot.reminder, buttons: [bot.openBalcon] }]} />
+            <PhoneShot src={TELEGRAM.ownerReminder} missing="owner reminder" />
           </div>
           <Caption at={0.3} label="Telegram" style={{ left: 200, top: 380 }}>
             A reminder before each deadline
@@ -242,7 +242,7 @@ function Stops() {
       <Shot name="tellsHeir" from={c.tellsHeir} to={c.nothingMoves}>
         <Stage>
           <div style={{ position: "absolute", inset: 0, translate: "300px 0" }}>
-            <BotChat who="The heir's phone, on Telegram" messages={[{ t: 0.25, time: "11:00", text: bot.leftToYou, buttons: [bot.accept, bot.decline] }]} />
+            <PhoneShot src={TELEGRAM.heirLeftToYou} missing="heir, something was left to you" />
           </div>
           <Caption at={0.3} label="Telegram" style={{ left: 200, top: 380 }}>
             The heir hears from Balcon
@@ -278,7 +278,7 @@ function Waiting() {
       <Shot name="comeBack" from={c.comeBack} to={c.proof}>
         <Stage>
           <div style={{ position: "absolute", inset: 0, translate: "-420px 0" }}>
-            <BotChat who="Your phone, on Telegram" messages={[{ t: 0.2, time: "11:01", text: bot.warnOpen, buttons: [bot.openBalcon] }]} />
+            <PhoneShot src={TELEGRAM.ownerClaimsOpen} missing="owner, claims are open" />
           </div>
           <div style={{ position: "absolute", left: 1010, top: 330 }}>
             <Clock from={RUN.claimsOpened} to={RUN.ownerCheckedIn} start={0.4} end={1.8} size={96} label="The owner checks in" />
@@ -376,53 +376,44 @@ function Tick() {
 function Records() {
   const f = useCurrentFrame();
   const lit = interpolate(f, [s(CUE.claimRelease - CUE.records), s(CUE.claimRelease - CUE.records) + 10], [0, 1], { ...clamp, easing: ease });
-  const rows: [string, string, boolean][] = [
-    ["10:54:55", "Setup and first year paid with x402", false],
-    ["10:57:33", "Valuables saved", false],
-    ["11:00:45", "Claims opened by Balcon's agent", false],
-    ["11:01:21", "The owner checked in: claim cancelled", false],
-    ["11:04:57", "A wrong document number: refused", false],
-    ["11:05:15", "The heir's proof, checked and recorded", false],
-    ["11:05:21", "Claim", true],
-    ["11:07:43", "Release: 10 CCD to the heir", true],
-    ["11:08", "Handover plan logged", false],
+  const look = interpolate(f, [s(CUE.lookUp - CUE.records) - 3, s(CUE.lookUp - CUE.records) + 9], [0, 1], { ...clamp, easing: ease });
+  const rows: [string, string, string, boolean][] = [
+    ["10:54:55", "Setup and first year paid with x402", "7be032b89dbc24694f64b842a87753c1cae9a6840d9afd490a634123df411cbd", false],
+    ["10:57:33", "Valuables saved", "722c172adcdb1003ffe9987ccdfe94453b6b2486e40e0472c80e43cd91ac49d0", false],
+    ["11:00:45", "Claims opened by Balcon's agent", "e469fed7bfa57ba88fb87c19fccbb942dc83f8ee5fb7ecd2b7373f45d219edb2", false],
+    ["11:01:21", "The owner checked in: claim cancelled", "7041013318b43ac474657af05125e61281c9b41817eaa83338926b6cbade682b", false],
+    ["11:04:57", "A wrong document number: refused", "74808d2dc0312078d843aab815f7e6b974ed9d46e5c5ac28b7fa5510160e92fe", false],
+    ["11:05:15", "The heir's proof, checked and recorded", "2096cadaa74a9e31a524746f4ee175aec4b1debf4cbdd14b99bb6003e9855bff", false],
+    ["11:05:21", "Claim", "cf03a54a66962148ea38660ab6f71b1427e8f51551c7421b8b3558ab9f9add5e", true],
+    ["11:07:43", "Release: 10 CCD to the heir", "1fe381ce610e98b67957af0dbb9da4ddb466678b29923f180a02a7e4dae84b08", true],
+    ["11:08", "Handover plan logged", "056ae65eea7123abd789324b87603912dc1711f839e5f98600025a4c030b58de", false],
   ];
   return (
     <Stage>
-      <div style={{ position: "absolute", left: 200, top: 110 }}>
-        <Kicker>Concordium testnet</Kicker>
+      <div style={{ position: "absolute", left: 120, top: 110 }}>
+        <Kicker>Concordium testnet, contract &lt;13329,0&gt;</Kicker>
         <div style={{ fontFamily: SERIF, fontSize: 84, marginTop: 10 }}>Each step leaves a record</div>
       </div>
-      <div style={{ position: "absolute", left: 200, top: 300, width: 1520 }}>
-        {rows.map(([time, k, named], i) => {
+      <div style={{ position: "absolute", left: 120, top: 300, width: 1680 }}>
+        {rows.map(([time, k, hash, named], i) => {
           const p = interpolate(f, [6 + i * 4, 16 + i * 4], [0, 1], { ...clamp, easing: ease });
           const on = named ? lit : 0;
           return (
             <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 20px", borderBottom: `1px solid ${T.line}`, opacity: p, translate: `${(1 - p) * 30}px 0`, background: `rgba(176,141,87,${0.14 * on})` }}>
               <span style={{ display: "flex", alignItems: "baseline", gap: 32 }}>
-                <span style={{ fontFamily: MONO, fontSize: 24, color: T.muted, width: 130 }}>{time}</span>
-                <span style={{ fontSize: 34, color: T.ink }}>{k}</span>
+                <span style={{ fontFamily: MONO, fontSize: 22, color: T.muted, width: 110 }}>{time}</span>
+                <span style={{ fontSize: 30, color: T.ink }}>{k}</span>
               </span>
-              <span style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: MONO, fontSize: 26, color: T.brassDeep }}>
-                on-chain <Tick />
+              <span style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: MONO, fontSize: 16.5, color: T.brassDeep }}>
+                {hash} <Tick />
               </span>
             </div>
           );
         })}
       </div>
-    </Stage>
-  );
-}
-
-/** Anyone can look them up: the explorer's address. */
-function LookUp() {
-  const f = useCurrentFrame();
-  const p = interpolate(f, [0, 10], [0, 1], { ...clamp, easing: ease });
-  return (
-    <Stage style={{ justifyContent: "center", paddingLeft: 200, paddingBottom: 120 }}>
-      <div style={{ opacity: p, translate: `0 ${(1 - p) * 30}px` }}>
+      <div style={{ position: "absolute", left: 140, top: 892, display: "flex", alignItems: "baseline", gap: 28, opacity: look, translate: `0 ${(1 - look) * 20}px` }}>
         <Kicker>Anyone can look them up</Kicker>
-        <div style={{ fontFamily: MONO, fontSize: 110, letterSpacing: "-0.02em", marginTop: 24, color: T.ink }}>testnet.ccdscan.io</div>
+        <span style={{ fontFamily: MONO, fontSize: 40, color: T.ink }}>testnet.ccdscan.io</span>
       </div>
     </Stage>
   );
@@ -489,11 +480,8 @@ export function Promo() {
       <Waiting />
       <Proof />
       <Handover />
-      <Shot name="records" from={c.records} to={c.lookUp}>
+      <Shot name="records" from={c.records} to={c.beatId}>
         <Records />
-      </Shot>
-      <Shot name="lookUp" from={c.lookUp} to={c.beatId}>
-        <LookUp />
       </Shot>
       <Shot name="concordiumId" from={c.beatId} to={c.beatSponsored}>
         <Component name="Concordium ID" what="A zero-knowledge proof" whatAt={c.idProof - c.beatId} detail={`Balcon sees only the document number ${DOC_MASKED}`} />
@@ -511,6 +499,7 @@ export function Promo() {
               rows={[["To", "Balcon's executor"], ["Amount", "1,500 CCD"], ["Memo", "balcon-passkey:…"], ["For", "Setup and first year"]]}
               approveAt={2.2}
               done="Paid"
+              after={["Transaction", "7be032b89dbc24694f64b842a87753c1cae9a6840d9afd490a634123df411cbd"]}
             />
           </Sequence>
         </div>

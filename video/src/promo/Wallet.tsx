@@ -9,7 +9,7 @@ import { FPS } from "./timeline";
  * asks the owner to approve, the pointer pressing Approve at `approveAt`
  * (seconds into the shot), then the approved state.
  */
-export function WalletApproval({ title, rows, approveAt, done, width = 640 }: { title: string; rows: [string, string][]; approveAt: number; done: string; width?: number }) {
+export function WalletApproval({ title, rows, approveAt, done, after, width = 640 }: { title: string; rows: [string, string][]; approveAt: number; done: string; after?: [string, string]; width?: number }) {
   const f = useCurrentFrame();
   const enter = interpolate(f, [0, 8], [0, 1], { ...clamp, easing: ease });
   const at = approveAt * FPS;
@@ -29,6 +29,12 @@ export function WalletApproval({ title, rows, approveAt, done, width = 640 }: { 
             <span style={{ fontFamily: MONO, fontSize: 22, textAlign: "right" }}>{v}</span>
           </div>
         ))}
+        {after && (
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 24, padding: "13px 0", borderBottom: `1px solid ${T.line}`, fontSize: 24, opacity: interpolate(f, [at + 14, at + 26], [0, 1], clamp) }}>
+            <span style={{ color: T.muted }}>{after[0]}</span>
+            <span style={{ fontFamily: MONO, fontSize: 16, color: T.brassDeep, textAlign: "right", wordBreak: "break-all" }}>{after[1]}</span>
+          </div>
+        )}
       </div>
       <div style={{ position: "relative", display: "flex", gap: 14, padding: "20px 32px 28px" }}>
         <div style={{ flex: 1, textAlign: "center", padding: "16px 0", borderRadius: 999, border: `1px solid ${T.lineStrong}`, fontSize: 24, opacity: 1 - ok }}>Reject</div>

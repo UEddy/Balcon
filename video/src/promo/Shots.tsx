@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { MONO, SANS } from "../theme";
 import { clamp, ease, Mark, T } from "./parts";
 import { Browser, Phone, Screen, type Edit, type Snap } from "./Screen";
@@ -127,67 +127,6 @@ export function Mobile({ snap, scroll = [{ t: 0, y: 0 }], cam = [], taps = [], e
   );
 }
 
-/** One message from the bot, appearing at t seconds, with its buttons. */
-export interface ChatMessage {
-  t: number;
-  time: string;
-  text: string;
-  buttons: string[];
-}
-
-/**
- * A chat with Balcon's bot, @trybalconbot, on a phone: a plain, neutral chat
- * layout of our own in the site's colours. The words are the bot's own
- * (services/backend/src/telegram.ts).
- */
-export function BotChat({ messages, who }: { messages: ChatMessage[]; who: string }) {
-  const f = useCurrentFrame();
-  const w = 412 * PHONE_K;
-  const h = 915 * PHONE_K;
-  const enter = interpolate(f, [0, 7], [0, 1], { ...clamp, easing: ease });
-  return (
-    <AbsoluteFill style={{ opacity: enter, scale: `${1.12 * (0.985 + 0.015 * enter)}` }}>
-      <div style={{ position: "absolute", left: C.x - w / 2 - BEZEL, top: C.y - h / 2 - BEZEL }}>
-        <Phone>
-          <div style={{ width: w, height: h, background: T.paper2, fontFamily: SANS, color: T.ink, display: "flex", flexDirection: "column" }}>
-            <div style={{ height: 92, background: "#fff", borderBottom: `1px solid ${T.line}`, display: "flex", alignItems: "center", gap: 14, padding: "26px 20px 0" }}>
-              <div style={{ width: 46, height: 46, borderRadius: 23, background: T.paper2, border: `1px solid ${T.line}`, display: "grid", placeItems: "center" }}>
-                <Mark p={1} size={30} stroke={5} />
-              </div>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 18 }}>@trybalconbot</div>
-                <div style={{ fontSize: 14, color: T.muted }}>bot</div>
-              </div>
-            </div>
-            <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase", color: T.muted, textAlign: "center", padding: "18px 0 6px" }}>{who}</div>
-            <div style={{ padding: "8px 16px", display: "flex", flexDirection: "column", gap: 14 }}>
-              {messages.map((m, i) => {
-                const at = m.t * FPS;
-                const p = interpolate(f, [at, at + 10], [0, 1], { ...clamp, easing: ease });
-                return (
-                  <div key={i} style={{ opacity: p, translate: `0 ${(1 - p) * 26}px`, maxWidth: "88%" }}>
-                    <div style={{ background: "#fff", borderRadius: "18px 18px 18px 6px", padding: "14px 16px 10px", fontSize: 18, lineHeight: 1.4, boxShadow: "0 1px 2px rgba(20,17,15,0.08)" }}>
-                      {m.text}
-                      <div style={{ textAlign: "right", fontSize: 12, color: T.muted, marginTop: 4 }}>{m.time}</div>
-                    </div>
-                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                      {m.buttons.map((b) => (
-                        <div key={b} style={{ flex: 1, textAlign: "center", padding: "11px 0", borderRadius: 12, background: "rgba(255,255,255,0.75)", border: `1px solid ${T.line}`, fontSize: 16, fontWeight: 500 }}>
-                          {b}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </Phone>
-      </div>
-    </AbsoluteFill>
-  );
-}
-
 /** A clock in the site's mono type, running from one time to another between two moments: time passing, shown as time. */
 export function Clock({ from, to, start, end, label, size = 120, style }: { from: string; to: string; start: number; end: number; label?: string; size?: number; style?: React.CSSProperties }) {
   const f = useCurrentFrame();
@@ -204,5 +143,26 @@ export function Clock({ from, to, start, end, label, size = 120, style }: { from
         <span style={{ fontSize: size / 3, color: T.muted, marginLeft: 16 }}>UTC</span>
       </div>
     </div>
+  );
+}
+
+/** A real phone screenshot (a Telegram chat) in the phone frame; null shows which one is missing. */
+export function PhoneShot({ src, missing }: { src: string | null; missing: string }) {
+  const f = useCurrentFrame();
+  const w = 412 * PHONE_K;
+  const h = 915 * PHONE_K;
+  const enter = interpolate(f, [0, 7], [0, 1], { ...clamp, easing: ease });
+  return (
+    <AbsoluteFill style={{ opacity: enter, scale: `${1.12 * (0.985 + 0.015 * enter)}` }}>
+      <div style={{ position: "absolute", left: C.x - w / 2 - BEZEL, top: C.y - h / 2 - BEZEL }}>
+        <Phone>
+          {src ? (
+            <Img src={staticFile(src)} style={{ width: w, height: h, objectFit: "cover", objectPosition: "top", display: "block" }} />
+          ) : (
+            <div style={{ width: w, height: h, background: T.paper2, display: "grid", placeItems: "center", padding: 30, textAlign: "center", fontFamily: MONO, fontSize: 15, color: T.muted }}>Telegram screenshot needed: {missing}</div>
+          )}
+        </Phone>
+      </div>
+    </AbsoluteFill>
   );
 }

@@ -42,12 +42,12 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 - 0:34.7 The wallet approval, drawn in Balcon's style: Save valuables, contract <13329,0>, 0 CCD, network fee paid by Balcon; Approve is pressed and it turns to Approved.
 - 0:36.3 Phone: the one-tap Check in; the tap lands on "tap" at 0:38.3.
 - 0:38.7 "Checked in.", then the camera pulls back to the whole phone.
-- 0:42.5 Telegram, "A reminder before each deadline": the owner's chat with @trybalconbot, the bot's "You're connected" message, then its reminder for the 11:00 UTC deadline, with Open Balcon.
+- 0:42.5 Telegram, "A reminder before each deadline": a real screenshot of the owner's Telegram chat with the bot: "You're connected", then the reminder before the deadline, with Open Balcon.
 - 0:46.1 A clock runs to the 11:00:03 deadline; the owner's check-in panel goes from "less than a minute left" to overdue.
 - 0:47.7 The clock runs on to 11:00:45: claims opened by Balcon's agent, as in run 2.
-- 0:50.0 Telegram, "The heir hears from Balcon": the heir's phone, @trybalconbot: "Something was left to you. Open Balcon to receive it or to decline it." with Accept and Decline.
+- 0:50.0 Telegram, "The heir hears from Balcon": a real screenshot of the heir's Telegram chat, @trybalconbot: "Something was left to you. Open Balcon to receive it or to decline it." with Accept and Decline.
 - 0:52.4 The heir page: claims open, nothing handed over yet.
-- 0:55.0 Owner wins: the owner's phone, @trybalconbot: "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them." Beside it the clock runs to 11:01:21, the owner checks in, and "The claim is cancelled".
+- 0:55.0 Owner wins: a real screenshot of the owner's Telegram chat: "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them." Beside it the clock runs to 11:01:21, the owner checks in, and "The claim is cancelled".
 - 0:59.6 The heir page's Concordium ID QR code; 1:02.1 "Open the Concordium ID app and approve the request."
 - 1:04.6 The heir page's own line: the document number goes only to Balcon, which checks it against the owner's record; 1:06.5 "Claim confirmed".
 - 1:08.0 A different document: "Your proof does not match the owner's record for this valuable."
@@ -57,11 +57,11 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 
 ### Proof, 1:24.0 to 2:00.5
 
-- 1:24.0 "Each step leaves a record", Concordium testnet, the steps of run 2 with their UTC times, each ticked on-chain: setup and first year paid with x402 (10:54:55), valuables saved (10:57:33), claims opened by Balcon's agent (11:00:45), the owner checked in and the claim was cancelled (11:01:21), a wrong document number refused (11:04:57), the heir's proof checked and recorded (11:05:15), claim (11:05:21), release of 10 CCD to the heir (11:07:43), handover plan logged (11:08); 1:27.1 the claim and the release light up.
-- 1:29.8 Anyone can look them up: testnet.ccdscan.io.
+- 1:24.0 "Each step leaves a record", Concordium testnet, the steps of run 2 with their UTC times, each with its full transaction hash and a tick: setup and first year paid with x402 (10:54:55), valuables saved (10:57:33), claims opened by Balcon's agent (11:00:45), the owner checked in and the claim was cancelled (11:01:21), a wrong document number refused (11:04:57), the heir's proof checked and recorded (11:05:15), claim (11:05:21), release of 10 CCD to the heir (11:07:43), handover plan logged (11:08); 1:27.1 the claim and the release light up.
+- 1:29.8 Under the list: anyone can look them up, testnet.ccdscan.io.
 - 1:32.5 **Concordium ID**; 1:34.2 a zero-knowledge proof; Balcon sees only the document number •••••••42.
 - 1:38.9 **Sponsored transactions**; 1:41.1 Balcon pays the network fees; no CCD needed to check in.
-- 1:46.3 **x402**; 1:48.2 setup and yearly fee, paid in CCD; one transfer. Beside it the wallet approval: send 1,500 CCD to Balcon's executor, memo balcon-passkey:…, for setup and first year; Approve is pressed and it turns to Paid.
+- 1:46.3 **x402**; 1:48.2 setup and yearly fee, paid in CCD; one transfer. Beside it the wallet approval: send 1,500 CCD to Balcon's executor, memo balcon-passkey:…, for setup and first year; Approve is pressed, it turns to Paid and the transaction hash of the payment appears.
 - 1:53.8 **Agent Registry**; 1:55.7 Balcon's agent, listed, agent 1978; 1:58.0 the Verified badge.
 
 ### Balcon, 2:00.5 to 2:06
@@ -70,7 +70,7 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 
 ## Rules
 
-- No transaction hashes in the video. Demo notes are fake data only.
+- The record list shows each step's full transaction hash, read back from testnet.ccdscan.io, as in docs/testnet-run.md. Demo notes are fake data only.
 - No personal data: the document number shows only its last two characters.
 - The wallet approval is a neutral card in Balcon's style that names the wallet; it does not copy the wallet's own screens.
-- The chat is a neutral layout of our own; only the bot's name and its own words appear, no Telegram logo, icons or artwork.
+- Telegram scenes are real screenshots from the phone, set in `video/src/promo/telegram.ts` (files in `video/public/rec/`). No drawn chats.
