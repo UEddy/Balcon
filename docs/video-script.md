@@ -39,7 +39,7 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 - 0:25.4 "Demo gold" typed; 0:26.6 the camera moves to the heir; 0:27.7 down to the note, typed (demo text).
 - 0:30.6 The heir's ID document number typed; only its last two characters show (•••••••42).
 - 0:33.0 "Balcon will match the heir by exactly this value"; 0:34.1 Confirm and add.
-- 0:34.7 The wallet approval, drawn in Balcon's style: Save valuables, contract <13329,0>, 0 CCD, network fee paid by Balcon; Approve is pressed and it turns to Approved.
+- 0:35.0 "Created as number 13329".
 - 0:36.3 Phone: the one-tap Check in; the tap lands on "tap" at 0:38.3.
 - 0:38.7 "Checked in.", then the camera pulls back to the whole phone.
 - 0:42.5 Telegram, "A reminder before each deadline": a real screenshot of the owner's Telegram chat with the bot: "You're connected", then the reminder before the deadline, with Open Balcon.
@@ -61,7 +61,7 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 - 1:29.8 Under the list: anyone can look them up, testnet.ccdscan.io.
 - 1:32.5 **Concordium ID**; 1:34.2 a zero-knowledge proof; Balcon sees only the document number •••••••42.
 - 1:38.9 **Sponsored transactions**; 1:41.1 Balcon pays the network fees; no CCD needed to check in.
-- 1:46.3 **x402**; 1:48.2 setup and yearly fee, paid in CCD; one transfer. Beside it the wallet approval: send 1,500 CCD to Balcon's executor, memo balcon-passkey:…, for setup and first year; Approve is pressed, it turns to Paid and the transaction hash of the payment appears.
+- 1:46.3 **x402**; 1:48.2 setup and yearly fee, paid in CCD; one transfer. Beside it the real Concordium Wallet for Web signature request from Balcon's setup page: TransferWithMemo, 1,500 CCD to Balcon's executor with the balcon-passkey memo, estimated fee 6.155927 CCD; Sign & Submit is pressed and the payment's hash appears, `ee82948e256c1745f66845279b386850cccd7c26077adb8b8279f44ca994e258`, finalized on testnet.
 - 1:53.8 **Agent Registry**; 1:55.7 Balcon's agent, listed, agent 1978; 1:58.0 the Verified badge.
 
 ### Balcon, 2:00.5 to 2:06
@@ -72,5 +72,5 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 
 - The record list shows each step's full transaction hash, read back from testnet.ccdscan.io, as in docs/testnet-run.md. Demo notes are fake data only.
 - No personal data: the document number shows only its last two characters.
-- The wallet approval is a neutral card in Balcon's style that names the wallet; it does not copy the wallet's own screens.
+- The wallet scene is a screenshot of the real Concordium Wallet for Web, built from Concordium's source and driven through Balcon's own setup page on testnet (`video/public/rec/wallet-x402.png`).
 - Telegram scenes are real screenshots from the phone, set in `video/src/promo/telegram.ts` (files in `video/public/rec/`). No drawn chats.

@@ -9,11 +9,12 @@ import { ChapterBar, clamp, ease, Kicker, Kinetic, Mark, Stage, T } from "./part
 import { typed, type Snap } from "./Screen";
 import { Clock, Desktop, Mobile, PhoneShot } from "./Shots";
 import { TELEGRAM } from "./telegram";
-import { Caption, WalletApproval } from "./Wallet";
+import { Caption, RealWallet } from "./Wallet";
 import { CUE, FPS, s, TOTAL, VO_FILE } from "./timeline";
 import valuablesEmpty from "./screens/owner-valuables-empty.json";
 import valuablesFilled from "./screens/owner-valuables-filled.json";
 import valuablesConfirm from "./screens/owner-valuables-confirm.json";
+import ownerCreated from "./screens/owner-created.json";
 import phoneCheckin from "./screens/phone-checkin.json";
 import phoneCheckedIn from "./screens/phone-checked-in.json";
 import clockUrgent from "./screens/clock-urgent.json";
@@ -125,21 +126,14 @@ function Setup() {
           <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.3, x: 720, y: 1330 }, { t: 1.1, s: 1.45, x: 720, y: 1330 }]} />
         </Stage>
       </Shot>
-      <Shot name="save" from={c.save} to={c.save + 0.6}>
+      <Shot name="save" from={c.save} to={c.save + 0.85}>
         <Stage>
-          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.4, x: 720, y: 1420 }]} taps={[{ t: 0.4, x: 540, y: 1477 }]} />
+          <Desktop snap={valuablesConfirm as Snap} url={`${APP}/setup/valuables`} scroll={[{ t: 0, y: 1000 }]} cam={[{ t: 0, s: 1.4, x: 720, y: 1420 }]} taps={[{ t: 0.45, x: 540, y: 1477 }]} />
         </Stage>
       </Shot>
-      <Shot name="walletSave" from={c.save + 0.6} to={c.checkIn}>
-        <Stage style={{ alignItems: "center", justifyContent: "center", paddingBottom: 90 }}>
-          <div style={{ scale: "1.35" }}>
-          <WalletApproval
-            title="Save valuables"
-            rows={[["Contract", `<${RUN.contract},0>`], ["Amount", "0 CCD"], ["Network fee", "Paid by Balcon"]]}
-            approveAt={0.75}
-            done="Approved"
-          />
-          </div>
+      <Shot name="created" from={c.save + 0.85} to={c.checkIn}>
+        <Stage>
+          <Desktop snap={ownerCreated as Snap} url={`${APP}/valuables`} cam={[{ t: 0, s: 1.35, x: 685, y: 145 }]} />
         </Stage>
       </Shot>
     </>
@@ -491,16 +485,9 @@ export function Promo() {
       </Shot>
       <Shot name="x402" from={c.beatX402} to={c.beatRegistry}>
         <Component name="x402" what="Setup and yearly fee, paid in CCD" whatAt={c.x402Fee - c.beatX402} detail="One transfer" />
-        <div style={{ position: "absolute", right: 150, top: 230 }}>
-          <Sequence from={s(c.x402Fee - c.beatX402 + 0.4)} layout="none">
-            <WalletApproval
-              width={600}
-              title="Send CCD"
-              rows={[["To", "Balcon's executor"], ["Amount", "1,500 CCD"], ["Memo", "balcon-passkey:…"], ["For", "Setup and first year"]]}
-              approveAt={2.2}
-              done="Paid"
-              after={["Transaction", "7be032b89dbc24694f64b842a87753c1cae9a6840d9afd490a634123df411cbd"]}
-            />
+        <div style={{ position: "absolute", right: 140, top: 150 }}>
+          <Sequence from={s(c.x402Fee - c.beatX402 + 0.2)} layout="none">
+            <RealWallet src="rec/wallet-x402.png" srcW={1440} srcH={1440} width={640} tapX={720} tapY={1326} tapAt={2.6} after={["Paid on testnet", "ee82948e256c1745f66845279b386850cccd7c26077adb8b8279f44ca994e258"]} />
           </Sequence>
         </div>
       </Shot>
