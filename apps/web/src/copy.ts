@@ -627,7 +627,7 @@ export const COPY = {
       ["register_data", "Each handover plan's first opening is logged on-chain as a hash, and once a day the latest hash of Balcon's action log is anchored too."],
       ["x402 payments in CCD with a memo", "Balcon earns fees over x402 and pays its own costs, including sponsoring. The owner's setup and yearly fee go to the executor's account."],
       ["Browser Wallet and wallet-connectors", "The owner signs setup and the valuables; the heir connects the ID app."],
-      ["Agent Registry (CIS-8004) and Agent Card", "The executor's Agent Card is served at /.well-known/agent-card.json, ready for registration."],
+      ["Agent Registry (CIS-8004) and Agent Card", "The executor is agent 1978 in the testnet registry, with its Verified by Concordium badge. Its Agent Card is served at /.well-known/agent-card.json."],
     ],
     timingsTitle: "Demo timings",
     timings: "Check-in every 3 minutes, waiting period 2 minutes, two one-tap check-ins before the wallet is needed. A full run takes about 15 minutes.",
