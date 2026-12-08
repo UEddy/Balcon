@@ -79,7 +79,8 @@ export type ClaimRefusal =
   | "estate-settled"
   | "check-in-not-missed"
   | "no-fallback"
-  | "item-declined";
+  | "item-declined"
+  | "rate-limited";
 
 export class ClaimRefused extends Error {
   constructor(readonly reason: ClaimRefusal, detail?: string) {
@@ -170,6 +171,8 @@ export class ClaimService {
     private readonly onAttested: (estate: EstateRef) => void = () => {},
     private readonly issueAccess?: (estate: EstateRef, itemId: number, heir: string) => string,
     private readonly declines?: DeclineDeps,
+    /** Each start anchors a proof request the executor pays for; false refuses it. Keyed by estate and valuable. */
+    private readonly limit?: (key: string) => boolean,
   ) {}
 
   /**
@@ -196,6 +199,9 @@ export class ClaimService {
     }
     const secret = this.secrets.get(estate, claimant);
     if (!secret) throw new ClaimRefused("no-secret");
+    if (this.limit && !this.limit(`${estate.index},${estate.subindex}:${itemId}`)) throw new ClaimRefused("rate-limited");
+    const at = this.now();
+    for (const [id, c] of this.pending) if (at > c.expiresAt) this.pending.delete(id);
     const claimId = randomUUID();
     const { request, anchorTx } = await this.chain.anchorRequest({
       nonce: new Uint8Array(randomBytes(32)),

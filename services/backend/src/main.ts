@@ -63,6 +63,8 @@ async function main(): Promise<void> {
       anchoringFallbacks = false;
     }
   };
+  // Claim and decline starts each anchor a proof request at the executor's cost.
+  const claimLimiter = new RateLimiter(10, 300, 3_600_000);
   const claims = new ClaimService(
     chain,
     store,
@@ -75,6 +77,7 @@ async function main(): Promise<void> {
       anchor: (hash) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "decline anchor")),
       logAction: (e) => store.logAction(e),
     },
+    (key) => claimLimiter.take(key),
   );
   // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
   const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
@@ -154,7 +157,7 @@ async function main(): Promise<void> {
       openReleasedNote({ network: CONCORDIUM_TESTNET_CAIP2, key: notesKey, readEstate: (x) => chain.readEstate(x), getNote: (x, h) => store.getNote(x, h) }, e, itemId, heir),
     releaseTx: async (e: { index: bigint; subindex: bigint }, itemId: number) => store.itemEvent(e, itemId, "release"),
     ...(model ? { model } : {}),
-    anchor: (hash: Uint8Array) => chain.anchorData(hash),
+    anchor: (hash: Uint8Array) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "handover log")),
     logged: (e: { index: bigint; subindex: bigint }, itemId: number) => store.itemEvent(e, itemId, "handover-log"),
     setLogged: (e: { index: bigint; subindex: bigint }, itemId: number, tx: string) => store.setItemEvent(e, itemId, "handover-log", tx),
     log: (line: string) => console.log(line),

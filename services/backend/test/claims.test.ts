@@ -244,6 +244,15 @@ describe("heir claim", () => {
     const svc = new ClaimService(fakeChain().chain, { get: () => undefined }, "r", () => NOW);
     expect(await refusal(svc.startClaim(ESTATE, 0, "t"))).toBe("no-secret");
   });
+
+  it("refuses a rate-limited start before anchoring anything", async () => {
+    const fake = fakeChain();
+    const keys: string[] = [];
+    const svc = new ClaimService(fake.chain, secrets(), "r", () => NOW, undefined, undefined, undefined, (k) => (keys.push(k), false));
+    expect(await refusal(svc.startClaim(ESTATE, 0, "t"))).toBe("rate-limited");
+    expect(keys).toEqual([`${ESTATE.index},${ESTATE.subindex}:0`]);
+    expect(fake.calls.requests).toHaveLength(0);
+  });
 });
 
 describe("release", () => {

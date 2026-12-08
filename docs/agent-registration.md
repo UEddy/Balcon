@@ -1,6 +1,6 @@
 # Registering Balcon in Concordium's Agent Registry (testnet)
 
-Prepared, not submitted. Every step below sends a transaction from your own wallet, so each needs your go-ahead on the day.
+Done on testnet: Balcon's executor is agent 1978 in the registry `<12802,0>`, and the live card carries its Verified badge. The steps below are kept for reference and for any later card change (step 6 anchors a new hash). Every step sends a transaction from your own wallet, so each needs your go-ahead on the day.
 
 ## Sources
 

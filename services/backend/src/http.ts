@@ -390,7 +390,7 @@ export function createApp(deps: AppDeps) {
     if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
     if (err instanceof AuthRefused) return void res.status(err.reason === "rate-limited" ? 429 : 401).json({ error: err.reason });
     if (err instanceof SpendCapReached) return void res.status(429).json({ error: "daily-cap" });
-    if (err instanceof ClaimRefused) return void res.status(422).json({ error: err.reason });
+    if (err instanceof ClaimRefused) return void res.status(err.reason === "rate-limited" ? 429 : 422).json({ error: err.reason });
     if (err instanceof LookupRefused) return void res.status(err.reason === "rate-limited" || err.reason === "daily-limit" ? 429 : 422).json({ error: err.reason });
     if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {
       return void res.status(400).json({ error: "bad-request" });
