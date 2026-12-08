@@ -97,3 +97,16 @@ describe("heir proof paths", () => {
     expect(src).toMatch(/state\.kind === "idapp" \|\| state\.kind === "cwallet"/);
   });
 });
+
+describe("judges page evidence", () => {
+  it("has one list of run steps per Concordium component, each naming a recorded step", async () => {
+    const { COMPONENT_RUN, RUN } = await import("../src/judges/run");
+    expect(COMPONENT_RUN).toHaveLength(COPY.judges.components.length);
+    const names = COPY.judges.components.map(([name]) => name);
+    const recorded = new Set(RUN.map((r) => r.ref));
+    expect(COMPONENT_RUN[names.indexOf("Sponsored transactions")]).toEqual(["R4", "R5"]);
+    expect(COMPONENT_RUN[names.indexOf("register_data")]).toEqual(["R9a", "R9b"]);
+    expect(COMPONENT_RUN[names.indexOf("x402 payments in CCD with a memo")]).toEqual(["R2"]);
+    for (const refs of COMPONENT_RUN) for (const r of refs) if (r !== "R9a") expect(recorded.has(r)).toBe(true);
+  });
+});

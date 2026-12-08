@@ -1,13 +1,11 @@
 import { COPY } from "../copy";
 import { explorerModule, explorerTx } from "../explorer";
 import { Hash } from "../ui/Hash";
-import { CONTRACT_RELEASE, MODULE_DEPLOY_TX, MODULE_REF, RUN, type RunRef } from "./run";
+import { COMPONENT_RUN, CONTRACT_RELEASE, MODULE_DEPLOY_TX, MODULE_REF, RUN } from "./run";
 
 const J = COPY.judges;
 const IDENTITY_SOURCE = "https://docs.concordium.com/en/mainnet/technical-reference/glossary.html";
 
-/** For each component in COPY.judges.components, the recorded run's steps that use it. */
-const COMPONENT_RUN: RunRef[][] = [["R1", "R3"], ["R7b", "R7c", "R7d"], ["R7b", "R7c"], ["R3", "R5"], ["R5"], ["R9a", "R9b"], ["R2"], ["R4"], []];
 
 /** A command that wraps only at its spaces: each word stays whole, so "--module" never splits. */
 function Command({ text }: { text: string }) {

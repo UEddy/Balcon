@@ -5,8 +5,7 @@
  *  - how much of the period has passed;
  *  - whether the owner's account signed any transaction on-chain since the
  *    last check-in (its next nonce moved), and how long ago it first saw that;
- *  - how late the owner checked in on earlier periods;
- *  - how many reminders it already sent.
+ *  - how late the owner checked in on earlier periods.
  *
  * Bounds, enforced here and not left to the model:
  *  - it decides only about one judged reminder per period, between a quarter
@@ -146,7 +145,6 @@ export class LivenessWatch {
       ownerSignedOnChainSinceCheckin: m.activitySeenAt !== undefined,
       minutesSinceOwnerOnChain: m.activitySeenAt === undefined ? null : round((now - m.activitySeenAt) / 60_000, 2),
       pastCheckinFractions: m.history.map((h) => round(h)),
-      remindersSentThisDeadline: 0,
     };
 
     let out: LivenessOutput = ruleDecision(input);

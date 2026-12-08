@@ -26,3 +26,17 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R8a", tx: "1fe381ce610e98b67957af0dbb9da4ddb466678b29923f180a02a7e4dae84b08" },
   { ref: "R9b", tx: "056ae65eea7123abd789324b87603912dc1711f839e5f98600025a4c030b58de" },
 ];
+
+/** For each component in COPY.judges.components, the recorded run's steps that use it. */
+export const COMPONENT_RUN: RunRef[][] = [
+  ["R1", "R3"], // smart contract
+  ["R7b", "R7c", "R7d"], // Concordium ID proofs
+  ["R7b", "R7c"], // audit records
+  ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
+  ["R5"], // Ed25519 check-ins
+  [], // account nonces: read only, nothing sent
+  ["R9a", "R9b"], // register_data
+  ["R2"], // x402 payments
+  ["R4"], // wallets
+  [], // Agent Registry: the registry transactions are in docs/testnet-run.md
+];

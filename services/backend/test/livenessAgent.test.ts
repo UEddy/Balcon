@@ -151,7 +151,7 @@ describe("liveness watch", () => {
   });
 
   it("has a plain rule", () => {
-    const base = { task: "liveness", intervalMinutes: 43200, minutesLeft: 100, minutesSinceOwnerOnChain: null, pastCheckinFractions: [] as number[], remindersSentThisDeadline: 0 } as const;
+    const base = { task: "liveness", intervalMinutes: 43200, minutesLeft: 100, minutesSinceOwnerOnChain: null, pastCheckinFractions: [] as number[] } as const;
     expect(ruleDecision({ ...base, elapsedFraction: 0.4, ownerSignedOnChainSinceCheckin: false }).action).toBe("wait");
     expect(ruleDecision({ ...base, elapsedFraction: 0.6, ownerSignedOnChainSinceCheckin: true }).action).toBe("wait");
     expect(ruleDecision({ ...base, elapsedFraction: 0.6, ownerSignedOnChainSinceCheckin: false }).action).toBe("remind");
@@ -159,7 +159,7 @@ describe("liveness watch", () => {
 });
 
 describe("liveness model call", () => {
-  const input: LivenessInput = { task: "liveness", intervalMinutes: 43200, elapsedFraction: 0.5, minutesLeft: 21600, ownerSignedOnChainSinceCheckin: false, minutesSinceOwnerOnChain: null, pastCheckinFractions: [0.95], remindersSentThisDeadline: 0 };
+  const input: LivenessInput = { task: "liveness", intervalMinutes: 43200, elapsedFraction: 0.5, minutesLeft: 21600, ownerSignedOnChainSinceCheckin: false, minutesSinceOwnerOnChain: null, pastCheckinFractions: [0.95] };
 
   it("cannot be built from anything but the closed input shape", () => {
     expect(() => requestBody({ ...input, owner: AccountAddress.toBase58(OWNER) } as never)).toThrow();
