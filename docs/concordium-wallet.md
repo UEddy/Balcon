@@ -29,10 +29,8 @@ On /idtest, a "Concordium Wallet (test)" button:
 - logs the proposal and the answer: approval (chains, number of accounts, methods), rejection (code and reason), or cancellation with no answer, which means the pairing failed in the wallet. The log never holds the pairing link, a topic, a key or an account;
 - once connected, "Request proof" sends the same V1 request as for the ID app.
 
-## Test
+## Test result
 
-On the phone, Concordium Wallet set to testnet, created from a seed phrase, with an account under an identity. On the PC open https://trybalcon.vercel.app/idtest, press **Connect Concordium Wallet**, and in the wallet tap its scan button and scan the QR code once. Then press **Request proof** and approve.
+On a phone, the Concordium Wallet set to testnet (created from a seed phrase, with an account under a testnet identity) paired with /idtest from the plain `wc:` QR code and answered "Request proof": the backend's full SDK check passed and reported "Credential: account", with the account behind it. The same request answered by the Concordium ID app returns an identity credential, which the check refuses for an account request. So the heir page offers **Prove with Concordium Wallet** first, and keeps the ID app button with a note that it cannot pay out.
 
-- Connected and the proof verifies: add the Concordium Wallet as a second heir option on the heir page (small change: the same `cwallet` connection).
-- "dApp connection failed" again with a fresh QR code: the pairing itself fails in this wallet version; keep the ID app as the only heir path and note it under honest limits.
-- A rejection in the log: it names the reason; send it to me.
+The first claim through the Concordium Wallet on the heir page is recorded in `docs/testnet-run.md` with its proof request, audit record and attestation hashes.

@@ -189,7 +189,8 @@ export const COPY = {
   idAppScan: "Open the Concordium ID app and scan the code with the scanner inside the app, not your phone's camera.",
   idAppConnected: "Concordium ID app connected.",
   proveWithWallet: "Prove with Concordium Wallet",
-  walletHint: "Or use the Concordium Wallet app on your phone, set to testnet, with an account opened from your identity. What you receive is paid into that account.",
+  walletHint: "Use the Concordium Wallet app on your phone, set to testnet, with an account opened from your identity. What you receive is paid into that account.",
+  idAppNote: "The Concordium ID app proves who you are but names no account to receive into, so Balcon cannot pay out through it.",
   walletConnected: "Concordium Wallet connected.",
   cwallet: {
     title: "Concordium Wallet (test)",

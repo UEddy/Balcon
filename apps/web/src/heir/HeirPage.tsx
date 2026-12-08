@@ -364,11 +364,11 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                 </p>
               ) : (
                 <p>
-                  <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
-                    {COPY.connectIdApp}
-                  </button>{" "}
                   <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("cwallet")}>
                     {COPY.proveWithWallet}
+                  </button>{" "}
+                  <button className="secondary" disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
+                    {COPY.connectIdApp}
                   </button>
                 </p>
               )}
@@ -381,8 +381,10 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                   )
                 ) : (
                   <>
-                    <p>{COPY.idAppScan}</p>
                     <p>{COPY.walletHint}</p>
+                    <p>
+                      <small>{COPY.idAppNote}</small>
+                    </p>
                   </>
                 ))}
               {state.status === "error" && <p role="alert">{state.message}</p>}

@@ -67,7 +67,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 
 - The executor is trusted for the off-chain proof check: it verifies the heir's proof, then attests the claim on-chain.
 - If an heir declines, the contract trusts the agent to follow the owner's fallback, as it trusts it to check the proof. The choice and the decline are both on-chain, so anyone can check it did.
-- The droplet can technically decrypt sealed notes and the commitment salts.
+- The droplet can technically decrypt sealed notes and the commitment salts. The executor, sponsor and notes keys sit in `/etc/balcon/backend.env` on one droplet, readable by root and the service group only (mode 640). A leaked executor key plus a missed check-in could attest claims to the wrong account; the owner's check-in during the waiting period still cancels them. Hardware custody and a key split are phase 1 of `docs/go-live.md`.
 - Testnet identities are not real identity documents.
 - Valuables held by the contract are CCD only, until stablecoin support.
 - For valuables held elsewhere, Balcon hands over what the heir needs to collect them, not the valuables themselves.
@@ -80,7 +80,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 The full plan, with phases, dates and what each needs, is in [docs/go-live.md](docs/go-live.md). In short:
 
 1. **Harden (Jan to Feb 2027):** an external security review of the contract and the executor; the notes key split with an independent custodian, salts under a separate key, the executor key in hardware; two servers and off-site encrypted backups.
-2. **Mainnet beta (Mar 2027):** the reviewed module on mainnet, the executor in the mainnet Agent Registry (`<10082,0>`), real identities through the Concordium ID app, fees in a protocol-level stablecoin.
+2. **Mainnet beta (Mar 2027):** the reviewed module on mainnet, the executor in the mainnet Agent Registry (`<10082,0>`), real identities proved from the Concordium Wallet (or the ID app, once it can name a payout account), fees in a protocol-level stablecoin.
 3. **Pilot (Apr to Jun 2027):** 50 diaspora families through one notary practice or community association, with reminders and heir messages over the channels they already use.
 4. **Professional executors (H2 2027):** notaries and lawyers run their own registered executor on the same contract under a licence.
 5. **Smarter check-ins (after the pilot):** check-in intervals as long as a year, with the agent deciding when to ask from activity signals the owner opts into (social accounts, their own on-chain transactions, a trusted contact). Signals only time the reminders; the owner's check-in and the contract's deadline stay the rule.
@@ -108,7 +108,7 @@ The owner pays over x402 in CCD, following Concordium's x402 integration flow.
 
 **What a lapsed year changes.** Only sponsored edits (`editItems`, `addItem`, `updateItem`, `deposit`), new setups, and new heir or note uploads pause until renewal. Check-ins (wallet or one-tap), withdraw, setting the heartbeat key, heir claims, attest and release never read the year and keep working; `services/backend/test/lapsed.test.ts` runs each of them for a lapsed owner.
 
-**Owner setup: three wallet moments, then none.** (1) Pay the setup fee and the first year in one transfer; with the browser wallet this also links the passkey. (2) Set up, which also sets this device's one-tap check-in key in the same signature. (3) Save all valuables, with their sealed notes and heirs, in one `editItems` call. After that the owner logs in with the passkey and checks in with one tap. The heir never touches a wallet.
+**Owner setup: three wallet moments, then none.** (1) Pay the setup fee and the first year in one transfer; with the browser wallet this also links the passkey. (2) Set up, which also sets this device's one-tap check-in key in the same signature. (3) Save all valuables, with their sealed notes and heirs, in one `editItems` call. After that the owner logs in with the passkey and checks in with one tap. The heir pays nothing and signs no transaction: they approve one proof in the Concordium Wallet app, from the account they receive into.
 
 ## Verify the contract
 

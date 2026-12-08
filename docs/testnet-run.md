@@ -5,6 +5,8 @@ Demo timings: check-in every 3 minutes, waiting period 2 minutes, two one-tap ch
 
 ## Run 1: setup, check-ins and the agent opening claims
 
+The owner in run 1 is the team's own testnet account (`3rYvVn…`), the same account that owns agent 1978 in the Agent Registry. Run 2 uses a separate owner and heir, each with their own account and identity.
+
 The valuables contract of this run: [`<13283,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0) on testnet.ccdscan.io. Every row below was read back from the explorer.
 
 | # | Step | Who | Transaction |
