@@ -3,7 +3,7 @@
 One owner, one heir, everything on Concordium testnet at https://trybalcon.vercel.app.
 
 - **Owner:** a new account in the Concordium Browser Wallet on your PC, set to Testnet, funded with Request CCD. Not the Executor or Sponsor account.
-- **Heir:** the identity in the Concordium ID app on your phone.
+- **Heir:** the Concordium Wallet app on your phone, set to testnet, created from a seed phrase, with an account opened from the identity whose document number the owner enters. The ID app answers with an identity credential, which names no account to pay, so Balcon refuses it.
 - **Demo timings:** check in at least every 3 minutes, waiting period 2 minutes, 2 device check-ins in a row.
 
 Write each transaction hash into the table at the end as you go. Every hash can be looked up at https://testnet.ccdscan.io.
@@ -12,7 +12,7 @@ Write each transaction hash into the table at the end as you go. Every hash can 
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
-| Phone | Concordium ID app | Open your identity's details and note its **ID document number**. | The number. If the app does not show it, stop: the owner cannot name you as heir without it. |
+| Phone | Concordium ID app or Concordium Wallet | Open the identity's details and note its **ID document number**, character for character. | The number. If the app does not show it, stop: the owner cannot name you as heir without it. |
 | PC | Browser Wallet | Create a new account under your testnet identity, name it Owner, press Request CCD. | A balance of at least 1,520 CCD (1,500 for the fees, 10 for the CCD valuable, a little for the payment's own fee). Request again if lower. |
 | PC | Browser Wallet | Make sure the network is Testnet and Owner is the selected account. | Owner selected. |
 
@@ -57,18 +57,18 @@ The 3-minute clock starts at creation. If the check-in warning turns to "Check i
 | --- | --- | --- | --- |
 | PC browser | Owner | Do nothing for 3 minutes. Stay on the Check in view. | With 45 seconds left: "Check in soon". With 18 seconds left: "Check in now". After the deadline: "Your check-in was due by <time>. Your heirs can start claiming at any moment." |
 
-## 7. The heir claims both valuables through the ID app
+## 7. The heir claims both valuables through the Concordium Wallet
 
-Use the PC for the heir page and the phone only for the ID app. This is the path proven on /idtest.
+Use the PC for the heir page and the phone only for the Concordium Wallet. This is the path proven on /idtest.
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |
 | PC browser (any window) | none | Open https://trybalcon.vercel.app/heir, enter claim number **N**, press **Look up**. | Balcon opens claims itself within about 40 seconds of the missed deadline, so you will usually see each valuable with **Claim this valuable** already. If you see "The owner has missed a check-in." with an **Open claims** button instead, go to the next row. |
 | PC browser | none | Only if the button shows: press **Open claims**. | "Claims are open. Transaction: <hash>". Record as **R7a**. Each valuable now has **Claim this valuable**. |
 | Droplet over SSH | none | Only if Balcon opened claims itself: `journalctl -u balcon-backend --since "15 min ago" --no-pager \| grep "claims opened"` | `claims opened on <INDEX,0> after the check-in deadline passed: <hash>`. Record the hash as **R7a**. |
-| PC browser and phone | Concordium ID app | Press **Connect Concordium ID app**. A QR code appears. On the phone open the **Concordium ID app** and scan it with the app's own scanner (not the phone camera). Approve the connection in the app. | "Concordium ID app connected." |
-| PC browser and phone | Concordium ID app | Next to **Demo CCD** press **Claim this valuable**. When the page says "Open the Concordium ID app and approve the request", approve the proof in the app. | "Claim confirmed", the payout account (your ID app account) and three hashes: proof request, proof check, claim. Record as **R7b**, **R7c**, **R7d**. Under them: "Keep using this browser: it holds your key to the handover plan for this valuable." |
-| PC browser and phone | Concordium ID app | Same for **Demo gold**. | Three more hashes. Record as **R7e**, **R7f**, **R7g**. |
+| PC browser and phone | Concordium Wallet | Press **Prove with Concordium Wallet**. A QR code appears. On the phone open the **Concordium Wallet**, tap its scan button and scan the code once. Approve the connection. | "Concordium Wallet connected." |
+| PC browser and phone | Concordium Wallet | Next to **Demo CCD** press **Claim this valuable**. When the page says "Open your Concordium app and approve the request", approve the proof in the wallet with the account you want to receive into. | "Claim confirmed", the payout account (that wallet account) and three hashes: proof request, proof check, claim. Record as **R7b**, **R7c**, **R7d**. Under them: "Keep using this browser: it holds your key to the handover plan for this valuable." |
+| PC browser and phone | Concordium Wallet | Same for **Demo gold**. | Three more hashes. Record as **R7e**, **R7f**, **R7g**. |
 
 ## 8. Release
 
@@ -76,7 +76,7 @@ Use the PC for the heir page and the phone only for the ID app. This is the path
 | --- | --- | --- | --- |
 | PC browser | none | Wait 2 minutes after each claim, then press **Look up** again. | Both valuables say "handed over". |
 | Droplet | SSH as root | Read the two release hashes from the log (block below). | Two lines "released item 0 ..." and "released item 1 ...". Record as **R8a**, **R8b**. |
-| Phone | Concordium ID app, or testnet.ccdscan.io | Check the payout account's balance. | 10 CCD more than before. |
+| Phone | Concordium Wallet, or testnet.ccdscan.io | Check the payout account's balance. | 10 CCD more than before. |
 
 On the droplet, over SSH as root:
 
@@ -122,4 +122,5 @@ Copy the finished table into `docs/testnet-run.md`.
 - **The passkey prompt never appears:** you are not on trybalcon.vercel.app exactly. Passkeys only work on that address.
 - **Claim refused, "does not match the owner's record":** the number typed in step 4 differs from the identity's document number.
 - **Claim refused, "expired or expires this month":** the test identity's credential must be valid beyond the current month.
-- **The ID app does not react to the QR code:** scan it from inside the Concordium ID app, not with the camera. As a fallback, open the heir page on the phone itself and press "On this phone? Open in Concordium ID app".
+- **"The Concordium ID app proves your identity but not an account to receive into":** use **Prove with Concordium Wallet** instead.
+- **The wallet does not react to the QR code:** scan it from inside the wallet, not with the camera, and only once. As a fallback, open the heir page on the phone itself and press "On this phone? Open in Concordium Wallet".

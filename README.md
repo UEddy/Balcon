@@ -17,9 +17,9 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 ## How it works
 
 1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
-2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
+2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction. While checking in, the owner can take the CCD in a valuable back (`withdraw`, sponsored).
 3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
-4. **Claims open.** If the owner misses the deadline, Balcon opens claims itself (`openChallenge`) once the deadline has passed; anyone else can too, and the heir's page keeps an Open claims button as a fallback. The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
+4. **Claims open.** If the owner misses the deadline, Balcon opens claims itself (`openChallenge`) once the deadline has passed; anyone else can too, and the heir's page keeps an Open claims button as a fallback. The heir connects the Concordium Wallet app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
    Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
 5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
 
@@ -39,13 +39,13 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 | Component | Where |
 | --- | --- |
 | Smart contract (Rust, concordium-std), verifiable build | `contracts/balcon_estate`: check-ins, claims, waiting period, release |
-| Concordium ID, verifiable presentations V1 | Heir proof from the Concordium ID app over WalletConnect (`apps/web/src/heir`, `services/backend/src/node.ts`) |
+| Concordium ID, verifiable presentations V1 | The heir proves the ID document number the owner recorded from the Concordium Wallet, over WalletConnect. The ID app's identity-only answer names no account to pay, so it is refused with a clear message (`apps/web/src/heir`, `services/backend/src/node.ts`, `services/backend/src/proofRefusal.ts`) |
 | Verification audit records | Each proof request and each checked proof is anchored before a claim is accepted |
 | Sponsored transactions | Setup, saving the valuables, one-tap check-ins (`services/backend/src/sponsor.ts`) |
 | Ed25519 signature checks in the contract | One-tap check-ins |
 | `register_data` | Handover plan log entries, and once a day the latest hash of the agent's action log (`services/backend/src/logAnchor.ts`), paid within the sponsor's daily cap |
 | x402 payments in CCD with a memo | Setup and yearly fee (`services/backend/src/x402.ts`) |
-| Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the ID app |
+| Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the Concordium Wallet app |
 | Agent Registry (CIS-8004), Agent Card and the Verified by Concordium badge | Agent 1978 in `<12802,0>`; its card at `apps/web/public/.well-known/agent-card.json` lists its duties, and its hash is anchored on-chain with `setAgentURI`; the badge check passes; registration in `docs/agent-registration.md` |
 
 ## The executor agent
@@ -73,7 +73,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - For valuables held elsewhere, Balcon hands over what the heir needs to collect them, not the valuables themselves.
 - An heir's credential must be valid beyond the current month (the SDK treats a credential as expired from the start of its expiry month).
 - Concordium ID proofs travel over WalletConnect. `@walletconnect/sign-client`, pulled in by `@concordium/wallet-connectors`, is under the WalletConnect Community License from Reown, Inc., royalty-free for development and non-commercial use; a paid licence may apply above usage thresholds. `@walletconnect/modal` is deprecated by its publisher and comes in through `@concordium/wallet-connectors` 0.10.0.
-- The Concordium Wallet is not yet an heir path: see `docs/concordium-wallet.md`.
+- The Concordium ID app answers a proof request with an identity credential, which names no account to pay into, so heirs prove with the Concordium Wallet app instead: see `docs/concordium-wallet.md`.
 
 ## Path to mainnet
 
@@ -83,6 +83,7 @@ The full plan, with phases, dates and what each needs, is in [docs/go-live.md](d
 2. **Mainnet beta (Mar 2027):** the reviewed module on mainnet, the executor in the mainnet Agent Registry (`<10082,0>`), real identities through the Concordium ID app, fees in a protocol-level stablecoin.
 3. **Pilot (Apr to Jun 2027):** 50 diaspora families through one notary practice or community association, with reminders and heir messages over the channels they already use.
 4. **Professional executors (H2 2027):** notaries and lawyers run their own registered executor on the same contract under a licence.
+5. **Smarter check-ins (after the pilot):** check-in intervals as long as a year, with the agent deciding when to ask from activity signals the owner opts into (social accounts, their own on-chain transactions, a trusted contact). Signals only time the reminders; the owner's check-in and the contract's deadline stay the rule.
 
 ## Pricing
 

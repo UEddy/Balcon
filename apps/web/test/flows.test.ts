@@ -211,6 +211,20 @@ describe("owner flows", () => {
     expect(wallet.log).toEqual(["sponsored", "sponsored"]);
   });
 
+  it("takes CCD back with one sponsored withdraw: the item id as u32 and the amount as u64, little-endian, no CCD sent", async () => {
+    const { withdraw } = await import("../src/estate/flows");
+    const { withdrawParameterHex } = await import("../src/estate/contract");
+    expect(withdrawParameterHex(1, 10_000_000n)).toBe("01000000" + "8096980000000000");
+    expect(() => withdrawParameterHex(0, 0n)).toThrow();
+    const { api, calls } = fakeApi((_m, path) => (path === "/api/sponsor" ? res(200, { transaction: signable() }) : res(200, { status: "finalized", success: true, contract: null })));
+    const wallet = fakeWallet();
+    await withdraw(api, wallet, ESTATE, 1, 10_000_000n, W);
+    const body = calls.filter((c) => c.path === "/api/sponsor").at(-1)!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ kind: "update", entrypoint: "withdraw", parameterHex: "01000000" + "8096980000000000", estate: ESTATE });
+    expect(body.amountMicroCcd ?? "0").toBe("0");
+    expect(wallet.log).toEqual(["sponsored"]);
+  });
+
   it("one-tap check-in signs nonce and expiry, posts to /api/heartbeat and waits, with no wallet", async () => {
     const { sendHeartbeat, HEARTBEAT_EXPIRY_MS } = await import("../src/estate/flows");
     const { api, calls } = fakeApi((_m, path) => (path === "/api/heartbeat" ? res(200, { tx: "ee".repeat(32) }) : res(200, { status: "finalized", success: true, contract: null })));

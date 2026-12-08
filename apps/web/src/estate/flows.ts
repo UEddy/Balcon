@@ -8,7 +8,7 @@ import type { AccountTransactionSignature } from "@concordium/web-sdk";
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { WalletError } from "../wallet/store";
 import { ApiError, base64Json, errorCode, ok, type Api } from "./api";
-import { CHECK_IN_PARAMETER_HEX, CONTRACT_NAME, SCHEMA_BASE64, editItemsParameterHex, initParameterHex, initParameterJson, setHeartbeatKeyParameterHex, totalMicroCcd, type InitSettings, type NewItem } from "./contract";
+import { CHECK_IN_PARAMETER_HEX, CONTRACT_NAME, SCHEMA_BASE64, editItemsParameterHex, initParameterHex, initParameterJson, setHeartbeatKeyParameterHex, totalMicroCcd, withdrawParameterHex, type InitSettings, type NewItem } from "./contract";
 import type { CommittedAttribute } from "../commitment";
 import { fromHex, looksSecret, sealNote } from "../notes/seal";
 import { adoptPendingKey, newPendingKey, publicKeyHex, type KeyStore } from "../heartbeat/deviceKey";
@@ -317,6 +317,11 @@ export async function saveMap(api: Api, wallet: FlowWallet, estate: EstateRef, i
 
 export async function checkIn(api: Api, wallet: FlowWallet, estate: EstateRef, w: Waiter): Promise<string> {
   return (await sponsored(api, wallet, { kind: "update", estate, entrypoint: "checkIn", parameterHex: CHECK_IN_PARAMETER_HEX }, w)).hash;
+}
+
+/** Owner's wallet moves CCD from one valuable back to itself. Sponsored; works after a lapsed year too. */
+export async function withdraw(api: Api, wallet: FlowWallet, estate: EstateRef, itemId: number, amountMicroCcd: bigint, w: Waiter): Promise<string> {
+  return (await sponsored(api, wallet, { kind: "update", estate, entrypoint: "withdraw", parameterHex: withdrawParameterHex(itemId, amountMicroCcd) }, w)).hash;
 }
 
 /** Owner's wallet sets (or, with null, clears) the device key allowed to send heartbeats. Sponsored. */

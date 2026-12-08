@@ -72,6 +72,13 @@ export function editItemsParameterHex(items: NewItem[]): string {
   return toHex(p.buffer);
 }
 
+/** withdraw(WithdrawParams { id, amount }): CCD back from one valuable to the owner. Owner only, while Active. */
+export function withdrawParameterHex(itemId: number, amountMicroCcd: bigint): string {
+  if (!Number.isInteger(itemId) || itemId < 0 || amountMicroCcd <= 0n) throw new Error("withdraw needs an item and a positive amount");
+  const p = serializeUpdateContractParameters(CONTRACT_NAME, EntrypointName.fromString("withdraw"), { id: itemId, amount: amountMicroCcd.toString() }, SCHEMA);
+  return toHex(p.buffer);
+}
+
 /** checkIn takes no parameter. */
 export const CHECK_IN_PARAMETER_HEX = "";
 

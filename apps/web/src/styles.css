@@ -3025,6 +3025,21 @@ kbd {
 .saved-items .muted {
   font-size: 0.875rem;
 }
+/* Taking CCD back: the button and its confirmation get their own line under the valuable. */
+.saved-items li > button,
+.saved-items .withdraw-confirm {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.saved-items .withdraw-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.saved-items .withdraw-confirm > span {
+  flex-basis: 100%;
+}
 .button-row {
   display: flex;
   flex-wrap: wrap;

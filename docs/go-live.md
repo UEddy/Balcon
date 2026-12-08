@@ -33,12 +33,22 @@ Today one droplet holds the executor key, the key that opens sealed notes, and t
 
 ## Heirs without a Concordium ID
 
-An heir needs a Concordium ID only on the day they claim. They install the Concordium ID app, verify with an approved identity provider, and approve one proof. Balcon's message to the heir and the claim page walk them through it; the notary in the pilot can help in person.
+An heir needs a Concordium ID only on the day they claim. They install the Concordium Wallet, verify with an approved identity provider, open an account from that identity, and approve one proof; what they receive is paid into that account. (The Concordium ID app proves an identity but names no account to pay, so it cannot be the payout path on its own; see `docs/concordium-wallet.md`.) Balcon's message to the heir and the claim page walk them through it; the notary in the pilot can help in person.
+
+## Smarter check-ins (after the pilot)
+
+Today the owner checks in on a fixed interval. The aim is an interval as long as a year, with the agent deciding when to ask in between.
+
+- **The agent decides when to ask, never whether someone is alive.** Signals only delay or bring forward a reminder. The agent never checks in for the owner and never opens claims because of a signal; the owner's own check-in and the contract's deadline stay the only rule, so a hacked or automated account that keeps posting cannot lock heirs out.
+- **Owners on social media** connect the accounts they choose, once, by consent. The agent reads only whether there was activity and when, never content. Recent activity means no reminder is needed yet; a long silence means it asks sooner, then escalates: Telegram, then a trusted contact, then the deadline.
+- **Owners without social media** get signals from what they already do: any transaction signed by their own Concordium account (read from the chain, with no new permission), a reply to a monthly message on the channel they use, or a trusted contact who confirms they saw them.
+- **Accountable:** each decision to ask or to wait is logged in the agent's hash-chained action log, whose head is anchored on-chain daily with `register_data`, so the agent's judgement can be checked afterwards.
+- **Limits we state:** platforms restrict reading activity (X and Meta in particular), scheduled posts look like activity, and the owner can revoke any connection at any time.
 
 ## What we need from Concordium
 
 - Smart contracts that can hold protocol-level stablecoins, for stablecoin valuables.
-- The Concordium Wallet as an heir path for verifiable presentations (see `docs/concordium-wallet.md`).
+- The Concordium ID app able to answer with an account credential, or to name a payout account, so heirs need only one app (see `docs/concordium-wallet.md`).
 - A mainnet grant for the security review and the first year of servers.
 
 ## Risks we are watching

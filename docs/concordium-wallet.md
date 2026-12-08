@@ -1,10 +1,14 @@
 # Concordium Wallet as an heir path: investigation
 
-Status: investigated and a diagnostic built on /idtest. Not offered to heirs until a phone test passes.
+Status: the heir path. The phone test on /idtest passed (the proof verified with "Credential: account"), and the heir page offers **Prove with Concordium Wallet** for claims, declines and "Check with my ID".
 
-## What we saw
+## Why not the ID app
 
-Connecting the Concordium Wallet on a phone showed "dApp connection failed". The Concordium ID app path works (phone test passed).
+A claim pays out to the account behind the proof, so Balcon's request asks for account claims (`addAccountClaims` in `services/backend/src/node.ts`). Tested on testnet: the Concordium ID app answers with an identity credential, never an account credential, and the SDK's check refuses it with `Request statement does not include "identity" source`. The heir page keeps the ID app button; if it is used, the page explains that the ID app proves the identity but names no account to receive into, and points to the Concordium Wallet. Refusals are logged with their reason (`services/backend/src/proofRefusal.ts`).
+
+## What we saw first
+
+Connecting the Concordium Wallet on a phone showed "dApp connection failed". That was before the plain `wc:` pairing link below.
 
 ## What the wallet's source says
 
