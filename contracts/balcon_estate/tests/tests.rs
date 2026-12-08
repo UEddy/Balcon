@@ -1610,3 +1610,38 @@ fn take_over_without_a_backup_is_refused() {
     env.tick(Duration::from_millis(PERIOD.millis() * TAKEOVER_PERIODS * 2));
     assert_eq!(env.fails(STRANGER, "takeOver", &(), Amount::zero()), Error::NotBackupExecutor);
 }
+
+#[test]
+fn a_pinging_executor_keeps_its_place_while_heirs_are_slow() {
+    let mut env = setup_with_backup();
+    let a = env.add_item(ItemKind::Ccd);
+    env.deposit(a, 700);
+    env.open_challenge();
+    let wait = Duration::from_millis(PERIOD.millis() * TAKEOVER_PERIODS);
+    // No heir comes forward, but Balcon pings every two periods.
+    for _ in 0..4 {
+        env.tick(Duration::from_millis(PERIOD.millis() * 2));
+        let s = env.call(EXECUTOR, "executorPing", &(), Amount::zero()).expect("executorPing");
+        assert!(matches!(events(&s)[..], [Event::ExecutorPinged { .. }]));
+        assert_eq!(env.fails(NOTARY, "takeOver", &(), Amount::zero()), Error::TakeOverTooEarly);
+    }
+    assert_eq!(env.view().executor_seen, env.chain.block_time());
+    // Then it stops: the backup may take over a full window after the last ping, not before.
+    env.tick(wait.checked_sub(MS).unwrap());
+    assert_eq!(env.fails(NOTARY, "takeOver", &(), Amount::zero()), Error::TakeOverTooEarly);
+    env.tick(MS);
+    env.ok(NOTARY, "takeOver", &());
+    assert_eq!(env.view().executor, NOTARY);
+}
+
+#[test]
+fn executor_ping_is_executor_only_and_only_while_claims_are_open() {
+    let mut env = setup_with_backup();
+    env.add_item(ItemKind::OffChain);
+    assert_eq!(env.fails(EXECUTOR, "executorPing", &(), Amount::zero()), Error::WrongStatus);
+    env.open_challenge();
+    for who in [OWNER, NOTARY, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "executorPing", &(), Amount::zero()), Error::NotExecutor);
+    }
+    env.ok(EXECUTOR, "executorPing", &());
+}

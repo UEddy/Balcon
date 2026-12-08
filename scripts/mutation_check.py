@@ -80,9 +80,19 @@ MUTATIONS = [
         "    let state = host.state_mut();\n",
     ),
     (
-        "take-over clock ignores the last attestation",
-        "            if a.at > last_action {\n",
-        "            if false && a.at > last_action {\n",
+        "an attestation is not a sign of life",
+        "    state.executor_seen = now;\n    logger.log(&Event::ClaimAttested {\n",
+        "    logger.log(&Event::ClaimAttested {\n",
+    ),
+    (
+        "executor ping does nothing",
+        "    state.executor_seen = now;\n    logger.log(&Event::ExecutorPinged {\n",
+        "    logger.log(&Event::ExecutorPinged {\n",
+    ),
+    (
+        "executor ping open to anyone",
+        "    let state = host.state_mut();\n    ensure_executor(ctx, state)?;\n    ensure_challenge(state)?;\n    state.executor_seen = now;\n",
+        "    let state = host.state_mut();\n    ensure_challenge(state)?;\n    state.executor_seen = now;\n",
     ),
 ]
 

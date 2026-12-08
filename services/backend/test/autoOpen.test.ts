@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
-import { openOverdue, type AutoOpenDeps } from "../src/autoOpen.js";
+import { openOverdue, pingWhileOpen, type AutoOpenDeps } from "../src/autoOpen.js";
 import { OPEN_MARGIN_MS, type EstateRef } from "../src/claims.js";
 import type { EstateView } from "../src/contract.js";
 import { RateLimiter } from "../src/sponsor.js";
@@ -127,5 +127,56 @@ describe("the agent opens claims on its own", () => {
     expect(await openOverdue(t.deps)).toEqual([]);
     expect(t.store.agentLog()).toHaveLength(0);
     expect(t.logs.some((l) => l.includes("failed: rejected"))).toBe(true);
+  });
+});
+
+describe("executor ping while claims are open", () => {
+  const PERIOD = 120_000;
+  const open = (since: number, seen: number | undefined, over: Partial<EstateView> = {}) =>
+    view({ status: { kind: "Challenge", since: new Date(since) }, ...(seen === undefined ? {} : { executorSeen: new Date(seen) }), ...over });
+
+  async function pass(views: EstateView[], now = NOW) {
+    const pinged: bigint[] = [];
+    const r = await pingWhileOpen({
+      estates: () => views.map((_, i) => ({ index: BigInt(i), subindex: 0n })),
+      isBalconEstate: async () => true,
+      readEstate: async (e) => views[Number(e.index)]!,
+      executor: AccountAddress.toBase58(addr(2)),
+      ping: async (e) => (pinged.push(e.index), `tx${e.index}`),
+      log: () => {},
+      now: () => now,
+    });
+    return { pinged, r };
+  }
+
+  it("pings once a waiting period has passed since its last sign of life, only where it is the executor", async () => {
+    const { pinged } = await pass([
+      open(NOW - PERIOD, NOW - PERIOD), // a full period since the last sign: ping
+      open(NOW - 10 * PERIOD, NOW - PERIOD + 1), // pinged recently: wait
+      open(NOW - PERIOD - 1, undefined), // first module, no ping entrypoint: skip
+      open(NOW - 5 * PERIOD, NOW - 5 * PERIOD, { executor: addr(7) }), // another executor (or the backup took over): skip
+      view(), // Active: nothing to show
+      open(NOW - 3 * PERIOD, 0), // never seen since the opening: counts from the opening
+    ]);
+    expect(pinged).toEqual([0n, 5n]);
+  });
+
+  it("keeps going when one ping fails", async () => {
+    const views = [open(NOW - 2 * PERIOD, 0), open(NOW - 2 * PERIOD, 0)];
+    const pinged: bigint[] = [];
+    const r = await pingWhileOpen({
+      estates: () => views.map((_, i) => ({ index: BigInt(i), subindex: 0n })),
+      isBalconEstate: async () => true,
+      readEstate: async (e) => views[Number(e.index)]!,
+      executor: AccountAddress.toBase58(addr(2)),
+      ping: async (e) => {
+        if (e.index === 0n) throw new Error("daily cap spent");
+        pinged.push(e.index);
+        return "tx";
+      },
+      log: () => {},
+      now: () => NOW,
+    });
+    expect(r.map((x) => x.estate.index)).toEqual([1n]);
   });
 });

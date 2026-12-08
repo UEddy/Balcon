@@ -27,7 +27,7 @@ import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
-import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
@@ -362,6 +362,15 @@ async function main(): Promise<void> {
         record: (e, deadline, tx) => store.setOpenedClaims(e, deadline, tx),
         watch: (e) => store.watch(e),
         logAction: (e) => store.logAction(e),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+      await pingWhileOpen({
+        estates: () => store.knownEstates(),
+        isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
+        readEstate: (e) => chain.readEstate(e),
+        executor: AccountAddress.toBase58(executor.address),
+        ping: (e) => chain.executorPing(e),
         log: (line) => console.log(line),
         now: Date.now,
       });

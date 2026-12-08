@@ -78,6 +78,8 @@ export interface EstateView {
   maxHeartbeatStreak: number;
   /** Who may take over if the executor stops acting while claims are open: null if none is named, absent on estates of the first module, which cannot name one. */
   backupExecutor?: AccountAddress.Type | null;
+  /** The executor's last sign of life while claims are open. Absent on estates of the first module. */
+  executorSeen?: Date;
 }
 
 const tag = (e: Record<string, unknown>): string => {
@@ -143,5 +145,6 @@ export function decodeView(returnValue: Uint8Array): EstateView {
     heartbeatStreak: Number(v.heartbeat_streak),
     maxHeartbeatStreak: Number(v.max_heartbeat_streak),
     ...(v.backup_executor === undefined ? {} : { backupExecutor: tag(v.backup_executor) === "Some" ? AccountAddress.fromBase58(v.backup_executor.Some[0]) : null }),
+    ...(v.executor_seen === undefined ? {} : { executorSeen: new Date(v.executor_seen) }),
   };
 }

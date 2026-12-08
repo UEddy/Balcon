@@ -27,11 +27,12 @@
 //! `max_heartbeat_streak * checkin_interval` and can never move funds.
 //!
 //! Executor recovery: while Active the owner may replace the executor and
-//! name a backup executor (`setExecutors`), for example a notary. If claims
-//! are open and the executor has attested nothing for `TAKEOVER_PERIODS`
+//! name a backup executor (`setExecutors`), for example a notary. While claims
+//! are open the executor shows it is alive with `executorPing` (and with every
+//! attestation or revocation). If it has shown nothing for `TAKEOVER_PERIODS`
 //! challenge periods (its key lost, or the service gone), the backup may take
 //! its place (`takeOver`), so valuables are never locked for want of an
-//! executor. The owner's check-in still voids every unreleased attestation,
+//! executor, and a slow heir alone never lets the backup in. The owner's check-in still voids every unreleased attestation,
 //! whoever made it.
 
 #![no_std]
@@ -52,8 +53,8 @@ pub const MAX_BATCH_OPS: u32 = 64;
 pub const MIN_HEARTBEAT_STREAK: u32 = 1;
 pub const MAX_HEARTBEAT_STREAK: u32 = 12;
 
-/// Challenge periods without an attestation before the backup executor may
-/// take over from the executor.
+/// Challenge periods without a sign of life from the executor before the
+/// backup executor may take over.
 pub const TAKEOVER_PERIODS: u64 = 4;
 
 /// Domain prefix of the signed heartbeat message.
@@ -136,6 +137,9 @@ pub struct State<S = StateApi> {
     /// Who may take over from the executor if it stops acting while claims
     /// are open. Set by the owner with `setExecutors`.
     pub backup_executor: Option<AccountAddress>,
+    /// The executor's last sign of life while claims are open: `executorPing`,
+    /// an attestation or a revocation.
+    pub executor_seen: Timestamp,
 }
 
 /// Parameter for `setExecutors`.
@@ -234,6 +238,7 @@ pub struct ViewState {
     pub heartbeat_streak: u32,
     pub max_heartbeat_streak: u32,
     pub backup_executor: Option<AccountAddress>,
+    pub executor_seen: Timestamp,
 }
 
 /// Every state change logs one of these, so the explorer shows the whole
@@ -296,6 +301,9 @@ pub enum Event {
     ExecutorTakenOver {
         executor: AccountAddress,
         at:       Timestamp,
+    },
+    ExecutorPinged {
+        at: Timestamp,
     },
 }
 
@@ -415,6 +423,7 @@ fn init(
         heartbeat_streak: 0,
         max_heartbeat_streak: params.max_heartbeat_streak,
         backup_executor: None,
+        executor_seen: ctx.metadata().slot_time(),
     })
 }
 
@@ -833,6 +842,7 @@ fn attest_claim(
         at:           now,
     });
     drop(item);
+    state.executor_seen = now;
     logger.log(&Event::ClaimAttested {
         id: params.id,
         heir: params.heir,
@@ -867,6 +877,7 @@ fn revoke_attestation(
     ensure!(item.attestation.is_some(), Error::NotAttested);
     item.attestation = None;
     drop(item);
+    state.executor_seen = now;
     logger.log(&Event::AttestationRevoked {
         id,
         at: now,
@@ -948,6 +959,7 @@ fn view(_ctx: &ReceiveContext, host: &Host<State>) -> Result<ViewState, Error> {
         heartbeat_streak: state.heartbeat_streak,
         max_heartbeat_streak: state.max_heartbeat_streak,
         backup_executor: state.backup_executor,
+        executor_seen: state.executor_seen,
     })
 }
 
@@ -983,10 +995,30 @@ fn set_executors(
     Ok(())
 }
 
+/// The executor shows it is alive while claims are open, so its backup cannot
+/// take over while it is merely waiting for heirs. Executor only, in Challenge.
+#[receive(contract = "balcon_estate", name = "executorPing", error = "Error", mutable, enable_logger)]
+fn executor_ping(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    let now = ctx.metadata().slot_time();
+    let state = host.state_mut();
+    ensure_executor(ctx, state)?;
+    ensure_challenge(state)?;
+    state.executor_seen = now;
+    logger.log(&Event::ExecutorPinged {
+        at: now,
+    })?;
+    Ok(())
+}
+
 /// The backup executor takes the executor's place. Only while claims are open
 /// and once `TAKEOVER_PERIODS` challenge periods have passed since the later
-/// of the challenge opening and the executor's last attestation. Attestations
-/// already made stay, and still release only after their own waiting period.
+/// of the challenge opening and the executor's last sign of life (a ping, an
+/// attestation or a revocation). Attestations already made stay, and still
+/// release only after their own waiting period.
 #[receive(contract = "balcon_estate", name = "takeOver", error = "Error", mutable, enable_logger)]
 fn take_over(
     ctx: &ReceiveContext,
@@ -1003,14 +1035,11 @@ fn take_over(
         } => since,
         _ => return Err(Error::WrongStatus),
     };
-    let mut last_action = since;
-    for (_, item) in state.items.iter() {
-        if let Some(a) = item.attestation {
-            if a.at > last_action {
-                last_action = a.at;
-            }
-        }
-    }
+    let last_action = if state.executor_seen > since {
+        state.executor_seen
+    } else {
+        since
+    };
     let wait = Duration::from_millis(
         state.challenge_period.millis().checked_mul(TAKEOVER_PERIODS).ok_or(Error::Overflow)?,
     );
@@ -1018,6 +1047,7 @@ fn take_over(
     ensure!(now >= allowed_at, Error::TakeOverTooEarly);
     state.executor = backup;
     state.backup_executor = None;
+    state.executor_seen = now;
     logger.log(&Event::ExecutorTakenOver {
         executor: backup,
         at:       now,

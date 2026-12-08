@@ -13,6 +13,7 @@
  * miss is a new deadline.
  */
 import { createHash } from "node:crypto";
+import { AccountAddress } from "@concordium/web-sdk";
 import { OPEN_MARGIN_MS, type EstateRef } from "./claims.js";
 import type { EstateView } from "./contract.js";
 import type { ActionEntry } from "./heirChat.js";
@@ -69,4 +70,42 @@ export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef;
     }
   }
   return opened;
+}
+
+export interface PingDeps {
+  estates(): EstateRef[];
+  isBalconEstate(estate: EstateRef): Promise<boolean>;
+  readEstate(estate: EstateRef): Promise<EstateView>;
+  /** This backend's executor account, base58. */
+  executor: string;
+  /** Sends executorPing from the executor (fee reserved against the daily cap). */
+  ping(estate: EstateRef): Promise<string>;
+  log(line: string): void;
+  now(): number;
+}
+
+/**
+ * While claims are open on an estate it executes, the agent shows the contract
+ * it is alive once every waiting period, so the owner's backup executor can
+ * take over only if Balcon really stops (the contract allows it after four
+ * waiting periods without a sign). Estates of the first module have no ping.
+ */
+export async function pingWhileOpen(d: PingDeps): Promise<{ estate: EstateRef; txHash: string }[]> {
+  const sent: { estate: EstateRef; txHash: string }[] = [];
+  for (const estate of d.estates()) {
+    try {
+      if (!(await d.isBalconEstate(estate))) continue;
+      const view = await d.readEstate(estate);
+      if (view.status.kind !== "Challenge" || view.executorSeen === undefined) continue;
+      if (AccountAddress.toBase58(view.executor) !== d.executor) continue;
+      const last = Math.max(view.status.since.getTime(), view.executorSeen.getTime());
+      if (d.now() - last < Number(view.challengePeriodMs)) continue;
+      const txHash = await d.ping(estate);
+      d.log(`executor ping on ${name(estate)}: ${txHash}`);
+      sent.push({ estate, txHash });
+    } catch (e) {
+      d.log(`executor ping on ${name(estate)} failed: ${(e as Error).message}`);
+    }
+  }
+  return sent;
 }

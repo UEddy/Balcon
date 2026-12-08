@@ -261,6 +261,12 @@ export class NodeChain implements ClaimChain, ChainReader {
     return this.update(estate, "openChallenge", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "openChallenge", tx)));
   }
 
+  /** The executor's sign of life while claims are open, so a backup executor cannot take over from a working one. Fee reserved against the daily cap. */
+  executorPing(estate: EstateRef) {
+    const reserve = this.reserve;
+    return this.update(estate, "executorPing", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "executorPing", tx)));
+  }
+
   private txMeta(nonce: bigint) {
     return { sender: AccountAddress.toBase58(this.executor.address), nonce, expiresAt: Date.now() + TX_EXPIRY_MS };
   }

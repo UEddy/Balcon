@@ -40,7 +40,7 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 
 | Component | Where |
 | --- | --- |
-| Smart contract (Rust, concordium-std), verifiable build | `contracts/balcon_estate`: check-ins, claims, waiting period, release, and executor recovery: the owner names a backup executor (`setExecutors`), who may take over (`takeOver`) if the executor confirms nothing for four waiting periods while claims are open |
+| Smart contract (Rust, concordium-std), verifiable build | `contracts/balcon_estate`: check-ins, claims, waiting period, release, and executor recovery: the owner names a backup executor (`setExecutors`), who may take over (`takeOver`) if, while claims are open, the executor shows no sign of life for four waiting periods. Balcon's agent sends `executorPing` once a waiting period on every estate with open claims, so a slow heir never hands control to the backup |
 | Concordium ID, verifiable presentations V1 | The heir proves the ID document number the owner recorded from the Concordium Wallet, over WalletConnect. The ID app's identity-only answer names no account to pay, so it is refused with a clear message (`apps/web/src/heir`, `services/backend/src/node.ts`, `services/backend/src/proofRefusal.ts`) |
 | Verification audit records | Each proof request and each checked proof is anchored before a claim is accepted |
 | Sponsored transactions | Setup, saving the valuables, one-tap check-ins (`services/backend/src/sponsor.ts`) |
@@ -68,7 +68,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 ## Honest limits
 
 - The executor is trusted for the off-chain proof check: it verifies the heir's proof, then attests the claim on-chain.
-- If the executor's key is lost or Balcon stops, valuables are not locked: in the contract's current module the owner can replace the executor while checking in, and a backup executor they name (a notary, say) can take over once claims have been open for four waiting periods with nothing confirmed. The owner's check-in still cancels every claim. Estates created from the first module (`ff5c8383…`, the recorded runs) do not have this.
+- If the executor's key is lost or Balcon stops, valuables are not locked: in the contract's current module the owner can replace the executor while checking in, and a backup executor they name (a notary, say) can take over once Balcon has shown no sign of life (a ping, an attestation) for four waiting periods while claims are open. The owner's check-in still cancels every claim. Estates created from the first module (`ff5c8383…`, the recorded runs) do not have this.
 - If an heir declines, the contract trusts the agent to follow the owner's fallback, as it trusts it to check the proof. The choice and the decline are both on-chain, so anyone can check it did.
 - The droplet can technically decrypt sealed notes and the commitment salts. The executor, sponsor and notes keys sit in `/etc/balcon/backend.env` on one droplet, readable by root and the service group only (mode 640). A leaked executor key plus a missed check-in could attest claims to the wrong account; the owner's check-in during the waiting period still cancels them. Hardware custody and a key split are phase 1 of `docs/go-live.md`.
 - Testnet identities are not real identity documents.

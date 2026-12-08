@@ -60,10 +60,12 @@ describe("contract encoding", () => {
 
   it("reads the backup executor from the current module's view, and views of the first module without it", () => {
     expect(decodeView(viewBytes()).backupExecutor).toBeUndefined();
-    const none = decodeView(new Uint8Array(Buffer.concat([viewBytes(), Buffer.from([0])])));
+    expect(decodeView(viewBytes()).executorSeen).toBeUndefined();
+    const none = decodeView(new Uint8Array(Buffer.concat([viewBytes(), Buffer.from([0]), u64(1_765_000_500_000n)])));
     expect(none.backupExecutor).toBeNull();
+    expect(none.executorSeen).toEqual(new Date(1_765_000_500_000));
     expect(none.heartbeatNonce).toBe(4n);
-    const some = decodeView(new Uint8Array(Buffer.concat([viewBytes(), Buffer.from([1]), Buffer.alloc(32, 6)])));
+    const some = decodeView(new Uint8Array(Buffer.concat([viewBytes(), Buffer.from([1]), Buffer.alloc(32, 6), u64(1_765_000_500_000n)])));
     expect(some.backupExecutor && AccountAddress.equals(some.backupExecutor, AccountAddress.fromBuffer(new Uint8Array(32).fill(6).buffer))).toBe(true);
     expect(some.items).toHaveLength(2);
   });

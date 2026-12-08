@@ -388,7 +388,7 @@ export const COPY = {
   backup: {
     title: "If Balcon stops",
     intro:
-      "Name someone you trust, such as your notary, by their Concordium account. If claims are open and Balcon confirms nothing for four waiting periods, they can take Balcon's place in confirming claims, so your heirs are never left waiting. Your check-in still cancels every claim, whoever confirmed it.",
+      "Name someone you trust, such as your notary, by their Concordium account. If claims are open and Balcon shows no sign of life for four waiting periods, they can take Balcon's place in confirming claims, so your heirs are never left waiting. Your check-in still cancels every claim, whoever confirmed it.",
     current: (account: string) => `Your backup: ${account}`,
     none: "No backup named.",
     placeholder: "Their Concordium account",
