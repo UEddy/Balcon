@@ -17,4 +17,12 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R4", tx: "ed11e034ee6a7e0e559822db684fb725d0e3c3167862e1e9a832aa329ccaaee2" },
   { ref: "R5", tx: "e30ad17b2f5c81b5686eedda9fba8e58dd4cf30764a76e2b9d875eb206acdc15" },
   { ref: "R7a", tx: "3f2fe69b31adbe7c35b6abfa62b5f2719e88269239bb3439650ea17ecf51f757" },
+  // Run 2, on contract <13329,0>: the heir's claim, the owner's check-in, a wrong heir, release and handover.
+  { ref: "R11", tx: "7041013318b43ac474657af05125e61281c9b41817eaa83338926b6cbade682b" },
+  { ref: "R10", tx: "74808d2dc0312078d843aab815f7e6b974ed9d46e5c5ac28b7fa5510160e92fe" },
+  { ref: "R7b", tx: "b8fd02fec3db658f487184e045c32aac26f10644aa8c8d64586aba5827fe132c" },
+  { ref: "R7c", tx: "2096cadaa74a9e31a524746f4ee175aec4b1debf4cbdd14b99bb6003e9855bff" },
+  { ref: "R7d", tx: "cf03a54a66962148ea38660ab6f71b1427e8f51551c7421b8b3558ab9f9add5e" },
+  { ref: "R8a", tx: "1fe381ce610e98b67957af0dbb9da4ddb466678b29923f180a02a7e4dae84b08" },
+  { ref: "R9b", tx: "056ae65eea7123abd789324b87603912dc1711f839e5f98600025a4c030b58de" },
 ];

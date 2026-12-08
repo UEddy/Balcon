@@ -27,7 +27,7 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 
 | What | Where |
 | --- | --- |
-| The run's valuables contract | [`<13283,0>` on testnet.ccdscan.io](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0) |
+| The run's valuables contracts | Setup and check-ins: [`<13283,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0). An heir's claim, the owner cancelling it, a wrong heir refused, release and handover plan: [`<13329,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13329&dcontractAddressSubIndex=0) |
 | Every transaction of the run, read back from the explorer | [docs/testnet-run.md](docs/testnet-run.md) |
 | The executor in the Agent Registry | Agent 1978 in `<12802,0>`, badge `JyP9XQ1VyQ8dYhJ51Hg2x`: [badge check](https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9XQ1VyQ8dYhJ51Hg2x) |
 | Its Agent Card and the hash the registry holds | [agent-card.json](https://trybalcon.vercel.app/.well-known/agent-card.json), SHA-256 in `apps/web/agent-card.sha256` |
