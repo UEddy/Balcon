@@ -106,6 +106,7 @@ export const BOT_TEXT = {
   decline: "Decline",
   openBalcon: "Open Balcon",
   warnHalf: (deadline: string) => `Half of your check-in time has passed. Check in on Balcon by ${deadline}.`,
+  warnAgent: (deadline: string) => `A good moment to check in: please check in on Balcon by ${deadline}.`,
   warnFifth: (deadline: string) => `Your check-in deadline is close: ${deadline}. Check in on Balcon so nothing opens to your heirs.`,
   warnMissed: "You missed your check-in deadline. Check in on Balcon now, before claims open.",
   warnOpen: "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them.",
@@ -183,6 +184,12 @@ export interface NotifyDeps {
   unmark(key: string): void;
   log(line: string): void;
   now(): number;
+  /**
+   * The liveness watch (livenessAgent.ts). When present it decides the judged
+   * reminder in place of the fixed half-time one; the reminders at a fifth
+   * left, after the deadline and when claims open stay fixed.
+   */
+  liveness?: (estate: EstateRef, view: EstateView) => Promise<{ action: "remind" | "wait" } | undefined>;
 }
 
 export type OwnerStage = "half" | "fifth" | "missed" | "open";
@@ -243,7 +250,14 @@ export async function notifyPass(d: NotifyDeps): Promise<number> {
 
       const owners = d.chats({ role: "owner", estate });
       const due = owners.length > 0 ? ownerStage(view, d.now()) : undefined;
-      if (due) {
+      if (owners.length > 0 && d.liveness && view.status.kind === "Active") {
+        const decision = await d.liveness(estate, view);
+        if (decision?.action === "remind") {
+          const deadline = view.lastCheckin.getTime() + Number(view.checkinIntervalMs);
+          for (const chat of owners) await send(`warn:${name(estate)}:${view.lastCheckin.getTime()}:agent:${chat}`, chat, BOT_TEXT.warnAgent(utc(deadline)), [{ text: BOT_TEXT.openBalcon, url: new URL("/app", d.origin).toString() }]);
+        }
+      }
+      if (due && !(due.stage === "half" && d.liveness)) {
         const text =
           due.stage === "half" ? BOT_TEXT.warnHalf(utc(due.deadline)) : due.stage === "fifth" ? BOT_TEXT.warnFifth(utc(due.deadline)) : due.stage === "missed" ? BOT_TEXT.warnMissed : BOT_TEXT.warnOpen;
         for (const chat of owners) await send(`warn:${name(estate)}:${due.key}:${chat}`, chat, text, [{ text: BOT_TEXT.openBalcon, url: new URL("/app", d.origin).toString() }]);

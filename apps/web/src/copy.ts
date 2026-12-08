@@ -635,6 +635,7 @@ export const COPY = {
       ["Verification audit records", "Each proof request and each checked proof is anchored on-chain before a claim is accepted."],
       ["Sponsored transactions", "Balcon pays the fees for setup, saving valuables and one-tap check-ins, within strict limits."],
       ["Ed25519 signature checks in the contract", "One-tap check-ins are signed by a device key and verified by the contract."],
+      ["Account nonces over gRPC", "The liveness watch reads the owner's next account nonce to see whether they have signed anything on-chain since checking in. With that and how late they checked in before, the agent decides each period when to send its one judged reminder, and logs every decision."],
       ["register_data", "Each handover plan's first opening is logged on-chain as a hash, and once a day the latest hash of Balcon's action log is anchored too."],
       ["x402 payments in CCD with a memo", "Balcon earns fees over x402 and pays its own costs, including sponsoring. The owner's setup and yearly fee go to the executor's account."],
       ["Browser Wallet and wallet-connectors", "The owner signs setup and the valuables; the heir connects the Concordium Wallet app."],

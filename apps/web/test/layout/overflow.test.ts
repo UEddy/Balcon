@@ -100,9 +100,19 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  chrome?.kill();
+  if (chrome && chrome.exitCode === null) {
+    const exited = new Promise((resolve) => chrome!.once("exit", resolve));
+    chrome.kill();
+    await exited;
+  }
   await server?.close();
-  if (profile) rmSync(profile, { recursive: true, force: true });
+  // Chrome's helper processes can still be writing to the profile after it exits;
+  // removing the temporary profile is best effort and never fails the run.
+  try {
+    if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch {
+    // left for the OS to clear from the temp folder
+  }
 });
 
 async function overflowAt(path: string, scheme: "light" | "dark"): Promise<string[]> {

@@ -37,7 +37,7 @@ An heir needs a Concordium ID only on the day they claim. They install the Conco
 
 ## Smarter check-ins (after the pilot)
 
-Today the owner checks in on a fixed interval. The aim is an interval as long as a year, with the agent deciding when to ask in between.
+Today the owner checks in on a fixed interval, and the first step is already running on testnet: for owners on Telegram, the agent decides each period when to send its one judged reminder, from whether the owner's own account has signed on-chain since checking in and how late they checked in before, and logs each decision (README, "The executor agent"). The aim is an interval as long as a year, with the agent deciding when to ask in between from more signals.
 
 - **The agent decides when to ask, never whether someone is alive.** Signals only delay or bring forward a reminder. The agent never checks in for the owner and never opens claims because of a signal; the owner's own check-in and the contract's deadline stay the only rule, so a hacked or automated account that keeps posting cannot lock heirs out.
 - **Owners on social media** connect the accounts they choose, once, by consent. The agent reads only whether there was activity and when, never content. Recent activity means no reminder is needed yet; a long silence means it asks sooner, then escalates: Telegram, then a trusted contact, then the deadline.

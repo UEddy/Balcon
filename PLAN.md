@@ -87,7 +87,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 
 | Task | When | Output |
 | --- | --- | --- |
-| Liveness watch | Before the check-in deadline | Warnings in the owner dashboard as the deadline nears, and one heartbeat before the streak cap; Telegram reminders for owners who link it, and a Telegram message to linked heirs when claims open. No email and no backup-contact outreach on testnet (path to mainnet) |
+| Liveness watch | Before the check-in deadline | Warnings in the owner dashboard as the deadline nears, and one heartbeat before the streak cap; Telegram reminders for owners who link it (the first one timed by the agent's remind-or-wait decision, from the owner's on-chain activity and past check-ins, each decision logged), and a Telegram message to linked heirs when claims open. No email and no backup-contact outreach on testnet (path to mainnet) |
 | Handover plan | After on-chain release | Steps and a letter draft for each released item. The model (openai/gpt-oss-120b on Groq, Zero Data Retention on) gets only the item's kind and whether a note exists, and writes with placeholders; the droplet fills in the decrypted note, amount, payout account and release transaction locally. The first opening of each plan is logged with register_data |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |

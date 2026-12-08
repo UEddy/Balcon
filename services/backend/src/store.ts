@@ -200,7 +200,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
 
   /**
    * The action log also holds sponsor top-ups, claims the agent opened,
-   * declines and answers to other agents. A
+   * declines, answers to other agents and the liveness watch's decisions. A
    * log made before that only allowed heir chat and paperwork rows, each about
    * one valuable; it is rebuilt once, keeping every row and its hashes.
    */
@@ -211,7 +211,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         estate_index TEXT,
         estate_subindex TEXT,
         item_id INTEGER,
-        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status')),
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status', 'liveness-decision')),
         output_hash TEXT NOT NULL,
         wording TEXT NOT NULL,
         model TEXT,
@@ -223,7 +223,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db.exec(`CREATE TABLE agent_log ${table};`);
       return;
     }
-    if (existing.includes("'a2a-status'")) return;
+    if (existing.includes("'liveness-decision'")) return;
     this.db.exec(`
       BEGIN;
       CREATE TABLE agent_log_next ${table};

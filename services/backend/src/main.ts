@@ -21,6 +21,7 @@ import { LOG_ANCHOR_CHECK_MS, anchorLogHead } from "./logAnchor.js";
 import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
+import { LivenessWatch } from "./livenessAgent.js";
 import { handoverPlan, issueAccess } from "./handover.js";
 import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
@@ -389,6 +390,13 @@ async function main(): Promise<void> {
   // Telegram: long polling for /start and /stop, and a pass that sends what is due.
   let running = true;
   let notifying = false;
+  const liveness = new LivenessWatch({
+    ownerNonce: async (owner) => (await grpc.getNextAccountNonce(owner)).nonce.value,
+    ...(model ? { model } : {}),
+    logAction: (e) => store.logAction(e),
+    log: (line) => console.log(line),
+    now: Date.now,
+  });
   const notifyLoop = bot
     ? setInterval(async () => {
         if (notifying) return;
@@ -406,6 +414,7 @@ async function main(): Promise<void> {
             unmark: (key) => store.unmarkTelegramSent(key),
             log: (line) => console.log(line),
             now: Date.now,
+            liveness: (e, view) => liveness.look(e, view),
           });
         } finally {
           notifying = false;
