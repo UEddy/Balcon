@@ -15,7 +15,7 @@ import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount, txOutcome } from "./node.js";
-import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
+import { RateLimiter, checkHeartbeat, isBalconModule, planSponsorship } from "./sponsor.js";
 import { SETTLE_EVERY_MS, SpendCap, settleReservations } from "./spendCap.js";
 import { LOG_ANCHOR_CHECK_MS, anchorLogHead } from "./logAnchor.js";
 import { Store } from "./store.js";
@@ -53,6 +53,8 @@ async function main(): Promise<void> {
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
   const chain = new NodeChain(grpc, executor, (fee, what, tx) => spendCap.reserve(fee, what, tx));
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
+  // Estates of the current module and of earlier Balcon modules are served; new estates use the current one.
+  const modules = { moduleRef: config.BALCON_MODULE_REF.toLowerCase(), previousModuleRefs: config.BALCON_PREVIOUS_MODULE_REFS };
   // The owner's "If they decline" choices are anchored on-chain; each fee is reserved against the daily cap.
   let anchoringFallbacks = false;
   const anchorFallbacksNow = async () => {
@@ -109,7 +111,7 @@ async function main(): Promise<void> {
   // check-ins, withdraw, heir claims, attest or release.
   const ownerYearActive = (account: AccountAddress.Type) => yearActive(store, AccountAddress.toBase58(account), Date.now());
   const estateOwner = async (estate: { index: bigint; subindex: bigint }) => {
-    if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+    if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return undefined;
     return (await sponsor.readEstate(estate)).owner;
   };
 
@@ -180,7 +182,7 @@ async function main(): Promise<void> {
                 terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_A2A_FEE_MICROCCD },
                 verifier: badges,
                 chain: grpc,
-                isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+                isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
                 readEstate: (e) => chain.readEstate(e),
                 declined: (e, id) => store.decline(e, id) !== undefined,
                 usePayment: (tx, b, amount, at) => store.useA2aPayment(tx, b, amount, at),
@@ -251,7 +253,7 @@ async function main(): Promise<void> {
     openClaims: async (estate) => {
       // One attempt per estate a minute, 60 a minute overall: each call can cost the executor a fee.
       if (!openLimiter.take(`${estate.index},${estate.subindex}`)) return { refused: "rate-limited" as const };
-      if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return { refused: "not-a-balcon-estate" as const };
+      if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return { refused: "not-a-balcon-estate" as const };
       return claims.openClaims(estate);
     },
     reads: {
@@ -265,7 +267,7 @@ async function main(): Promise<void> {
         telegramBot: bot ? (config.BALCON_TELEGRAM_BOT_USERNAME ?? null) : null,
       }),
       estate: async (estate) => {
-        if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+        if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return undefined;
         return estateJson(estate, await sponsor.readEstate(estate), (itemId) => store.decline(estate, itemId) !== undefined);
       },
       tx: (hash) => txJson(grpc, hash),
@@ -279,12 +281,12 @@ async function main(): Promise<void> {
     },
     ...(idtest ? { idtest } : {}),
     sponsor: {
-      plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
+      plan: (req) => planSponsorship(req, { chain: sponsor, ...modules, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),
       submitted: (spendId, txHash) => spendCap.submitted(spendId, txHash),
     },
     heartbeat: {
-      check: (req, account) => checkHeartbeat(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, limiter: heartbeatLimiter, now: Date.now }, account),
+      check: (req, account) => checkHeartbeat(req, { chain: sponsor, ...modules, limiter: heartbeatLimiter, now: Date.now }, account),
       submit: (req) => sponsor.submitHeartbeat(req.estate, req.nonce, req.expiryMs, new Uint8Array(Buffer.from(req.signatureHex, "hex"))),
     },
   });
@@ -352,7 +354,7 @@ async function main(): Promise<void> {
     try {
       await openOverdue({
         estates: () => store.knownEstates(),
-        isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+        isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
         readEstate: (e) => chain.readEstate(e),
         limit: (e) => openLimiter.take(`${e.index},${e.subindex}`),
         opened: (e, deadline) => store.openedClaims(e, deadline),
@@ -412,7 +414,7 @@ async function main(): Promise<void> {
             client: bot,
             origin: config.BALCON_APP_ORIGIN,
             estates: () => store.telegramEstates(),
-            isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+            isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
             readEstate: (e) => chain.readEstate(e),
             claimant: (e, item) => claims.claimantOf(e, item),
             chats: (slot) => store.telegramChats(slot),

@@ -61,6 +61,29 @@ MUTATIONS = [
         "        item.amount = item.amount.checked_sub(params.amount).ok_or(Error::InsufficientFunds)?;\n",
         "        let _ = item.amount.checked_sub(params.amount).ok_or(Error::InsufficientFunds)?;\n",
     ),
+    (
+        "take-over waiting time removed",
+        "    ensure!(now >= allowed_at, Error::TakeOverTooEarly);\n",
+        "",
+    ),
+    (
+        "take-over sender check removed",
+        "    ensure!(ctx.sender().matches_account(&backup), Error::NotBackupExecutor);\n",
+        "",
+    ),
+    (
+        "set-executors owner check removed",
+        "    let params: ExecutorsParams = ctx.parameter_cursor().get()?;\n"
+        "    let state = host.state_mut();\n"
+        "    ensure_owner(ctx, state)?;\n",
+        "    let params: ExecutorsParams = ctx.parameter_cursor().get()?;\n"
+        "    let state = host.state_mut();\n",
+    ),
+    (
+        "take-over clock ignores the last attestation",
+        "            if a.at > last_action {\n",
+        "            if false && a.at > last_action {\n",
+    ),
 ]
 
 

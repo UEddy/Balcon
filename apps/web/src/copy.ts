@@ -385,6 +385,20 @@ export const COPY = {
     numberHelp: "Your heirs use this number to find what you left them.",
     pricing: "Pricing",
   },
+  backup: {
+    title: "If Balcon stops",
+    intro:
+      "Name someone you trust, such as your notary, by their Concordium account. If claims are open and Balcon confirms nothing for four waiting periods, they can take Balcon's place in confirming claims, so your heirs are never left waiting. Your check-in still cancels every claim, whoever confirmed it.",
+    current: (account: string) => `Your backup: ${account}`,
+    none: "No backup named.",
+    placeholder: "Their Concordium account",
+    save: "Name backup",
+    remove: "Remove backup",
+    done: (tx: string) => `Saved (transaction ${tx}).`,
+    notAccount: "That is not a Concordium account address.",
+    notYou: "Your backup must be someone other than you and Balcon.",
+    onlyWhileActive: "You can change this while you are checking in, not while claims are open.",
+  },
   heirNav: {
     label: "Steps",
     find: "Find",
@@ -630,7 +644,7 @@ export const COPY = {
     componentsTitle: "Concordium components and where they are used",
     runDetail: "In the recorded run",
     components: [
-      ["Smart contract (Rust, concordium-std)", "Holds the list of valuables and any CCD; check-ins, claims, the waiting period and release. Verifiable build."],
+      ["Smart contract (Rust, concordium-std)", "Holds the list of valuables and any CCD; check-ins, claims, the waiting period and release. A backup executor the owner names can take over if Balcon stops, so nothing is locked. Verifiable build."],
       ["Concordium ID, verifiable presentations V1", "The heir proves the ID document number the owner recorded from the Concordium Wallet, over WalletConnect. The ID app's identity-only answer names no account to pay, so it is refused with a clear message."],
       ["Verification audit records", "Each proof request and each checked proof is anchored on-chain before a claim is accepted."],
       ["Sponsored transactions", "Balcon pays the fees for setup, saving valuables and one-tap check-ins, within strict limits."],

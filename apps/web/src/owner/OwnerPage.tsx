@@ -18,6 +18,7 @@ import { InstallHint } from "../ui/InstallHint";
 import { CHECKIN_PRESETS, DEFAULT_ONE_TAP, DurationError, ONE_TAP_MAX, ONE_TAP_MIN, WAITING_PRESETS, choiceMs, presetsFor, validOneTap, type DurationChoice } from "./durations";
 import { followLink, navigate, routePath, useRoute, type Step, type View } from "./routes";
 import { DurationPicker, StepActions, Stepper, choiceText } from "./Setup";
+import { IfBalconStops } from "./IfBalconStops";
 
 export interface EstateJson {
   owner: string;
@@ -30,6 +31,8 @@ export interface EstateJson {
   heartbeatNonce: string;
   heartbeatStreak: number;
   maxHeartbeatStreak: number;
+  /** Present only on estates whose contract can name a backup; null when none is named. Read by IfBalconStops. */
+  backup?: string | null;
 }
 
 /** The setup's choices, kept while the owner moves between its steps. */
@@ -674,6 +677,9 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
               <p>{COPY.settings.number(estate.index)}</p>
               <p className="muted">{COPY.settings.numberHelp}</p>
             </section>
+          )}
+          {estate && view && isOwner && "backup" in view && config && (
+            <IfBalconStops estate={estate} view={view} config={config} wallet={flowWallet} busy={!!busy} run={run} refresh={() => refresh(estate)} />
           )}
           <section className="setting">
             <h2>{COPY.openTitle}</h2>

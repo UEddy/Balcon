@@ -21,7 +21,7 @@ Diaspora households with valuables in more than one country: savings in a home-c
 Today one droplet holds the executor key, the key that opens sealed notes, and the salts behind heir commitments. That is the main reason Balcon is testnet only.
 
 - **Notes key:** split between Balcon and an independent custodian (the notary in the pilot), so neither can open a note alone; a note opens only against its on-chain release event.
-- **Salts:** encrypted under a key held apart from the notes key, so a leak of one store reveals nothing on its own.
+- **Salts:** encrypted under a key held apart from the notes key, so a leak of one store reveals nothing on its own, with an escrowed copy at the backup executor, so a backup that takes over (see Risks) can still check heirs' proofs.
 - **Executor key:** in a hardware-backed key store; the server asks it to sign, never holds it.
 - **Backups:** off the servers, encrypted, with the backup key in a third place.
 
@@ -56,6 +56,7 @@ Today the owner checks in on a fixed interval, and the first step is already run
 ## Risks we are watching
 
 - **Trust in the executor:** the contract trusts the executor's off-chain proof check. Mitigations: the owner's check-in always wins, the waiting period, every attestation and decline recorded on-chain, and in phase 4 a choice of executor.
+- **The executor disappears:** the contract lets the owner replace the executor while checking in (`setExecutors`) and name a backup executor, who may take over (`takeOver`) once claims have been open for four waiting periods with nothing confirmed. In the pilot the partner notary is every owner's default backup and holds the escrowed salts (Key custody), without which a new executor cannot check a proof.
 - **Heirs who never get an ID:** the owner can name a backup heir or a charity for each valuable, and a decline follows that choice.
 - **An heir's document is renewed:** a passport number changes on renewal, so a commitment to it would stop matching. The owner can commit to the national ID number instead where the heir has one (it usually stays the same for life), and from the pilot the agent asks the owner once a year to confirm each heir's document is still current, using the contract's `updateItem`, which already lets the owner change an heir.
 - **Owners who forget to check in:** reminders over their own channels before the deadline, one-tap check-ins, and a waiting period long enough to come back.

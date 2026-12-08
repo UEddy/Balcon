@@ -39,6 +39,8 @@ export interface EstateJson {
   heartbeatNonce: string;
   heartbeatStreak: number;
   maxHeartbeatStreak: number;
+  /** The backup executor, who may take over if the executor stops acting while claims are open; null if none is named. Absent for estates of the first module, which cannot name one. */
+  backup?: string | null;
 }
 
 export function estateJson(estate: EstateRef, v: EstateView, declined: (itemId: number) => boolean = () => false): EstateJson {
@@ -64,6 +66,7 @@ export function estateJson(estate: EstateRef, v: EstateView, declined: (itemId: 
     heartbeatNonce: v.heartbeatNonce.toString(),
     heartbeatStreak: v.heartbeatStreak,
     maxHeartbeatStreak: v.maxHeartbeatStreak,
+    ...(v.backupExecutor === undefined ? {} : { backup: v.backupExecutor === null ? null : AccountAddress.toBase58(v.backupExecutor) }),
   };
 }
 

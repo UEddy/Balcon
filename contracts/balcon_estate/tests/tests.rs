@@ -1501,3 +1501,112 @@ fn full_batch_energy_fits() {
     assert!(used < 300_000, "full batch must stay far below the 3,000,000 NRG block limit, used {used}");
     env.assert_balance_invariant();
 }
+
+// Executor recovery: setExecutors and takeOver.
+
+const NOTARY: AccountAddress = AccountAddress([6u8; 32]);
+
+fn executors(executor: AccountAddress, backup: Option<AccountAddress>) -> ExecutorsParams {
+    ExecutorsParams {
+        executor,
+        backup_executor: backup,
+    }
+}
+
+/// A setup with NOTARY, an account of its own, named as the backup executor.
+fn setup_with_backup() -> Env {
+    let mut env = setup();
+    env.chain.create_account(Account::new(NOTARY, INITIAL_BALANCE));
+    env.ok(OWNER, "setExecutors", &executors(EXECUTOR, Some(NOTARY)));
+    env
+}
+
+#[test]
+fn set_executors_is_owner_only_while_active_and_checked() {
+    let mut env = setup();
+    for who in [EXECUTOR, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "setExecutors", &executors(HEIR, None), Amount::zero()), Error::NotOwner);
+    }
+    assert_eq!(env.fails(OWNER, "setExecutors", &executors(OWNER, None), Amount::zero()), Error::ExecutorIsOwner);
+    assert_eq!(env.fails(OWNER, "setExecutors", &executors(EXECUTOR, Some(OWNER)), Amount::zero()), Error::InvalidExecutor);
+    assert_eq!(env.fails(OWNER, "setExecutors", &executors(EXECUTOR, Some(EXECUTOR)), Amount::zero()), Error::InvalidExecutor);
+    assert_eq!(env.view().backup_executor, None);
+
+    let s = env.call(OWNER, "setExecutors", &executors(HEIR_TWO, Some(STRANGER)), Amount::zero()).expect("setExecutors");
+    assert_eq!(events(&s), vec![Event::ExecutorsSet {
+        executor:        HEIR_TWO,
+        backup_executor: Some(STRANGER),
+    }]);
+    let v = env.view();
+    assert_eq!((v.executor, v.backup_executor), (HEIR_TWO, Some(STRANGER)));
+    // The old executor can no longer attest; the new one can.
+    let id = env.add_item(ItemKind::OffChain);
+    env.open_challenge();
+    assert_eq!(env.fails(EXECUTOR, "attestClaim", &attest_params(id, HEIR), Amount::zero()), Error::NotExecutor);
+    env.ok(HEIR_TWO, "attestClaim", &attest_params(id, HEIR));
+    // Not while claims are open.
+    assert_eq!(env.fails(OWNER, "setExecutors", &executors(EXECUTOR, None), Amount::zero()), Error::WrongStatus);
+}
+
+#[test]
+fn take_over_only_by_the_backup_only_after_the_executor_went_quiet() {
+    let mut env = setup_with_backup();
+    let a = env.add_item(ItemKind::Ccd);
+    env.deposit(a, 1_000);
+    let b = env.add_item(ItemKind::OffChain);
+    // Not while Active.
+    assert_eq!(env.fails(NOTARY, "takeOver", &(), Amount::zero()), Error::WrongStatus);
+    env.open_challenge();
+    // The executor attests one item, then goes quiet.
+    env.tick(PERIOD);
+    env.attest(a, HEIR);
+    let wait = Duration::from_millis(PERIOD.millis() * TAKEOVER_PERIODS);
+    env.tick(wait.checked_sub(MS).unwrap());
+    // One millisecond early, counted from the last attestation, not the opening.
+    assert_eq!(env.fails(NOTARY, "takeOver", &(), Amount::zero()), Error::TakeOverTooEarly);
+    env.tick(MS);
+    for who in [OWNER, EXECUTOR, HEIR, STRANGER] {
+        assert_eq!(env.fails(who, "takeOver", &(), Amount::zero()), Error::NotBackupExecutor);
+    }
+    let s = env.call(NOTARY, "takeOver", &(), Amount::zero()).expect("takeOver");
+    assert!(matches!(events(&s)[..], [Event::ExecutorTakenOver { executor: NOTARY, .. }]));
+    let v = env.view();
+    assert_eq!((v.executor, v.backup_executor), (NOTARY, None));
+    // The backup now attests what was left; the old executor cannot.
+    assert_eq!(env.fails(EXECUTOR, "attestClaim", &attest_params(b, HEIR_TWO), Amount::zero()), Error::NotExecutor);
+    env.ok(NOTARY, "attestClaim", &attest_params(b, HEIR_TWO));
+    // The earlier attestation still pays its heir.
+    let before = env.available(HEIR);
+    env.ok(STRANGER, "release", &a);
+    assert_eq!(env.available(HEIR), before + Amount::from_micro_ccd(1_000));
+    // It cannot take over twice.
+    assert_eq!(env.fails(NOTARY, "takeOver", &(), Amount::zero()), Error::NotBackupExecutor);
+    env.assert_balance_invariant();
+}
+
+#[test]
+fn take_over_counts_from_the_opening_when_nothing_was_attested_and_the_owner_still_wins() {
+    let mut env = setup_with_backup();
+    let a = env.add_item(ItemKind::Ccd);
+    env.deposit(a, 500);
+    env.open_challenge();
+    let wait = Duration::from_millis(PERIOD.millis() * TAKEOVER_PERIODS);
+    env.tick(wait.checked_sub(MS).unwrap());
+    assert_eq!(env.fails(NOTARY, "takeOver", &(), Amount::zero()), Error::TakeOverTooEarly);
+    env.tick(MS);
+    env.ok(NOTARY, "takeOver", &());
+    env.ok(NOTARY, "attestClaim", &attest_params(a, HEIR));
+    // The owner checks in: the backup's attestation is voided like any other.
+    env.ok(OWNER, "checkIn", &());
+    assert_eq!(env.item(a).attestation, None);
+    assert_eq!(env.view().status, Status::Active);
+}
+
+#[test]
+fn take_over_without_a_backup_is_refused() {
+    let mut env = setup();
+    env.add_item(ItemKind::OffChain);
+    env.open_challenge();
+    env.tick(Duration::from_millis(PERIOD.millis() * TAKEOVER_PERIODS * 2));
+    assert_eq!(env.fails(STRANGER, "takeOver", &(), Amount::zero()), Error::NotBackupExecutor);
+}

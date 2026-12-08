@@ -18,6 +18,12 @@ const schema = z.object({
   BALCON_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   /** Module reference of the deployed balcon_estate module: only its instances are served. */
   BALCON_MODULE_REF: hex64,
+  /** Earlier balcon_estate modules, comma separated, whose estates are still served (claims, check-ins, release). New estates use BALCON_MODULE_REF. */
+  BALCON_PREVIOUS_MODULE_REFS: z
+    .string()
+    .default("")
+    .transform((v) => v.split(",").map((x) => x.trim().toLowerCase()).filter((x) => x.length > 0))
+    .pipe(z.array(z.string().regex(/^[0-9a-f]{64}$/))),
   /** Public origin of the web app, used as the proof request resource id. */
   BALCON_APP_ORIGIN: z.url({ protocol: /^https?$/ }),
   BALCON_EXECUTOR_ACCOUNT: base58Account,

@@ -25,11 +25,13 @@ export const SPONSORED_ENTRYPOINTS = {
   withdraw: 30_000n,
   setHeartbeatKey: 30_000n,
   checkIn: 30_000n,
+  /** Naming a backup executor: only on estates of the current module, which has it. */
+  setExecutors: 30_000n,
 } as const;
 export type SponsoredEntrypoint = keyof typeof SPONSORED_ENTRYPOINTS;
 /**
  * Edits that need a paid year. Everything else the sponsor pays for (check-in,
- * withdraw, the heartbeat key) keeps working after a lapse, as do heartbeats,
+ * withdraw, the heartbeat key, the backup executor) keeps working after a lapse, as do heartbeats,
  * heir claims, attest and release, which never read the year at all.
  */
 export const PAID_YEAR_ENTRYPOINTS: readonly SponsoredEntrypoint[] = ["editItems", "addItem", "updateItem", "deposit"];
@@ -129,6 +131,11 @@ export type SponsorPlan =
   | { ok: true; kind: "init"; parameter: Uint8Array; energy: bigint }
   | { ok: false; reason: SponsorRefusal };
 
+/** True for Balcon's current module and the earlier ones whose estates it still serves. New estates use the current one only. */
+export function isBalconModule(ref: string | undefined, d: { moduleRef: string; previousModuleRefs?: readonly string[] }): boolean {
+  return ref !== undefined && (ref === d.moduleRef || (d.previousModuleRefs ?? []).includes(ref));
+}
+
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Decides whether the sponsor pays for a request. Reads the chain; signs nothing. */
@@ -137,6 +144,8 @@ export async function planSponsorship(
   deps: {
     chain: SponsorChain;
     moduleRef: string;
+    /** Earlier Balcon modules whose estates are still served. */
+    previousModuleRefs?: readonly string[];
     executor: AccountAddress.Type;
     limiter: RateLimiter;
     /** True while the owner account's paid year runs. */
@@ -157,7 +166,8 @@ export async function planSponsorship(
   }
 
   const moduleRef = await deps.chain.instanceModule(req.estate);
-  if (moduleRef !== deps.moduleRef) return { ok: false, reason: "not-balcon-estate" };
+  if (!isBalconModule(moduleRef, deps)) return { ok: false, reason: "not-balcon-estate" };
+  if (req.entrypoint === "setExecutors" && moduleRef !== deps.moduleRef) return { ok: false, reason: "not-balcon-estate" };
   const view = await deps.chain.readEstate(req.estate);
   if (!AccountAddress.equals(view.owner, sender)) return { ok: false, reason: "not-owner" };
   if (PAID_YEAR_ENTRYPOINTS.includes(req.entrypoint) && !deps.yearActive(sender)) return { ok: false, reason: "year-lapsed" };
@@ -205,12 +215,12 @@ export function verifyEd25519(publicKey: Uint8Array, message: Uint8Array, signat
  */
 export async function checkHeartbeat(
   req: HeartbeatRequest,
-  deps: { chain: SponsorChain; moduleRef: string; limiter: RateLimiter; now: () => number },
+  deps: { chain: SponsorChain; moduleRef: string; previousModuleRefs?: readonly string[]; limiter: RateLimiter; now: () => number },
   sessionAccount: string | undefined,
 ): Promise<{ ok: true } | { ok: false; reason: HeartbeatRefusal }> {
   const refuse = (reason: HeartbeatRefusal) => ({ ok: false as const, reason });
   if (!sessionAccount) return refuse("not-logged-in");
-  if ((await deps.chain.instanceModule(req.estate)) !== deps.moduleRef) return refuse("not-balcon-estate");
+  if (!isBalconModule(await deps.chain.instanceModule(req.estate), deps)) return refuse("not-balcon-estate");
   const v = await deps.chain.readEstate(req.estate);
   if (AccountAddress.toBase58(v.owner) !== sessionAccount) return refuse("not-owner");
   const now = BigInt(deps.now());
