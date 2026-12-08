@@ -4,6 +4,25 @@ Balcon keeps a sealed record of your valuables and who receives each one, and wa
 
 Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges · Demo video: https://youtu.be/rdZ_BRHLrzw
 
+## The problem
+
+What a family owns often lives in one person's head: which bank, which drawer, which app, which password. When that person dies, the knowledge goes with them.
+
+- In the US, state treasurers returned $4.25 billion of unclaimed property to its owners in fiscal 2025 alone, money people or their families had lost track of ([NAUPA FY 2025 report](https://unclaimed.org/wp-content/uploads/NAUPA-FY-25-Report.pdf)).
+- Crypto is harder still: nobody else can open a wallet without its keys. Chainalysis estimated that 2.78 to 3.79 million bitcoin were already lost for good ([Fortune, 2017](https://fortune.com/2017/11/25/lost-bitcoins)).
+- In the UK, when someone dies with no will and no known relatives, everything they leave passes to the Crown ([GOV.UK, Bona Vacantia](https://www.gov.uk/unclaimed-estates-bona-vacantia)).
+
+Dead man's switches hand a secret to whoever holds a link, with no proof that they are the person named. Balcon releases each valuable only to the heir who proves who they are with Concordium ID, and only after the owner has stopped checking in and a waiting period has passed.
+
+## How it works
+
+1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
+2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
+3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
+4. **Claims open.** If the owner misses the deadline, Balcon opens claims itself (`openChallenge`) once the deadline has passed; anyone else can too, and the heir's page keeps an Open claims button as a fallback. The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
+   Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
+5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
+
 ## Check it on testnet
 
 | What | Where |
@@ -14,15 +33,6 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 | Its Agent Card and the hash the registry holds | [agent-card.json](https://trybalcon.vercel.app/.well-known/agent-card.json), SHA-256 in `apps/web/agent-card.sha256` |
 | The contract module, verifiable | [Verify the contract](#verify-the-contract) |
 | The plan for going live | [docs/go-live.md](docs/go-live.md) |
-
-## How it works
-
-1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
-2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction.
-3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
-4. **Claims open.** If the owner misses the deadline, Balcon opens claims itself (`openChallenge`) once the deadline has passed; anyone else can too, and the heir's page keeps an Open claims button as a fallback. The heir connects the Concordium ID app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
-   Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
-5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
 
 ## Concordium components
 
@@ -38,16 +48,6 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 | Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the ID app |
 | Agent Registry (CIS-8004), Agent Card and the Verified by Concordium badge | Agent 1978 in `<12802,0>`; its card at `apps/web/public/.well-known/agent-card.json` lists its duties and the paid status service for other agents; registration in `docs/agent-registration.md` |
 
-## Verify the contract
-
-Module `ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f`, deployed on testnet in transaction `f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da`, from release `contract-27e6696`.
-
-1. **Read-back:** the deploy tool (`services/backend/src/deployModule.ts`) reads the module back from a testnet node and compares it byte for byte with the released file.
-2. **Hash:** the module reference is the SHA-256 of the whole `module.wasm.v1` file: `sha256sum module.wasm.v1` prints it.
-3. **Rebuild:** `cargo concordium verify-build --module module.wasm.v1` (cargo-concordium 5.0.0, Docker) rebuilds from the source archive linked in the module.
-
-The full recorded run is in `docs/testnet-run.md`.
-
 ## The executor agent
 
 The agent never decides who is paid: the contract and a deterministic proof check do. Around that it works like a human executor.
@@ -55,18 +55,13 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 - **Liveness watch:** dashboard warnings as the deadline nears.
 - **Handover plan, paperwork drafts and heir chat:** for a released valuable only, for the heir it was released to. The model (`openai/gpt-oss-120b` on Groq, Zero Data Retention on) gets the kind of valuable and, for the chat, the heir's question after redaction; it never sees notes, names, document numbers, salts, commitments or addresses. Placeholders are filled on the droplet. Without a key, fixed templates answer. The model has no tools, and everything it receives or returns is treated as data. Paperwork drafts never contain the owner's note. Heir questions lose identifiers and anything repeating the note before they leave, the heir sees exactly what was sent, answers are rate-limited per account, and each answer's SHA-256 goes into a hash-chained action log. Tests in `services/backend/test/handover.test.ts` fail if any forbidden data reaches a request.
 - **Opens claims on its own:** once a check-in deadline has passed, the agent sends `openChallenge` itself, with the same checks as the heir's button (Balcon's own module, rate limits, the sponsor's daily cap), once per missed deadline, and logs it.
+- **Pays its own way:** earns fees over x402 and pays its own costs, including sponsoring: attestation, release and anchoring fees, and topping up the sponsor account from its fee earnings when it runs low, within the daily cap. Every top-up goes into the action log. It never touches the valuables' funds, which only the contract holds.
+
+### Also built
+
 - **Tells heirs and warns owners on Telegram:** a bot cannot message anyone first, so "Let them know" sends a one-time link that opens Balcon's bot; pressing Start links that chat to the heir's slot. Only the chat id is kept, never a name, and only the SHA-256 of each link token. When claims open, each linked heir gets one message with no details of what, how much or from whom ("Something was left to you. Open Balcon to receive it or to decline it."), with Accept and Decline buttons. After a decline, the backup or other heir is told. Owners who link get one reminder per stage before each check-in deadline (half the time gone, a fifth left, missed, claims open). /stop removes every link of a chat.
 - **If they decline:** per valuable the owner picks a backup heir (proven by Concordium ID like any heir), a charity (a Concordium account the owner enters; on testnet any account labelled as the charity) or another of their heirs. The choice holds commitments only, and its SHA-256 is registered on-chain at setup (`GET /api/estates/{index}/{subindex}/fallbacks` lists the records to check). Declining takes the same ID proof as claiming, under its own request. The decline is anchored on-chain, naming the proof check and the fallback record it follows; then the agent attests the fallback, and the same waiting period runs before release. One decline per valuable.
 - **Answers other agents:** agents with a Verified by Concordium badge on testnet can ask the public status of claims on one owner's valuables (open or not, and per valuable waiting, open, claimed, declined or released; never amounts, accounts or notes), paying a small fee per answer over x402 from their agent wallet. See [docs/a2a.md](docs/a2a.md).
-- **Pays its own way:** earns fees over x402 and pays its own costs, including sponsoring: attestation, release and anchoring fees, and topping up the sponsor account from its fee earnings when it runs low, within the daily cap. Every top-up goes into the action log. It never touches estate funds, which only the contract holds.
-
-## Record keeping
-
-Every proof request and proof check, every claim, decline, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain with `register_data` or recorded by the contract. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
-
-## Pricing
-
-1,000 CCD once to set up, then 500 CCD a year, paid in CCD over x402 on testnet. On mainnet, fees and valuables move to a stablecoin.
 
 ## Honest limits
 
@@ -88,6 +83,60 @@ The full plan, with phases, dates and what each needs, is in [docs/go-live.md](d
 2. **Mainnet beta (Mar 2027):** the reviewed module on mainnet, the executor in the mainnet Agent Registry (`<10082,0>`), real identities through the Concordium ID app, fees in a protocol-level stablecoin.
 3. **Pilot (Apr to Jun 2027):** 50 diaspora families through one notary practice or community association, with reminders and heir messages over the channels they already use.
 4. **Professional executors (H2 2027):** notaries and lawyers run their own registered executor on the same contract under a licence.
+
+## Pricing
+
+1,000 CCD once to set up, then 500 CCD a year, paid in CCD over x402 on testnet. On mainnet, fees and valuables move to a stablecoin.
+
+## Fees: x402 on Concordium
+
+Pricing per owner account: a one-time setup fee of 1,000 CCD and a yearly fee of 500 CCD. The first payment is one transfer of both, 1,500 CCD (about $5 at the time of writing); renewals are the yearly fee only, and each adds one year from the later of today or the current end date. The CCD amounts are re-set as CCD moves; mainnet will charge in a stablecoin. The amounts are `BALCON_SETUP_FEE_MICROCCD` and `BALCON_YEARLY_FEE_MICROCCD` on the backend.
+
+- **Setup fee, once:** the executor's setup and the on-chain fees it pays for your heirs' claims, attestations and releases.
+- **Yearly fee:** Balcon pays the fees for your edits and check-ins, and the executor watches your check-ins.
+
+The owner pays over x402 in CCD, following Concordium's x402 integration flow.
+
+1. `POST /api/owners/<account>/year` without payment answers `402` with the payment requirements (x402 version 2), in the JSON body and base64 in the `PAYMENT-REQUIRED` header: scheme `exact-txhash`, network `ccd:4221332d34e1694168c2a0c0b3fd0f27` (Concordium testnet), asset `CCD`, the amount due in microCCD (setup plus the first year for a new owner, else one year), and the executor account as `payTo`. `extra` states both amounts, whether this payment includes the setup fee, and what each covers.
+2. The owner's wallet submits the CCD transfer and gets its transaction hash.
+3. The client retries with a base64 Payment Payload in the `PAYMENT-SIGNATURE` header, as x402 version 2 defines (the backend also reads `X-PAYMENT`, the name in Concordium's guide): `{ "x402Version": 2, "accepted": <the requirements>, "payload": { "txHash": "<hash>" } }`.
+   The scheme is named `exact-txhash` because its payload is the hash of a transfer the client already submitted; it is distinct from `@x402/concordium`'s `exact` scheme, whose payload is a signed transaction for the facilitator to submit. Balcon uses it because Concordium's wallets submit a transfer themselves and give the page only its transaction hash: the Browser Wallet's `sendTransaction` and the WalletConnect connector return a hash, and neither hands a web page a signed transaction to pass on. The hash is checked on the node, so the payment is just as final.
+4. The backend reads the transaction from the node and adds a year only when it is finalized, succeeded, is a transfer of exactly the amount due to the executor, was sent by that owner account, and has not been counted before. Showing the same payment again changes nothing, so retries are safe. The answer carries a base64 `PAYMENT-RESPONSE` settlement. `GET /api/owners/<account>/year` reports the end date.
+
+**Passkey in the same step.** With the browser wallet, the dashboard creates the passkey first and the fee transfer carries a memo: the CBOR text `balcon-passkey:` followed by SHA-256 of the passkey's registration challenge. The backend links the passkey only if the finalized transfer came from that account with exactly that memo, so paying also proves the account and logs in. The mobile wallet cannot send a transfer with a memo over WalletConnect (its handler accepts plain transfers, contract calls and token updates only), so mobile owners pay with a plain transfer and link the passkey with one wallet message signature.
+
+**What a lapsed year changes.** Only sponsored edits (`editItems`, `addItem`, `updateItem`, `deposit`), new setups, and new heir or note uploads pause until renewal. Check-ins (wallet or one-tap), withdraw, setting the heartbeat key, heir claims, attest and release never read the year and keep working; `services/backend/test/lapsed.test.ts` runs each of them for a lapsed owner.
+
+**Owner setup: three wallet moments, then none.** (1) Pay the setup fee and the first year in one transfer; with the browser wallet this also links the passkey. (2) Set up, which also sets this device's one-tap check-in key in the same signature. (3) Save all valuables, with their sealed notes and heirs, in one `editItems` call. After that the owner logs in with the passkey and checks in with one tap. The heir never touches a wallet.
+
+## Verify the contract
+
+Module `ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f`, deployed on testnet in transaction `f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da`, from release `contract-27e6696`.
+
+1. **Read-back:** the deploy tool (`services/backend/src/deployModule.ts`) reads the module back from a testnet node and compares it byte for byte with the released file.
+2. **Hash:** the module reference is the SHA-256 of the whole `module.wasm.v1` file: `sha256sum module.wasm.v1` prints it.
+3. **Rebuild:** `cargo concordium verify-build --module module.wasm.v1` (cargo-concordium 5.0.0, Docker) rebuilds from the source archive linked in the module.
+
+The full recorded run is in `docs/testnet-run.md`.
+
+## Record keeping
+
+Every proof request and proof check, every claim, decline, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain with `register_data` or recorded by the contract. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
+
+## Sealed notes
+
+Each valuable can carry a note for the heir: where it is, who holds it, what to bring. The owner writes it in the dashboard and it is sealed in the browser before it is sent.
+
+- **Encryption:** ECDH on P-256 with a fresh key per note, HKDF-SHA256, then AES-256-GCM. The network, contract index, subindex and the heir's nominee commitment are bound in as additional data, so a note cannot be moved to another contract or another heir. Format: `BALCONN1`, the 65-byte ephemeral public key, a 12-byte nonce, then ciphertext and tag.
+- **On-chain:** only the SHA-256 of the sealed note, as the item's `sealed_hash`, in the same single `editItems` call.
+- **Opening:** the backend opens a note only after the item's on-chain release, only for the heir it was released to, and only if the stored bytes hash to the on-chain `sealed_hash`.
+- **Honest limit:** the droplet holds the notes key (`BALCON_NOTES_KEY`), so it can technically decrypt any stored note. The release check is enforced in code, not by cryptography. Splitting that key or moving it to hardware is on the path to mainnet in `docs/go-live.md`.
+- **Handover plan:** once a valuable is released, the heir's browser (holding the access token issued when the claim was confirmed) opens a plan: steps and a letter draft. The wording comes from `openai/gpt-oss-120b` on Groq, called with plain `fetch`, or from a fixed template if no `GROQ_API_KEY` is set or the call fails. The model receives only the valuable's kind (CCD kept by the contract, or held elsewhere) and whether a note exists, and writes with placeholders. The droplet fills in the decrypted note, amount, payout account and release transaction after the response. **Note contents never leave the droplet:** no note text, heir name, document number, commitment input or account address is ever sent to the model provider, and `services/backend/test/handover.test.ts` fails if a request body to Groq holds any of them. The model has no tools; its output is parsed against a strict schema and shown as plain text. The first opening of each plan is logged on-chain with `register_data`: the SHA-256 of a record naming the contract, the valuable, the model and the template, never the note.
+- **No secrets:** the dashboard blocks notes that write out a seed phrase, private key, password or PIN. Saying where they are kept is fine. The owner can replace a note but cannot read it back. Demo notes are fake data only.
+
+## Liveness watch
+
+The owner dashboard re-checks the check-in deadline every 15 seconds and warns as it nears: "check in soon" once a quarter of the interval is left, "check in now" at a tenth, and a plain alert once the deadline has passed (the contract then refuses one-tap check-ins, so only the wallet works). It also says when the next check-in must come from the wallet because one-tap check-ins are used up, and one tap before that. Once claims are open it says how many valuables are claimed and when the first handover is due, and that a wallet check-in cancels every claim not yet handed over. On testnet these warnings show in the dashboard only: no email or outreach.
 
 ## Repository
 
@@ -112,39 +161,3 @@ Self-hosted in `apps/web/public/fonts`, each under the SIL Open Font License 1.1
 | `GeistMono-Variable.woff2` | https://raw.githubusercontent.com/vercel/geist-font/ef2597cfc42f4797676df105517ccc0a1cfa6569/packages/next/dist/fonts/geist-mono/GeistMono-Variable.woff2 | `afaacc4c5fbba89d2ebf7a02dc4070208540874592a5504d57175782fe893101` |
 | `OFL-InstrumentSerif.txt` | https://raw.githubusercontent.com/Instrument/instrument-serif/65c0ef225f386a3c7e87570a4aa9cc0262c2fd81/OFL.txt | licence |
 | `OFL-Geist.txt` | https://raw.githubusercontent.com/vercel/geist-font/ef2597cfc42f4797676df105517ccc0a1cfa6569/OFL.txt | licence |
-
-## Sealed notes
-
-Each valuable can carry a note for the heir: where it is, who holds it, what to bring. The owner writes it in the dashboard and it is sealed in the browser before it is sent.
-
-- **Encryption:** ECDH on P-256 with a fresh key per note, HKDF-SHA256, then AES-256-GCM. The network, contract index, subindex and the heir's nominee commitment are bound in as additional data, so a note cannot be moved to another contract or another heir. Format: `BALCONN1`, the 65-byte ephemeral public key, a 12-byte nonce, then ciphertext and tag.
-- **On-chain:** only the SHA-256 of the sealed note, as the item's `sealed_hash`, in the same single `editItems` call.
-- **Opening:** the backend opens a note only after the item's on-chain release, only for the heir it was released to, and only if the stored bytes hash to the on-chain `sealed_hash`.
-- **Honest limit:** the droplet holds the notes key (`BALCON_NOTES_KEY`), so it can technically decrypt any stored note. The release check is enforced in code, not by cryptography. Splitting that key or moving it to hardware is on the path to mainnet in `docs/go-live.md`.
-- **Handover plan:** once a valuable is released, the heir's browser (holding the access token issued when the claim was confirmed) opens a plan: steps and a letter draft. The wording comes from `openai/gpt-oss-120b` on Groq, called with plain `fetch`, or from a fixed template if no `GROQ_API_KEY` is set or the call fails. The model receives only the valuable's kind (CCD kept by the contract, or held elsewhere) and whether a note exists, and writes with placeholders. The droplet fills in the decrypted note, amount, payout account and release transaction after the response. **Note contents never leave the droplet:** no note text, heir name, document number, commitment input or account address is ever sent to the model provider, and `services/backend/test/handover.test.ts` fails if a request body to Groq holds any of them. The model has no tools; its output is parsed against a strict schema and shown as plain text. The first opening of each plan is logged on-chain with `register_data`: the SHA-256 of a record naming the contract, the valuable, the model and the template, never the note.
-- **No secrets:** the dashboard blocks notes that write out a seed phrase, private key, password or PIN. Saying where they are kept is fine. The owner can replace a note but cannot read it back. Demo notes are fake data only.
-
-## Liveness watch
-
-The owner dashboard re-checks the check-in deadline every 15 seconds and warns as it nears: "check in soon" once a quarter of the interval is left, "check in now" at a tenth, and a plain alert once the deadline has passed (the contract then refuses one-tap check-ins, so only the wallet works). It also says when the next check-in must come from the wallet because one-tap check-ins are used up, and one tap before that. Once claims are open it says how many valuables are claimed and when the first handover is due, and that a wallet check-in cancels every claim not yet handed over. On testnet these warnings show in the dashboard only: no email or outreach.
-
-## Fees: x402 on Concordium
-
-Pricing per owner account: a one-time setup fee of 1,000 CCD and a yearly fee of 500 CCD. The first payment is one transfer of both, 1,500 CCD (about $5 at the time of writing); renewals are the yearly fee only, and each adds one year from the later of today or the current end date. The CCD amounts are re-set as CCD moves; mainnet will charge in a stablecoin. The amounts are `BALCON_SETUP_FEE_MICROCCD` and `BALCON_YEARLY_FEE_MICROCCD` on the backend.
-
-- **Setup fee, once:** the executor's setup and the on-chain fees it pays for your heirs' claims, attestations and releases.
-- **Yearly fee:** Balcon pays the fees for your edits and check-ins, and the executor watches your check-ins.
-
-The owner pays over x402 in CCD, following Concordium's x402 integration flow.
-
-1. `POST /api/owners/<account>/year` without payment answers `402` with the payment requirements (x402 version 2), in the JSON body and base64 in the `PAYMENT-REQUIRED` header: scheme `exact-txhash`, network `ccd:4221332d34e1694168c2a0c0b3fd0f27` (Concordium testnet), asset `CCD`, the amount due in microCCD (setup plus the first year for a new owner, else one year), and the executor account as `payTo`. `extra` states both amounts, whether this payment includes the setup fee, and what each covers.
-2. The owner's wallet submits the CCD transfer and gets its transaction hash.
-3. The client retries with a base64 Payment Payload in the `PAYMENT-SIGNATURE` header, as x402 version 2 defines (the backend also reads `X-PAYMENT`, the name in Concordium's guide): `{ "x402Version": 2, "accepted": <the requirements>, "payload": { "txHash": "<hash>" } }`.
-   The scheme is named `exact-txhash` because its payload is the hash of a transfer the client already submitted; it is distinct from `@x402/concordium`'s `exact` scheme, whose payload is a signed transaction for the facilitator to submit. Balcon uses it because Concordium's wallets submit a transfer themselves and give the page only its transaction hash: the Browser Wallet's `sendTransaction` and the WalletConnect connector return a hash, and neither hands a web page a signed transaction to pass on. The hash is checked on the node, so the payment is just as final.
-4. The backend reads the transaction from the node and adds a year only when it is finalized, succeeded, is a transfer of exactly the amount due to the executor, was sent by that owner account, and has not been counted before. Showing the same payment again changes nothing, so retries are safe. The answer carries a base64 `PAYMENT-RESPONSE` settlement. `GET /api/owners/<account>/year` reports the end date.
-
-**Passkey in the same step.** With the browser wallet, the dashboard creates the passkey first and the fee transfer carries a memo: the CBOR text `balcon-passkey:` followed by SHA-256 of the passkey's registration challenge. The backend links the passkey only if the finalized transfer came from that account with exactly that memo, so paying also proves the account and logs in. The mobile wallet cannot send a transfer with a memo over WalletConnect (its handler accepts plain transfers, contract calls and token updates only), so mobile owners pay with a plain transfer and link the passkey with one wallet message signature.
-
-**What a lapsed year changes.** Only sponsored edits (`editItems`, `addItem`, `updateItem`, `deposit`), new setups, and new heir or note uploads pause until renewal. Check-ins (wallet or one-tap), withdraw, setting the heartbeat key, heir claims, attest and release never read the year and keep working; `services/backend/test/lapsed.test.ts` runs each of them for a lapsed owner.
-
-**Owner setup: three wallet moments, then none.** (1) Pay the setup fee and the first year in one transfer; with the browser wallet this also links the passkey. (2) Set up, which also sets this device's one-tap check-in key in the same signature. (3) Save all valuables, with their sealed notes and heirs, in one `editItems` call. After that the owner logs in with the passkey and checks in with one tap. The heir never touches a wallet.
