@@ -637,7 +637,7 @@ export const COPY = {
       R1: "Module deployed",
       R2: "First payment: setup plus first year",
       R3: "Valuables set up",
-      R4: "Two valuables saved in one transaction",
+      R4: "Valuables saved in one transaction",
       R5: "One-tap check-in",
       R7a: "Claims opened",
       R7b: "Demo CCD: proof request anchored",
@@ -650,6 +650,8 @@ export const COPY = {
       R8b: "Demo gold released",
       R9a: "Handover plan logged, Demo gold",
       R9b: "Handover plan logged, Demo CCD",
+      R10: "Wrong heir: proof request anchored, the document number did not match, nothing attested",
+      R11: "Owner checked in while claims were open: the claim was cancelled",
     },
     limitsTitle: "Honest limits",
     limits: [

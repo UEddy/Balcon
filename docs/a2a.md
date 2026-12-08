@@ -59,4 +59,4 @@ A2A_BADGE=<badge> A2A_ACCOUNT=<agent wallet> A2A_KEY=<key> BALCON_URL=https://tr
 
 ## The Agent Card
 
-Adding this skill to Balcon's Agent Card changes the card's SHA-256, which the registry holds as `metadata_hash`. The live card (SHA-256 `3275fcde...`, with the Verified badge and agent 1978) does not list it yet. The proposed card is `docs/agent-card.proposed.json`: the live card plus this skill and its `balcon.a2a` entry (SHA-256 `80d39d0b9bbb3deefc792337a9f12a92c6c3486dd5c62104c642f74de4990be6`). To adopt it: copy it over `apps/web/public/.well-known/agent-card.json`, update `apps/web/agent-card.sha256`, deploy, then send `setAgentURI` with the new hash (docs/agent-registration.md).
+The skill is listed in Balcon's Agent Card (`apps/web/public/.well-known/agent-card.json`, skill `claim-status`, and its terms under `balcon.a2a`). The card's SHA-256, recorded in `apps/web/agent-card.sha256`, is anchored on-chain as the registry's `metadata_hash` with `setAgentURI` (docs/agent-registration.md, step 6).

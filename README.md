@@ -4,6 +4,17 @@ Balcon keeps a sealed record of your valuables and who receives each one, and wa
 
 Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges · Demo video: https://youtu.be/rdZ_BRHLrzw
 
+## Check it on testnet
+
+| What | Where |
+| --- | --- |
+| The run's valuables contract | [`<13283,0>` on testnet.ccdscan.io](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0) |
+| Every transaction of the run, read back from the explorer | [docs/testnet-run.md](docs/testnet-run.md) |
+| The executor in the Agent Registry | Agent 1978 in `<12802,0>`, badge `JyP9XQ1VyQ8dYhJ51Hg2x`: [badge check](https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9XQ1VyQ8dYhJ51Hg2x) |
+| Its Agent Card and the hash the registry holds | [agent-card.json](https://trybalcon.vercel.app/.well-known/agent-card.json), SHA-256 in `apps/web/agent-card.sha256` |
+| The contract module, verifiable | [Verify the contract](#verify-the-contract) |
+| The plan for going live | [docs/go-live.md](docs/go-live.md) |
+
 ## How it works
 
 1. **Pay and set up.** The owner pays the setup fee and first year in one CCD transfer over x402, which also links a passkey. One wallet signature sets up the contract instance and this device's one-tap check-in key; Balcon sponsors the fee.
@@ -25,7 +36,7 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 | `register_data` | Handover plan log entries, and once a day the latest hash of the agent's action log (`services/backend/src/logAnchor.ts`), paid within the sponsor's daily cap |
 | x402 payments in CCD with a memo | Setup and yearly fee (`services/backend/src/x402.ts`) |
 | Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the ID app |
-| Agent Registry (CIS-8004) and Agent Card | `apps/web/public/.well-known/agent-card.json`, registration in `docs/agent-registration.md` |
+| Agent Registry (CIS-8004), Agent Card and the Verified by Concordium badge | Agent 1978 in `<12802,0>`; its card at `apps/web/public/.well-known/agent-card.json` lists its duties and the paid status service for other agents; registration in `docs/agent-registration.md` |
 
 ## Verify the contract
 
@@ -71,19 +82,19 @@ Every proof request and proof check, every claim, decline, release and handover 
 
 ## Path to mainnet
 
-- Stablecoin valuables and fees.
-- A security audit of the contract and the executor.
-- Key custody: the executor key, the notes key and the salts split or moved to hardware; notes and salts in separate custody.
-- Reaching owners and heirs: verified Balcon accounts on WhatsApp, iMessage business messaging, email, SMS and social media, plus owner reminders at timed intervals with a spam cap, all built on the owner and heir connection made at setup.
-- Non-custodial onboarding through the Concordium ID app SDK.
-- Professional executor licences for notaries, lawyers and wealth managers.
+The full plan, with phases, dates and what each needs, is in [docs/go-live.md](docs/go-live.md). In short:
+
+1. **Harden (Jan to Feb 2027):** an external security review of the contract and the executor; the notes key split with an independent custodian, salts under a separate key, the executor key in hardware; two servers and off-site encrypted backups.
+2. **Mainnet beta (Mar 2027):** the reviewed module on mainnet, the executor in the mainnet Agent Registry (`<10082,0>`), real identities through the Concordium ID app, fees in a protocol-level stablecoin.
+3. **Pilot (Apr to Jun 2027):** 50 diaspora families through one notary practice or community association, with reminders and heir messages over the channels they already use.
+4. **Professional executors (H2 2027):** notaries and lawyers run their own registered executor on the same contract under a licence.
 
 ## Repository
 
 - `contracts/balcon_estate`: the contract and its tests, with deliberate-break checks (`scripts/mutation_check.py`).
 - `services/backend`: the executor (claims, sponsor, x402, notes, agent tasks), deployed to a droplet as release `backend-<commit>`.
 - `apps/web`: the site on Vercel.
-- `docs`: the end-to-end runbook, the run record, agent registration, the Concordium Wallet investigation, the video script and slides, screenshots.
+- `docs`: the plan for going live, the end-to-end runbook, the run record, agent registration, the Concordium Wallet investigation, the video script and slides, screenshots.
 
 ## Brand
 
@@ -109,7 +120,7 @@ Each valuable can carry a note for the heir: where it is, who holds it, what to 
 - **Encryption:** ECDH on P-256 with a fresh key per note, HKDF-SHA256, then AES-256-GCM. The network, contract index, subindex and the heir's nominee commitment are bound in as additional data, so a note cannot be moved to another contract or another heir. Format: `BALCONN1`, the 65-byte ephemeral public key, a 12-byte nonce, then ciphertext and tag.
 - **On-chain:** only the SHA-256 of the sealed note, as the item's `sealed_hash`, in the same single `editItems` call.
 - **Opening:** the backend opens a note only after the item's on-chain release, only for the heir it was released to, and only if the stored bytes hash to the on-chain `sealed_hash`.
-- **Honest limit:** the droplet holds the notes key (`BALCON_NOTES_KEY`), so it can technically decrypt any stored note. The release check is enforced in code, not by cryptography. Splitting that key or moving it to hardware is on the path to mainnet in PLAN.md.
+- **Honest limit:** the droplet holds the notes key (`BALCON_NOTES_KEY`), so it can technically decrypt any stored note. The release check is enforced in code, not by cryptography. Splitting that key or moving it to hardware is on the path to mainnet in `docs/go-live.md`.
 - **Handover plan:** once a valuable is released, the heir's browser (holding the access token issued when the claim was confirmed) opens a plan: steps and a letter draft. The wording comes from `openai/gpt-oss-120b` on Groq, called with plain `fetch`, or from a fixed template if no `GROQ_API_KEY` is set or the call fails. The model receives only the valuable's kind (CCD kept by the contract, or held elsewhere) and whether a note exists, and writes with placeholders. The droplet fills in the decrypted note, amount, payout account and release transaction after the response. **Note contents never leave the droplet:** no note text, heir name, document number, commitment input or account address is ever sent to the model provider, and `services/backend/test/handover.test.ts` fails if a request body to Groq holds any of them. The model has no tools; its output is parsed against a strict schema and shown as plain text. The first opening of each plan is logged on-chain with `register_data`: the SHA-256 of a record naming the contract, the valuable, the model and the template, never the note.
 - **No secrets:** the dashboard blocks notes that write out a seed phrase, private key, password or PIN. Saying where they are kept is fine. The owner can replace a note but cannot read it back. Demo notes are fake data only.
 
@@ -129,7 +140,7 @@ The owner pays over x402 in CCD, following Concordium's x402 integration flow.
 1. `POST /api/owners/<account>/year` without payment answers `402` with the payment requirements (x402 version 2), in the JSON body and base64 in the `PAYMENT-REQUIRED` header: scheme `exact-txhash`, network `ccd:4221332d34e1694168c2a0c0b3fd0f27` (Concordium testnet), asset `CCD`, the amount due in microCCD (setup plus the first year for a new owner, else one year), and the executor account as `payTo`. `extra` states both amounts, whether this payment includes the setup fee, and what each covers.
 2. The owner's wallet submits the CCD transfer and gets its transaction hash.
 3. The client retries with a base64 Payment Payload in the `PAYMENT-SIGNATURE` header, as x402 version 2 defines (the backend also reads `X-PAYMENT`, the name in Concordium's guide): `{ "x402Version": 2, "accepted": <the requirements>, "payload": { "txHash": "<hash>" } }`.
-   The scheme is named `exact-txhash` because its payload is the hash of a transfer the client already submitted; it is distinct from `@x402/concordium`'s `exact` scheme, whose payload is a signed transaction for the facilitator to submit.
+   The scheme is named `exact-txhash` because its payload is the hash of a transfer the client already submitted; it is distinct from `@x402/concordium`'s `exact` scheme, whose payload is a signed transaction for the facilitator to submit. Balcon uses it because Concordium's wallets submit a transfer themselves and give the page only its transaction hash: the Browser Wallet's `sendTransaction` and the WalletConnect connector return a hash, and neither hands a web page a signed transaction to pass on. The hash is checked on the node, so the payment is just as final.
 4. The backend reads the transaction from the node and adds a year only when it is finalized, succeeded, is a transfer of exactly the amount due to the executor, was sent by that owner account, and has not been counted before. Showing the same payment again changes nothing, so retries are safe. The answer carries a base64 `PAYMENT-RESPONSE` settlement. `GET /api/owners/<account>/year` reports the end date.
 
 **Passkey in the same step.** With the browser wallet, the dashboard creates the passkey first and the fee transfer carries a memo: the CBOR text `balcon-passkey:` followed by SHA-256 of the passkey's registration challenge. The backend links the passkey only if the finalized transfer came from that account with exactly that memo, so paying also proves the account and logs in. The mobile wallet cannot send a transfer with a memo over WalletConnect (its handler accepts plain transfers, contract calls and token updates only), so mobile owners pay with a plain transfer and link the passkey with one wallet message signature.
