@@ -46,7 +46,7 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 | `register_data` | Handover plan log entries, and once a day the latest hash of the agent's action log (`services/backend/src/logAnchor.ts`), paid within the sponsor's daily cap |
 | x402 payments in CCD with a memo | Setup and yearly fee (`services/backend/src/x402.ts`) |
 | Browser Wallet and `@concordium/wallet-connectors` | Owner signing; heir connection to the ID app |
-| Agent Registry (CIS-8004), Agent Card and the Verified by Concordium badge | Agent 1978 in `<12802,0>`; its card at `apps/web/public/.well-known/agent-card.json` lists its duties and the paid status service for other agents; registration in `docs/agent-registration.md` |
+| Agent Registry (CIS-8004), Agent Card and the Verified by Concordium badge | Agent 1978 in `<12802,0>`; its card at `apps/web/public/.well-known/agent-card.json` lists its duties, and its hash is anchored on-chain with `setAgentURI`; the badge check passes; registration in `docs/agent-registration.md` |
 
 ## The executor agent
 

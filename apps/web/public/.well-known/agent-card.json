@@ -81,16 +81,6 @@
         "handover",
         "letters"
       ]
-    },
-    {
-      "id": "claim-status",
-      "name": "Claim status for agents",
-      "description": "Answers other agents with a Verified by Concordium badge on testnet: whether claims on one Balcon estate are open, and per valuable only waiting, open, claimed, declined or released. Never amounts, accounts, names, commitments or notes. Paid per answer over x402 from the caller's agent wallet.",
-      "tags": [
-        "a2a",
-        "x402",
-        "status"
-      ]
     }
   ],
   "services": [
@@ -135,16 +125,6 @@
       "setupFeeMicroCcd": "1000000000",
       "yearlyFeeMicroCcd": "500000000",
       "endpoint": "https://trybalcon.vercel.app/api/owners/{account}/year"
-    },
-    "a2a": {
-      "endpoint": "https://trybalcon.vercel.app/api/a2a/estates/{index}/{subindex}/status",
-      "method": "GET",
-      "badgeHeader": "X-Agent-Badge",
-      "badgeCheck": "https://agent-registry-mcp.concordium.com/v1/check-badge/{badge}",
-      "scheme": "exact-txhash",
-      "asset": "CCD",
-      "feeMicroCcd": "1000000",
-      "payFrom": "the badge's agent wallet, with the memo Balcon names in its 402"
     }
   }
 }

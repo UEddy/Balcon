@@ -59,4 +59,4 @@ A2A_BADGE=<badge> A2A_ACCOUNT=<agent wallet> A2A_KEY=<key> BALCON_URL=https://tr
 
 ## The Agent Card
 
-The skill is listed in Balcon's Agent Card (`apps/web/public/.well-known/agent-card.json`, skill `claim-status`, and its terms under `balcon.a2a`). The card's SHA-256, recorded in `apps/web/agent-card.sha256`, is anchored on-chain as the registry's `metadata_hash` with `setAgentURI` (docs/agent-registration.md, step 6).
+The registered Agent Card (`apps/web/public/.well-known/agent-card.json`, hash anchored on-chain with `setAgentURI`) does not list this skill yet. Adding it as skill `claim-status`, with its terms under `balcon.a2a`, changes the card's hash, so it needs a new `setAgentURI` (docs/agent-registration.md, step 6) to keep the badge check passing.

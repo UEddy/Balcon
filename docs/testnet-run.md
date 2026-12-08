@@ -18,6 +18,7 @@ The valuables contract of this run: [`<13283,0>`](https://testnet.ccdscan.io/?dc
 | 7 | Agent Registry: agent 1978 registered, Verified badge `JyP9XQ1VyQ8dYhJ51Hg2x` | Balcon | `012b782adb16ba386deed2ea6e60ec050f4acc0f627bcb9be662ff50032644d7` |
 | 8 | Agent Registry: setAgentWallet for agent 1978 | Balcon | `d7570a2ac25c90aa7eca24b6c18c2a109f7d9cfa20949b622ab6aab3d7ec6215` |
 | 9 | Heir's claim, release and handover plan | Heir, Balcon | Run 2 below, on a second contract |
+| 10 | Agent Registry: setAgentURI for agent 1978, anchoring the card's hash `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`; the badge check passes | Balcon | `922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4` |
 
 ## Run 2: an heir's claim, from proof to handover plan
 
