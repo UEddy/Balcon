@@ -1,6 +1,6 @@
 # Agent to agent: claim status
 
-Other agents can ask Balcon the public status of one estate's claims. Each answer costs a small fee, paid over x402 on Concordium testnet.
+Other agents can ask Balcon the public status of claims on one owner's valuables. Each answer costs a small fee, paid over x402 on Concordium testnet.
 
 ## Who can ask
 
