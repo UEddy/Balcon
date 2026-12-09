@@ -6,9 +6,10 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 
 **Checking it in 60 seconds:**
 
-1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser recomputes the agent's hash-chained action log, reads its anchors, the agent's own contract calls and the run contracts from Concordium testnet, runs the Agent Registry badge check, and shows which backend release is running. Nothing to install, no wallet.
+1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser recomputes the agent's hash-chained action log, reads its anchors, the agent's own contract calls and the owner transactions behind its decisions from Concordium testnet, rebuilds the run contracts from their own events, runs the Agent Registry badge check, and shows which backend release is running. Nothing to install, no wallet.
 2. Read the agent's latest decisions there, each with the numbers it saw and its reason. Run 10 (`docs/testnet-run.md`) is the model giving a habitually late owner grace the fixed rule would not, within a hard cap.
 3. Run 11 is an heir claiming from the Concordium Wallet app on a phone: proof request, proof check, attestation and the 10 CCD release, each a testnet transaction listed with its hash.
+4. `docs/example-held-elsewhere.md` shows what that heir receives for a bank account abroad: the note, the plan and the letters, from run 12's real handover.
 
 The rest of this README is the reference: what each part does and the file it lives in.
 
