@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { COPY } from "../copy";
-import { RUN_CONTRACTS, RUN_OF, agentTxs, checkAgentTx, checkAnchors, checkBadge, checkLog, contractState, decisions, fetchLog, type ContractState, type Decision } from "./liveCheck";
+import { RUN_CONTRACTS, RUN_OF, agentTxs, checkAgentTx, checkAnchors, checkEvidence, checkBadge, checkLog, contractState, decisions, fetchLog, type ContractState, type Decision } from "./liveCheck";
 
 const L = COPY.judges.live;
 
@@ -12,11 +12,12 @@ interface Result {
   badge: Row;
   backend: Row;
   agentTx?: Row;
+  evidence?: Row;
   contracts: (ContractState | { index: number; error: true })[];
   decisions: Decision[];
 }
 
-const fetchFn = (url: string) => fetch(url, { cache: "no-store" });
+const fetchFn = (url: string, init?: RequestInit) => fetch(url, { cache: "no-store", ...init });
 
 function Status({ title, row }: { title: string; row: Row }) {
   return (
@@ -104,6 +105,21 @@ export function LiveCheck() {
       r.agentTx = bad.length === 0 ? { state: "ok", text: L.agentTxOk(txs.length, txs.map((t) => `${t.contract} (row ${t.seq})`).join(", ")) } : { state: "bad", text: L.agentTxBad(bad.join(", ")) };
     }
     setResult({ ...r });
+    const withEvidence = r.decisions.filter((d) => d.evidence && typeof d.signed === "boolean").slice(0, 5);
+    if (withEvidence.length > 0) {
+      r.evidence = { state: "wait" };
+      setResult({ ...r });
+      const checks = await Promise.all(withEvidence.map((d) => checkEvidence(fetchFn, d).catch(() => undefined)));
+      const done = checks.filter((c) => c !== undefined);
+      const differ = done.filter((c) => !c.agrees).map((c) => c.seq);
+      r.evidence =
+        done.length === 0
+          ? { state: "bad", text: L.failed }
+          : differ.length === 0
+            ? { state: "ok", text: L.evidenceOk(done.length, done.map((c) => `row ${c.seq}: ${c.signedOnChain}`).join(", ")) }
+            : { state: "bad", text: L.evidenceDiffers(differ.join(", ")) };
+    }
+    setResult({ ...r });
     r.contracts = await Promise.all(RUN_CONTRACTS.map((i) => contractState(fetchFn, i).catch(() => ({ index: i, error: true as const }))));
     setResult({ ...r });
     setRunning(false);
@@ -124,6 +140,7 @@ export function LiveCheck() {
             <Status title={L.badgeTitle} row={result.badge} />
             <Status title={L.backendTitle} row={result.backend} />
             {result.agentTx && <Status title={L.agentTxTitle} row={result.agentTx} />}
+            {result.evidence && <Status title={L.evidenceTitle} row={result.evidence} />}
           </ul>
           {result.decisions.length > 0 && (
             <div className="live-block">

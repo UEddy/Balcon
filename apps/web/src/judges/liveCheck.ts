@@ -45,6 +45,21 @@ export interface Decision {
   model: string | null;
   /** What the fixed rule decides on the same published inputs; undefined if the inputs are missing. */
   rule?: string;
+  /** When Balcon logged it. */
+  at?: string;
+  /** The input "the owner signed on-chain since checking in", as Balcon gave it. */
+  signed?: boolean | null;
+  /** What that input was read from (from the 9 Dec afternoon release on). */
+  evidence?: Evidence;
+}
+
+export interface Evidence {
+  owner: string;
+  checkinAt: string;
+  baselineNonce: string | null;
+  /** When Balcon read the baseline nonce, shortly after the check-in. */
+  baselineAt?: string | null;
+  observedNonce: string | null;
 }
 
 /**
@@ -105,12 +120,57 @@ export function decisions(entries: LogEntry[]): Decision[] {
     if (e.detail === null) continue;
     const action = (JSON.parse(e.record) as { action: string }).action;
     if (action !== "liveness-decision" && action !== "open-decision") continue;
-    const d = JSON.parse(e.detail) as { contract: string; action: string; reason: string; model: string | null; input?: Record<string, unknown> };
+    const d = JSON.parse(e.detail) as { contract: string; action: string; reason: string; model: string | null; input?: Record<string, unknown>; evidence?: Evidence };
     const kind = action === "liveness-decision" ? "liveness" : "open-or-grace";
     const rule = d.input ? ruleAction(kind, d.input) : undefined;
-    out.push({ seq: e.seq, contract: d.contract, kind, action: d.action, reason: d.reason, model: d.model, ...(rule ? { rule } : {}) });
+    const at = (JSON.parse(e.record) as { at?: string }).at;
+    const signed = d.input?.ownerSignedOnChainSinceCheckin as boolean | null | undefined;
+    out.push({
+      seq: e.seq,
+      contract: d.contract,
+      kind,
+      action: d.action,
+      reason: d.reason,
+      model: d.model,
+      ...(rule ? { rule } : {}),
+      ...(at ? { at } : {}),
+      ...(signed !== undefined ? { signed } : {}),
+      ...(d.evidence ? { evidence: d.evidence } : {}),
+    });
   }
   return out.reverse();
+}
+
+export interface EvidenceCheck {
+  seq: number;
+  /** Transactions the owner's account signed after Balcon's baseline and up to the decision, read from testnet. */
+  signedOnChain: number;
+  /** Whether Balcon's input "signed on-chain since checking in" matches what the chain shows. */
+  agrees: boolean;
+}
+
+/**
+ * Checks one decision's on-chain input against the chain: counts the
+ * transactions the owner's own account signed after Balcon read its baseline
+ * nonce (or, for records without that time, after the check-in) and up to the
+ * decision, from Concordium's testnet wallet-proxy, and compares that with
+ * "signed on-chain since checking in".
+ */
+export async function checkEvidence(fetchFn: Fetch, d: Decision): Promise<EvidenceCheck | undefined> {
+  if (!d.evidence || !d.at || d.signed === undefined || d.signed === null) return undefined;
+  const from = Date.parse(d.evidence.baselineAt ?? d.evidence.checkinAt) / 1000;
+  const to = Date.parse(d.at) / 1000;
+  let signedOnChain = 0;
+  let cursor: number | undefined;
+  for (let page = 0; page < 20; page++) {
+    const url = `${WALLET_PROXY}/v1/accTransactions/${d.evidence.owner}?limit=100&order=descending${cursor === undefined ? "" : `&from=${cursor}`}`;
+    const r = await getJson<{ transactions: { id: number; blockTime: number; origin: { type: string } }[] }>(fetchFn, url);
+    for (const t of r.transactions) if (t.origin.type === "self" && t.blockTime > from && t.blockTime <= to) signedOnChain += 1;
+    const last = r.transactions.at(-1);
+    if (!last || last.blockTime <= from || r.transactions.length < 100) break;
+    cursor = last.id;
+  }
+  return { seq: d.seq, signedOnChain, agrees: signedOnChain > 0 === d.signed };
 }
 
 async function getJson<T>(fetchFn: Fetch, url: string): Promise<T> {

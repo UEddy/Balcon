@@ -651,6 +651,10 @@ export const COPY = {
       badgeTitle: "Agent Registry badge",
       badgeOk: "Concordium's badge check for agent 1978 passes: the Agent Card served now hashes to the hash held on-chain.",
       badgeBad: (issues: string) => `The badge check reports: ${issues}.`,
+      evidenceTitle: "The agent's on-chain input, checked against the owner's own transactions",
+      evidenceOk: (n: number, counts: string) =>
+        `For the latest ${n} decisions, whether the owner had signed on-chain since checking in matches the transactions their account signed, read from testnet (signed since Balcon's baseline: ${counts}).`,
+      evidenceDiffers: (rows: string) => `Rows ${rows}: the owner's transactions on testnet do not match the input Balcon gave.`,
       agentTxTitle: "The agent's own contract calls",
       agentTxOk: (n: number, which: string) => `The latest ${n} claim openings or takeovers in the log, read from testnet: each finalized, sent by Balcon's executor, calling that contract (${which}).`,
       agentTxBad: (rows: string) => `Log rows ${rows} name a transaction testnet does not show as that call.`,

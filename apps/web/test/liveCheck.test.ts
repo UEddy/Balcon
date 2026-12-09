@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { CCDSCAN_API, contractState, stateFromEvents, agentTxs, checkAgentTx, ruleAction, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
+import { CCDSCAN_API, checkEvidence, contractState, stateFromEvents, agentTxs, checkAgentTx, ruleAction, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -132,5 +132,37 @@ describe("contract state from the chain", () => {
     };
     const s = await contractState(fetchFn, 7);
     expect(s).toEqual({ index: 7, status: "Settled", items: 1, released: 1, attested: 0, balconAgrees: true });
+  });
+});
+
+describe("a decision's on-chain input, against the owner's transactions", () => {
+  const d = (signed: boolean) => ({
+    seq: 41,
+    contract: "1,0",
+    kind: "open-or-grace" as const,
+    action: "grace",
+    reason: "r",
+    model: null,
+    at: "2026-12-09T10:00:00.000Z",
+    signed,
+    evidence: { owner: "3abc", checkinAt: "2026-12-09T09:00:00.000Z", baselineNonce: "5", baselineAt: "2026-12-09T09:10:00.000Z", observedNonce: "6" },
+  });
+  const t = (iso: string, type = "self") => ({ id: 1, blockTime: Date.parse(iso) / 1000, origin: { type } });
+  const fetchFn = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      // Newest first: after the decision (not counted), a received transfer (not signed by the owner), one the owner signed,
+      // one signed before Balcon's baseline (already in it), the check-in itself.
+      transactions: [t("2026-12-09T10:30:00Z"), t("2026-12-09T09:40:00Z", "account"), t("2026-12-09T09:30:00Z"), t("2026-12-09T09:05:00Z"), t("2026-12-09T09:00:00Z")],
+    }),
+  });
+  it("counts only what the owner signed after Balcon's baseline and up to the decision", async () => {
+    expect(await checkEvidence(fetchFn, d(true))).toEqual({ seq: 41, signedOnChain: 1, agrees: true });
+    expect(await checkEvidence(fetchFn, d(false))).toEqual({ seq: 41, signedOnChain: 1, agrees: false });
+  });
+  it("skips decisions with no evidence recorded", async () => {
+    const { evidence: _e, ...old } = d(true);
+    expect(await checkEvidence(fetchFn, old)).toBeUndefined();
   });
 });

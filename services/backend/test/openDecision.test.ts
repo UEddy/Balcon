@@ -68,6 +68,7 @@ describe("the agent decides when to open claims, within a bounded grace", () => 
     expect(a.action).toBe("open-decision");
     expect(a.wording).toBe("model");
     expect(JSON.parse(a.detail!)).toMatchObject({ action: "grace", input: h.inputs[0] });
+    expect(JSON.parse(a.detail!).evidence).toMatchObject({ baselineNonce: "5", observedNonce: "7", checkinAt: view().lastCheckin.toISOString() });
     // Between looks the grace stands without asking again.
     h.at(DEADLINE + 60_000 + 1_000);
     expect(await h.decider.decide(E, view(), DEADLINE)).toBe("grace");
@@ -88,6 +89,7 @@ describe("the agent decides when to open claims, within a bounded grace", () => 
     expect(await h.decider.decide(E, view(), DEADLINE)).toBe("open");
     expect(h.actions[0]!.wording).toBe("rule");
     expect(JSON.parse(h.actions[0]!.detail!).input.ownerSignedOnChainSinceCheckin).toBeNull();
+    expect(JSON.parse(h.actions[0]!.detail!).evidence).toMatchObject({ baselineNonce: null, observedNonce: null });
   });
 
   it("keeps its baseline across a restart", async () => {
@@ -138,7 +140,7 @@ describe("the open-or-grace baseline, shared with the liveness watch", () => {
     const h = harness({ nonce: () => 7n });
     expect(h.decider.baseline(E, CHECKIN)).toBeUndefined();
     await h.decider.observe(E, view());
-    expect(h.decider.baseline(E, CHECKIN)).toBe(7n);
+    expect(h.decider.baseline(E, CHECKIN)).toMatchObject({ nonce: 7n });
     expect(h.decider.baseline(E, CHECKIN + 1)).toBeUndefined();
   });
 });
