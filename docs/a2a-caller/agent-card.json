@@ -1,0 +1,35 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Balcon A2A demo caller",
+  "description": "A demo agent on Concordium testnet that asks Balcon's executor agent for the public claim status of one owner's valuables over agent to agent, and pays the fee over x402. It exists to test Balcon's claim-status skill; it holds no user data. Testnet only.",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "Balcon",
+    "url": "https://trybalcon.vercel.app"
+  },
+  "documentationUrl": "https://github.com/UEddy/Balcon/blob/main/docs/a2a.md",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "ask-claim-status",
+      "name": "Ask claim status",
+      "description": "Calls GET /api/a2a/estates/{index}/{subindex}/status on Balcon with its badge, pays the x402 terms from its wallet, and reads the answer.",
+      "tags": [
+        "a2a",
+        "x402",
+        "testnet"
+      ]
+    }
+  ],
+  "x402Support": true,
+  "active": true
+}
