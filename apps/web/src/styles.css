@@ -2792,6 +2792,7 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas:
       "head head"
+      "live live"
       "contract verify"
       "timings verify"
       "components components"
@@ -2802,6 +2803,9 @@ kbd {
   }
   main.judges > section {
     margin: 0;
+  }
+  .j-live {
+    grid-area: live;
   }
   main.judges > .j-head {
     grid-area: head;
@@ -3462,4 +3466,53 @@ ol.draft-items button {
   margin: 0;
   font-size: 0.9375rem;
   color: var(--ink-2);
+}
+
+/* /judges: "Check it live", run in the judge's browser. */
+.j-live {
+  border: 1px solid var(--brass);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+.j-live > p {
+  max-width: 70ch;
+}
+.live-list,
+.live-block ul {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.live-row {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.live-row strong,
+.live-text {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.live-mark {
+  font-weight: 700;
+  text-align: center;
+}
+.live-ok .live-mark {
+  color: var(--ok);
+}
+.live-bad .live-mark {
+  color: var(--danger);
+}
+.live-block {
+  margin-top: 16px;
+}
+.live-block h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+.live-block li {
+  overflow-wrap: anywhere;
 }
