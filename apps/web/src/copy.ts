@@ -757,6 +757,8 @@ export const COPY = {
       R38: "Run 11: an heir proved their ID from the Concordium Wallet app on a phone; Balcon checked the proof",
       R39: "Run 11: Balcon attested the claim, payout account taken from the proof",
       R40: "Run 11: Balcon released 10 CCD to the heir after the waiting period",
+      R41: "Run 12: the same heir claimed the valuable held elsewhere from the Wallet app; Balcon attested it",
+      R42: "Run 12: released after the waiting period: the note and handover plan open to the heir, and the contract is settled",
     },
     limitsTitle: "Honest limits",
     limits: [

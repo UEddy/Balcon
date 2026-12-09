@@ -198,6 +198,19 @@ A proof request at 10:50:00 (`ca75fa945f3f…`) was started and not answered. Th
 
 What failed in step 2, from the backend's log: `POST /api/claims/complete failed: Deadline exceeded after 15.000s`. The SDK's wait for finalization listens to a stream of finalized blocks, and that stream carried the client's 15-second call deadline; the audit record took a little over 15 seconds to finalize, so the request failed three seconds before it landed and the claim was never sent. Balcon now waits by asking for the transaction's status every two seconds, up to two minutes (`waitFinalized` in `services/backend/src/node.ts`, tests in `node.test.ts`). The same log showed three fee reservations retried every 30 seconds because the node answered "Internal error" for their transactions; once expired they now settle from the sender's nonce (`spendCap.ts`, test in `spendCap.test.ts`). The heir page also showed the bare code `internal` for the failure; it now reads as a sentence. These fixes were deployed before the third try, which is how it went through. Which backend release runs now is served at `GET /api/config` (`release`, the CI release tag `backend-<commit>`) and shown in the live check on /judges.
 
+## Run 12: the valuable held elsewhere
+
+9 Dec 2026, live, on contract 13334 from run 11, by the same heir and phone. Valuable 2 of 2 is held elsewhere (`OffChain`): the contract holds no CCD for it, only the heir's commitment and the hash of the owner's sealed note. Its release hands the heir the note and the handover plan, not a transfer.
+
+| # | Time (UTC) | Step | Who | Transaction |
+| --- | --- | --- | --- | --- |
+| 1 | 12:06:34 | Proof request anchored | Balcon | `b8d8a86dc25155f920ed27d88aa45b1495c5fb01eef37a10fe7e9661ef034dd9` |
+| 2 | 12:06:56 | The heir's proof from the Concordium Wallet app checked, audit record anchored | Balcon | `86ddb3137ff9879e1910e41ac8b45ea2be80d558a2fa802eada670fdb941c314` |
+| 3 | 12:07:02 | Claim attested to the account behind the proof, `3eSmTozcse7re2gG3WsuKvhwTJTjtqwMNCzRTZXMJnCFz1BLEF` | Balcon | `f1e2d87aa303a594bc3f24dae736178c2fec025aff87949698abbd62bfb0dd62` |
+| 4 | 12:09:20 | After the 2-minute waiting period Balcon's agent released it: no CCD moves, the contract marks it handed over, and with both valuables released the contract is `Settled` | Balcon's agent | `18ced11e36ca3448a1dd0699c52d5e682ca6ab7bb18b003694575eb90c0bff33` |
+
+With the release, the heir's browser holds the access token for this valuable's handover plan and sealed note.
+
 ## Every log row from 26 on
 
 Rows 1 to 25 are described in runs 4 to 9 above. Rows 33 to 36 are run 10. The rest come from the two contracts after their runs, when Balcon still watched them: 13349 after its owner checked in and moved the executor off Balcon at 09:18 (`a78baf5c0406231e7856567b24d01faca3344277e48ad795040a192085162c18`, `4a21e63a5fb19287dae2d4946f5db9b0d75214809e09d8572859a38eda231286`), and 13350 after the same at 09:52 (`ffa0f31b28647b596d547bc8ba1904ff6e3dd3251dbf08727aac75cc2d804ee7`, `3408dd3b33b7c7fdefa62497e4d6ed5b07b2547653ba785feceda857bc01faf3`). Anyone may open claims once an owner is overdue, and Balcon still knew both contracts, so it kept deciding about them. That spent Balcon's fees on estates it no longer served and could have alarmed their heirs. Balcon now decides, reminds and opens claims only where it is the executor or the named backup (`servedBy` in `services/backend/src/autoOpen.ts`, test in `autoOpen.test.ts`); the heir's own Open claims button is unchanged. Each decision's inputs and reason are in the log's detail for that row; they are summarised here.

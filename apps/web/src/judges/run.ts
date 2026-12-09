@@ -66,12 +66,15 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R38", tx: "ba4e1c36f16bf32e2b422ae0e4dfb5c396747e6458bb165de420e91311eccdfe" },
   { ref: "R39", tx: "a1eaad8c98c5d5c97d58a37ea41907b7c060118c380e5393f23d06711e4729b1" },
   { ref: "R40", tx: "ea65baa269a0839e0fc73e7e41bd7ec3b6aedc777429e09733cfd530f92ae631" },
+  // Run 12, on contract <13334,0>: the valuable held elsewhere, claimed and released to the same heir.
+  { ref: "R41", tx: "f1e2d87aa303a594bc3f24dae736178c2fec025aff87949698abbd62bfb0dd62" },
+  { ref: "R42", tx: "18ced11e36ca3448a1dd0699c52d5e682ca6ab7bb18b003694575eb90c0bff33" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
 export const COMPONENT_RUN: RunRef[][] = [
-  ["R1", "R3", "R12", "R13", "R14", "R15", "R16", "R26", "R27", "R28", "R30", "R40"], // smart contract, with executor recovery in runs 3 and 6
-  ["R7b", "R7c", "R7d", "R29", "R33", "R38", "R39"], // Concordium ID proofs, run 11 from the Concordium Wallet app on a phone
+  ["R1", "R3", "R12", "R13", "R14", "R15", "R16", "R26", "R27", "R28", "R30", "R40", "R42"], // smart contract, with executor recovery in runs 3 and 6
+  ["R7b", "R7c", "R7d", "R29", "R33", "R38", "R39", "R41"], // Concordium ID proofs, run 11 from the Concordium Wallet app on a phone
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins

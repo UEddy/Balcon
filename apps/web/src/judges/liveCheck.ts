@@ -19,7 +19,7 @@ export const RUN_OF: Record<number, string> = {
   13348: "runs 7 and 8",
   13349: "run 9",
   13350: "run 10",
-  13334: "run 11",
+  13334: "runs 11 and 12",
 };
 
 export interface LogEntry {
