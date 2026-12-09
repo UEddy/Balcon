@@ -104,9 +104,19 @@ Today the owner checks in on a fixed interval, and the first step is already run
 
 ## What we need from Concordium
 
-- Smart contracts that can hold protocol-level stablecoins, for stablecoin valuables.
-- The Concordium ID app able to answer with an account credential, or to name a payout account, so heirs need only one app (see `docs/concordium-wallet.md`).
-- A mainnet grant for the security review and the first year of servers.
+| Need | Blocks the mainnet beta? |
+| --- | --- |
+| Smart contracts that can hold protocol-level stablecoins, for stablecoin valuables | No. The beta holds CCD, as on testnet, and stablecoin valuables follow when contracts can hold them. |
+| The Concordium ID app able to answer with an account credential, or to name a payout account, so heirs need only one app (see `docs/concordium-wallet.md`) | No. Heirs use the Concordium Wallet, as in run 11. |
+| A mainnet grant for the security review and the first year of servers | It sets when the review starts, so it moves phase 1's end, not what phase 1 is. |
+
+## What ships before the review
+
+The review should look at the system that goes live, so phase 1 builds first and the reviewer gets the result:
+
+- **Before the review:** the KMS signer for the executor key, double-sealed notes and the custodian's service, encrypted salts, the second region and a rehearsed restore. None of these change the contract.
+- **Reviewed:** the contract module that will be deployed to mainnet (its verifiable build), the executor's claim path (`claims.ts`, `node.ts`), the custodian's release rule, and the key custody above.
+- **After the review:** only the fixes it asks for, then the mainnet deploy of the reviewed module, whose verifiable build must match the reviewed source.
 
 ## Risks we are watching
 

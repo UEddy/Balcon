@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { agentTxs, checkAgentTx, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
+import { agentTxs, checkAgentTx, ruleAction, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -84,6 +84,22 @@ describe("the agent's own contract calls", () => {
     expect(await checkAgentTx(answer({ ...good, sender: "someone else" }), t!, EXEC)).toBe(false);
     expect(await checkAgentTx(answer({ ...good, trace: [{ ...good.trace[0], address: { index: 1 } }] }), t!, EXEC)).toBe(false);
     expect(await checkAgentTx(answer({ ...good, outcome: "reject" }), t!, EXEC)).toBe(false);
+  });
+});
+
+describe("what the fixed rule would have done", () => {
+  it("matches the backend's rules on the inputs of real log rows", () => {
+    // Row 28: half the period gone, the owner signed on-chain: the rule waits, the model reminded.
+    expect(ruleAction("liveness", { elapsedFraction: 0.5, ownerSignedOnChainSinceCheckin: true })).toBe("wait");
+    // Row 21: 80% gone, no sign: both remind.
+    expect(ruleAction("liveness", { elapsedFraction: 0.8, ownerSignedOnChainSinceCheckin: false })).toBe("remind");
+    expect(ruleAction("liveness", { elapsedFraction: 0.25, ownerSignedOnChainSinceCheckin: false })).toBe("wait");
+    // Row 33: no on-chain sign: the rule opens, the model gave grace.
+    expect(ruleAction("open-or-grace", { ownerSignedOnChainSinceCheckin: false, graceMinutesLeft: 1.89 })).toBe("open");
+    // Row 29: signed, grace left: both grace.
+    expect(ruleAction("open-or-grace", { ownerSignedOnChainSinceCheckin: true, graceMinutesLeft: 2.66 })).toBe("grace");
+    expect(ruleAction("open-or-grace", { ownerSignedOnChainSinceCheckin: true, graceMinutesLeft: 0 })).toBe("open");
+    expect(ruleAction("liveness", {})).toBeUndefined();
   });
 });
 

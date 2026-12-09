@@ -743,6 +743,32 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
     return r?.tx_hash;
   }
 
+  /**
+   * Publishes the record behind older open-claims rows, logged before rows carried one: for each
+   * such row, the opening of that estate whose record hashes to the row's output hash. Only an
+   * exact hash match is published, so nothing about a row changes. Returns how many it filled in.
+   */
+  backfillOpenedDetails(detailOf: (estate: EstateRef, deadline: number, txHash: string) => string): number {
+    const rows = this.db
+      .prepare("SELECT l.seq, l.estate_index, l.estate_subindex, l.output_hash FROM agent_log l LEFT JOIN agent_log_detail d ON d.seq = l.seq WHERE l.action = 'open-claims' AND d.seq IS NULL AND l.estate_index IS NOT NULL")
+      .all() as { seq: number; estate_index: string; estate_subindex: string; output_hash: string }[];
+    let filled = 0;
+    for (const r of rows) {
+      const opened = this.db
+        .prepare("SELECT deadline, tx_hash FROM opened_claims WHERE estate_index = ? AND estate_subindex = ?")
+        .all(r.estate_index, r.estate_subindex) as { deadline: number; tx_hash: string }[];
+      const estate = { index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) };
+      for (const o of opened) {
+        const detail = detailOf(estate, o.deadline, o.tx_hash);
+        if (createHash("sha256").update(detail).digest("hex") !== r.output_hash) continue;
+        this.db.prepare("INSERT OR IGNORE INTO agent_log_detail VALUES (?, ?)").run(r.seq, detail);
+        filled += 1;
+        break;
+      }
+    }
+    return filled;
+  }
+
   setOpenedClaims(estate: EstateRef, deadline: number, txHash: string): void {
     this.db.prepare("INSERT OR IGNORE INTO opened_claims VALUES (?, ?, ?, ?)").run(String(estate.index), String(estate.subindex), deadline, txHash);
   }

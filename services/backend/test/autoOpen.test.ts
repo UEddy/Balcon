@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
-import { openOverdue, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
+import { openOverdue, openedDetail, openedHash, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
 import { OPEN_MARGIN_MS, type EstateRef } from "../src/claims.js";
 import type { EstateView } from "../src/contract.js";
 import { RateLimiter } from "../src/sponsor.js";
@@ -72,6 +72,21 @@ describe("the agent opens claims on its own", () => {
     const detail = JSON.parse(row!.detail!) as { tx: string; deadline: number };
     expect(detail).toMatchObject({ tx: "cc".repeat(32), deadline: lastCheckin + INTERVAL });
     expect(createHash("sha256").update(row!.detail!).digest("hex")).toBe((JSON.parse(row!.record) as { output: string }).output);
+  });
+
+  it("publishes the record behind older open-claims rows that hash to it, and nothing else", () => {
+    const store = new Store(":memory:");
+    const deadline = NOW - 60_000;
+    const tx = "dd".repeat(32);
+    store.setOpenedClaims(ESTATE, deadline, tx);
+    // Logged before rows carried their record: same hash, no detail.
+    store.logAction({ estate: ESTATE, action: "open-claims", outputHash: openedHash(ESTATE, deadline, tx), wording: "rule", model: null, at: NOW });
+    store.logAction({ estate: ESTATE, action: "open-claims", outputHash: "ee".repeat(32), wording: "rule", model: null, at: NOW });
+    expect(store.backfillOpenedDetails(openedDetail)).toBe(1);
+    const [a, b] = store.agentLogEntries(1, 10);
+    expect(a!.detail).toBe(openedDetail(ESTATE, deadline, tx));
+    expect(b!.detail).toBeNull();
+    expect(store.backfillOpenedDetails(openedDetail)).toBe(0);
   });
 
   it("never opens before the deadline, nor within the margin after it", async () => {

@@ -98,7 +98,7 @@ With that payment Balcon answered `200`: claims `open`, valuable 0 `released`, v
 
 Each decision's record (inputs, action, reason, model) is served with the log, `GET https://trybalcon.vercel.app/api/agent/log?from=6`, and hashes to the row's output hash. Log rows from 5 on are anchored on-chain with the next `register_data` anchor of the log head (`GET /api/agent/log/anchors`); the 9 Dec morning anchor covers rows up to 4. In each decision the model chose what the fixed rule would have chosen (grace only if the owner signed on-chain since checking in); the run shows the model deciding within its bounds, not the model overruling the rule. (Run 10 below is the first time it chose differently.)
 
-Log row 4 (`open-claims` on contract 13334) is from a contract set up on 8 Dec for an heir claim through the Concordium Wallet app: its deadline passed and Balcon's agent opened claims on 9 Dec. That wallet claim is run 11, below.
+Log row 4 (`open-claims` on contract 13334) is from a contract set up on 8 Dec for an heir claim through the Concordium Wallet app: its deadline passed and Balcon's agent opened claims the same day, 8 Dec at 16:09 UTC. That wallet claim is run 11, below.
 
 ## Run 6: Balcon's own agent takes over as backup, checks a real proof and releases
 

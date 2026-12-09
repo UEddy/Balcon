@@ -30,7 +30,7 @@ import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
 import { keyProofMessage } from "./escrow.js";
-import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet } from "./autoOpen.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet, openedDetail } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
@@ -53,6 +53,8 @@ async function main(): Promise<void> {
   const executor = signingAccount(config.BALCON_EXECUTOR_ACCOUNT, config.BALCON_EXECUTOR_KEY);
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
+  const backfilled = store.backfillOpenedDetails(openedDetail);
+  if (backfilled > 0) console.log(`published the record behind ${backfilled} earlier open-claims log rows`);
   // One daily cap for everything Balcon pays: sponsored transactions, opening claims, top-ups and the daily agent log anchor.
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
   const chain = new NodeChain(grpc, executor, (fee, what, tx) => spendCap.reserve(fee, what, tx));

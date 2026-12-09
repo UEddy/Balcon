@@ -42,6 +42,23 @@ export interface Decision {
   action: string;
   reason: string;
   model: string | null;
+  /** What the fixed rule decides on the same published inputs; undefined if the inputs are missing. */
+  rule?: string;
+}
+
+/**
+ * The fixed rules, as in services/backend/src/livenessAgent.ts (ruleDecision) and
+ * openDecision.ts (ruleOpenDecision). Run on a decision's published inputs, they
+ * show where the model's choice differs from what the rule alone would have done.
+ */
+export function ruleAction(kind: Decision["kind"], input: Record<string, unknown>): string | undefined {
+  if (kind === "liveness") {
+    if (typeof input.elapsedFraction !== "number") return undefined;
+    if (input.elapsedFraction < 0.5) return "wait";
+    return input.ownerSignedOnChainSinceCheckin === true ? "wait" : "remind";
+  }
+  if (typeof input.graceMinutesLeft !== "number") return undefined;
+  return input.ownerSignedOnChainSinceCheckin === true && input.graceMinutesLeft > 0 ? "grace" : "open";
 }
 
 type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
@@ -87,8 +104,10 @@ export function decisions(entries: LogEntry[]): Decision[] {
     if (e.detail === null) continue;
     const action = (JSON.parse(e.record) as { action: string }).action;
     if (action !== "liveness-decision" && action !== "open-decision") continue;
-    const d = JSON.parse(e.detail) as { contract: string; action: string; reason: string; model: string | null };
-    out.push({ seq: e.seq, contract: d.contract, kind: action === "liveness-decision" ? "liveness" : "open-or-grace", action: d.action, reason: d.reason, model: d.model });
+    const d = JSON.parse(e.detail) as { contract: string; action: string; reason: string; model: string | null; input?: Record<string, unknown> };
+    const kind = action === "liveness-decision" ? "liveness" : "open-or-grace";
+    const rule = d.input ? ruleAction(kind, d.input) : undefined;
+    out.push({ seq: e.seq, contract: d.contract, kind, action: d.action, reason: d.reason, model: d.model, ...(rule ? { rule } : {}) });
   }
   return out.reverse();
 }

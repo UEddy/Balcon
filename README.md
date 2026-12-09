@@ -32,6 +32,23 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
    Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
 5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
 
+### The parts and who holds what
+
+```mermaid
+flowchart LR
+  Owner["Owner<br/>browser wallet or Concordium Wallet<br/>passkey, one-tap device key"] -- "setup, valuables, check-ins<br/>(sponsored)" --> Contract["balcon_estate contract<br/>(testnet)"]
+  Agent["Balcon executor agent<br/>(backend)"] -- "openChallenge, attestClaim,<br/>release, executorPing" --> Contract
+  Agent -- "decisions and actions" --> Log["Hash-chained action log<br/>/api/agent/log"]
+  Log -- "head anchored with register_data" --> Chain[("Concordium testnet")]
+  Heir["Heir<br/>Concordium Wallet app"] -- "one ID proof<br/>(verifiable presentation V1)" --> Agent
+  Agent -- "proof request and audit record anchored" --> Chain
+  Contract -- "CCD released to the account behind the proof" --> Heir
+  Agent -- "Agent Card, badge" --> Registry["Agent Registry"]
+  Other["Another registered agent"] -- "x402 fee in CCD" --> Agent
+```
+
+The model behind the agent's decisions sees only numbers and booleans and can only time a reminder or delay the agent's own `openChallenge` within a cap set in code. Who gets paid is decided by the contract and a deterministic proof check, never by the model.
+
 ## Check it on testnet
 
 | What | Where |

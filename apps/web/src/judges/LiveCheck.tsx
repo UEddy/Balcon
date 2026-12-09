@@ -33,6 +33,27 @@ function Status({ title, row }: { title: string; row: Row }) {
   );
 }
 
+/** The backend anchors the head in six-hour slots (00, 06, 12, 18 UTC), checking hourly: due within an hour of the next slot. */
+export function nextAnchorDue(now: Date, lastSlot: string | undefined): string {
+  const h = Math.floor(now.getUTCHours() / 6) * 6;
+  const current = `${now.toISOString().slice(0, 10)}T${String(h).padStart(2, "0")}`;
+  // This slot not anchored yet: the next hourly check anchors it. Otherwise the next slot's first check does.
+  const due = lastSlot === current ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h + 6) + 3_600_000 : now.getTime() + 3_600_000;
+  return new Date(due).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function ruleLine(all: Decision[]): string {
+  const differing = all.filter((d) => d.rule && d.rule !== d.action).map((d) => d.seq).sort((a, b) => a - b);
+  return L.ruleSummary(all.filter((d) => d.rule).length, differing.length, differing.join(", "));
+}
+
+/** Every decision where the model departed from the rule, then the latest others, at most eight. */
+function shown(all: Decision[]): Decision[] {
+  const differs = all.filter((d) => d.rule && d.rule !== d.action);
+  const rest = all.filter((d) => !differs.includes(d)).slice(0, Math.max(0, 8 - differs.length));
+  return [...differs, ...rest].sort((a, b) => b.seq - a.seq);
+}
+
 /** Zero setup: the judge's browser checks the log, its on-chain anchors, the badge and the run contracts itself. */
 export function LiveCheck() {
   const [running, setRunning] = useState(false);
@@ -48,12 +69,12 @@ export function LiveCheck() {
       txs = agentTxs(entries).slice(0, 3);
       const c = await checkLog(entries, anchors, genesis);
       r.log = c.ok ? { state: "ok", text: L.logOk(c.rows, c.decisions) } : { state: "bad", text: L.logBad(c.seq, c.problem) };
-      r.decisions = decisions(entries).slice(0, 4);
+      r.decisions = decisions(entries);
       setResult({ ...r });
       const a = await checkAnchors(fetchFn, anchors);
       const lastAnchored = anchors.reduce((m, x) => Math.max(m, x.seq), 0);
       r.anchors = a.ok
-        ? { state: "ok", text: L.anchorsOk(a.checked), ...(lastAnchored < entries.length ? { extra: L.anchorsLater(lastAnchored) } : {}) }
+        ? { state: "ok", text: L.anchorsOk(a.checked), ...(lastAnchored < entries.length ? { extra: L.anchorsLater(lastAnchored, entries.length, nextAnchorDue(new Date(), anchors.at(-1)?.day)) } : {}) }
         : { state: "bad", text: L.anchorsBad(a.failed.length) };
     } catch {
       if (r.log.state === "wait") r.log = { state: "bad", text: L.failed };
@@ -107,8 +128,9 @@ export function LiveCheck() {
           {result.decisions.length > 0 && (
             <div className="live-block">
               <h3>{L.decisionsTitle}</h3>
+              <p>{ruleLine(result.decisions)}</p>
               <ul>
-                {result.decisions.map((d) => (
+                {shown(result.decisions).map((d) => (
                   <li key={d.seq}>
                     <strong>{L.decision(L.kinds[d.kind], d.action)}</strong> <span className="live-text">“{d.reason}”</span>
                     <small>
@@ -116,6 +138,7 @@ export function LiveCheck() {
                       {d.contract.replace(",0", "")}, row {d.seq}
                       {d.model ? `, ${d.model}` : ""}
                     </small>
+                    {d.rule && <small className={d.rule === d.action ? "live-rule" : "live-rule live-differs"}> {d.rule === d.action ? L.ruleSame : L.ruleDiffers(d.rule)}</small>}
                   </li>
                 ))}
               </ul>

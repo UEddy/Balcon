@@ -637,7 +637,7 @@ export const COPY = {
       anchorsTitle: "Its anchors on Concordium testnet",
       anchorsOk: (n: number) => `${n} register_data transactions read from testnet, each finalized and holding exactly the chain hash the log reached.`,
       anchorsBad: (n: number) => `${n} anchor transactions do not hold the chain hash.`,
-      anchorsLater: (rows: number) => `Rows after ${rows} wait for the next anchor of the log head.`,
+      anchorsLater: (rows: number, last: number, due: string) => `Rows ${rows + 1} to ${last} are not anchored yet. The log head is anchored at most every six hours; the next is due by ${due}.`,
       badgeTitle: "Agent Registry badge",
       badgeOk: "Concordium's badge check for agent 1978 passes: the Agent Card served now hashes to the hash held on-chain.",
       badgeBad: (issues: string) => `The badge check reports: ${issues}.`,
@@ -649,7 +649,13 @@ export const COPY = {
       backendUnknown: "The backend does not say which release it runs.",
       contractsTitle: "The recorded runs' contracts, read now",
       contract: (index: number, run: string, status: string, released: number, items: number) => `${index} (${run}): ${status}, ${released} of ${items} valuables released`,
-      decisionsTitle: "The agent's latest decisions",
+      decisionsTitle: "The agent's decisions, and what the fixed rule would have done",
+      ruleSummary: (n: number, differing: number, rows: string) =>
+        differing === 0
+          ? `Your browser ran the fixed rule on the published inputs of all ${n} decisions: the model chose as the rule would every time.`
+          : `Your browser ran the fixed rule on the published inputs of all ${n} decisions. The model chose differently in ${differing} (log rows ${rows}), each within the limits set in code; those are listed below with the latest others.`,
+      ruleSame: "Same as the rule.",
+      ruleDiffers: (rule: string) => `The rule would have said ${rule}.`,
       decision: (kind: string, action: string) => `${kind}: ${action}`,
       kinds: { liveness: "Remind or wait", "open-or-grace": "Open or grace" },
       failed: "Could not check",

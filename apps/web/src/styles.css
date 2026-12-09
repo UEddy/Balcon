@@ -3523,3 +3523,12 @@ ol.draft-items button {
 .ready-check p {
   margin: 0.4rem 0 0;
 }
+
+.live-rule {
+  display: block;
+  opacity: 0.75;
+}
+.live-differs {
+  opacity: 1;
+  font-weight: 600;
+}
