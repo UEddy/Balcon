@@ -46,3 +46,23 @@ The valuables contract of this run: [`<13329,0>`](https://testnet.ccdscan.io/?dc
 | 14 | 11:05:21 | Demo CCD: claim attested | Balcon's agent | `cf03a54a66962148ea38660ab6f71b1427e8f51551c7421b8b3558ab9f9add5e` |
 | 15 | 11:07:43 | After the 2-minute wait the agent released Demo CCD: 10 CCD paid to the heir's account `4Hy22umgt8oedZuXvUABzBeJRvkj8X5mtrBJ4czqmqn3TSif78` | Balcon's agent | `1fe381ce610e98b67957af0dbb9da4ddb466678b29923f180a02a7e4dae84b08` |
 | 16 | 11:08 | The heir opened their handover plan; its log entry was anchored with `register_data` | Balcon's agent | `056ae65eea7123abd789324b87603912dc1711f839e5f98600025a4c030b58de` |
+
+## Run 3: the backup executor takes over
+
+9 Dec 2026, on the current module `e26c71e7fadda0cc970b7df1b509921bd4c0ad3ccf444a9be5b0ec76c93a1acc` (release [`contract-1a20682`](https://github.com/UEddy/Balcon/releases/tag/contract-1a20682), deployed in transaction `0e313893a95adb2527641d715e942ec725c40e4f10ce38039cf36261111eea42`, which read back as that reference). Four separate testnet accounts, each with a Concordium testnet identity from the Test identity provider: the owner, an executor standing in for Balcon after it stops, the owner's backup and the heir. The executor is a throwaway account, not Balcon's, so Balcon's own agent does not ping this estate. Demo timings: check-in every minute, waiting period 1 minute, so the backup may take over 4 minutes after the executor's last sign of life. The heir's commitment is a real salted commitment to their testnet document number; no proof check runs in this run (that is run 2), the backup attests directly. The transactions were sent from a script kept outside the repository, through Concordium's testnet wallet-proxy, and each was read back finalized from it.
+
+The valuables contract of this run: [`<13345,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13345&dcontractAddressSubIndex=0) on testnet.ccdscan.io.
+
+| # | Time (UTC) | Step | Who | Transaction |
+| --- | --- | --- | --- | --- |
+| 1 | 06:53:21 | Valuables contract created, number 13345, with the stand-in executor | Owner | `076fcfa5de799eb5bce4b1cf127b2a1e9ed7881327d34ac89561c181d6390f3c` |
+| 2 | 06:53:29 | 5 CCD saved for the heir (`editItems`) | Owner | `08d760962c49e2961c5106b167496b2597766aa609f1350d5ab332bfcbb98e96` |
+| 3 | 06:53:36 | Backup named (`setExecutors`) | Owner | `cfbbc75ce8de99b4c9bfe6a827dcac30451bae0e08ab8b67c88cd718241a51ed` |
+| 4 | 06:54:59 | The deadline passed: claims opened (`openChallenge`) | Heir | `8e81387cb4bf9c2b742f85ffc518e4571147b4101a37cc5ceb93c678846c4680` |
+| 5 | 06:55:27 | The executor's sign of life (`executorPing`) | Executor | `f1cbb33f84c9ea4c9cb6ca48eb50a3155032221ebb00dbad75c14bec2f8a1d51` |
+| 6 | 06:55:34 | The backup tried to take over too early: rejected by the contract with reason -33, `TakeOverTooEarly` | Backup | `f0672e9cc59f36b402ec3c6a5222d0fddc69bf103a9c0e6ef01a2c26e602b983` |
+| 7 | 07:00:03 | Four waiting periods after the ping, with nothing from the executor: the backup took over (`takeOver`) | Backup | `581bcda9065e5a930025eaffc8d052521fe6ccaf455a06ab3e881d43832cc5a4` |
+| 8 | 07:00:10 | The backup, now the executor, attested the heir (`attestClaim`) | Backup | `568397f7322e6a7864eb78769ccec065240de5e2871a0643e7803c26e9563665` |
+| 9 | 07:01:33 | After the waiting period, released: 5 CCD paid to the heir's account `4Hy22umgt8oedZuXvUABzBeJRvkj8X5mtrBJ4czqmqn3TSif78` | Heir | `2d12c88ad4530e7dfb1fc41ba896a79410760e74d3ced3c3562f1487e27afc76` |
+
+Not in this run: the salt escrow (`saltEscrow.js`) and the backup's own agent calling `takeOver`; both are tested in code (`services/backend/test/escrow.test.ts`, `autoOpen.test.ts`). An earlier attempt created contract 13344 and stopped on a bug in the script before any other transaction; it holds nothing.

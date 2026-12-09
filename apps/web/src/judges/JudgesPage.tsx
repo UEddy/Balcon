@@ -1,7 +1,7 @@
 import { COPY } from "../copy";
 import { explorerModule, explorerTx } from "../explorer";
 import { Hash } from "../ui/Hash";
-import { COMPONENT_RUN, CONTRACT_RELEASE, MODULE_DEPLOY_TX, MODULE_REF, RUN } from "./run";
+import { COMPONENT_RUN, CONTRACT_RELEASE, CONTRACT_RELEASE_TAG, MODULE_DEPLOY_TX, MODULE_REF, RUN } from "./run";
 
 const J = COPY.judges;
 const IDENTITY_SOURCE = "https://docs.concordium.com/en/mainnet/technical-reference/glossary.html";
@@ -48,7 +48,7 @@ export function JudgesPage() {
           </dd>
           <dt>{J.release}</dt>
           <dd>
-            <a className="nowrap" href={CONTRACT_RELEASE}>contract-27e6696</a>
+            <a className="nowrap" href={CONTRACT_RELEASE}>{CONTRACT_RELEASE_TAG}</a>
           </dd>
         </dl>
       </section>

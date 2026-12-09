@@ -6,12 +6,16 @@ import type { COPY } from "../copy";
 
 export type RunRef = keyof typeof COPY.judges.runSteps;
 
-export const MODULE_REF = "ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f";
-export const MODULE_DEPLOY_TX = "f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da";
-export const CONTRACT_RELEASE = "https://github.com/UEddy/Balcon/releases/tag/contract-27e6696";
+/** The current module: executor recovery (setExecutors, executorPing, takeOver). Run 3 uses it. */
+export const MODULE_REF = "e26c71e7fadda0cc970b7df1b509921bd4c0ad3ccf444a9be5b0ec76c93a1acc";
+export const MODULE_DEPLOY_TX = "0e313893a95adb2527641d715e942ec725c40e4f10ce38039cf36261111eea42";
+export const CONTRACT_RELEASE_TAG = "contract-1a20682";
+export const CONTRACT_RELEASE = `https://github.com/UEddy/Balcon/releases/tag/${CONTRACT_RELEASE_TAG}`;
+/** The first module, which runs 1 and 2 used; its estates are still served. */
+export const FIRST_MODULE_DEPLOY_TX = "f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da";
 
 export const RUN: { ref: RunRef; tx: string }[] = [
-  { ref: "R1", tx: MODULE_DEPLOY_TX },
+  { ref: "R1", tx: FIRST_MODULE_DEPLOY_TX },
   { ref: "R2", tx: "719e324820222500a14621d15072b864d660ec8f3f3230a1bb611d920ad6bef3" },
   { ref: "R3", tx: "c8fe11af1bbbc19db78c43c21992a37fd90e44af0964894231ea488943e73137" },
   { ref: "R4", tx: "ed11e034ee6a7e0e559822db684fb725d0e3c3167862e1e9a832aa329ccaaee2" },
@@ -25,11 +29,19 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R7d", tx: "cf03a54a66962148ea38660ab6f71b1427e8f51551c7421b8b3558ab9f9add5e" },
   { ref: "R8a", tx: "1fe381ce610e98b67957af0dbb9da4ddb466678b29923f180a02a7e4dae84b08" },
   { ref: "R9b", tx: "056ae65eea7123abd789324b87603912dc1711f839e5f98600025a4c030b58de" },
+  // Run 3, on contract <13345,0> of the current module: the backup executor takes over.
+  { ref: "R12", tx: MODULE_DEPLOY_TX },
+  { ref: "R13", tx: "cfbbc75ce8de99b4c9bfe6a827dcac30451bae0e08ab8b67c88cd718241a51ed" },
+  { ref: "R14", tx: "f1cbb33f84c9ea4c9cb6ca48eb50a3155032221ebb00dbad75c14bec2f8a1d51" },
+  { ref: "R15", tx: "f0672e9cc59f36b402ec3c6a5222d0fddc69bf103a9c0e6ef01a2c26e602b983" },
+  { ref: "R16", tx: "581bcda9065e5a930025eaffc8d052521fe6ccaf455a06ab3e881d43832cc5a4" },
+  { ref: "R17", tx: "568397f7322e6a7864eb78769ccec065240de5e2871a0643e7803c26e9563665" },
+  { ref: "R18", tx: "2d12c88ad4530e7dfb1fc41ba896a79410760e74d3ced3c3562f1487e27afc76" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
 export const COMPONENT_RUN: RunRef[][] = [
-  ["R1", "R3"], // smart contract
+  ["R1", "R3", "R12", "R13", "R14", "R15", "R16"], // smart contract, with executor recovery in run 3
   ["R7b", "R7c", "R7d"], // Concordium ID proofs
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in

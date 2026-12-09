@@ -660,7 +660,7 @@ export const COPY = {
     runTitle: "Recorded testnet run",
     runHead: ["Step", "Transaction"],
     runSteps: {
-      R1: "Module deployed",
+      R1: "First module deployed",
       R2: "First payment: setup plus first year",
       R3: "Valuables set up",
       R4: "Valuables saved in one transaction",
@@ -678,6 +678,13 @@ export const COPY = {
       R9b: "Handover plan logged, Demo CCD",
       R10: "Wrong heir: proof request anchored, the document number did not match, nothing attested",
       R11: "Owner checked in while claims were open: the claim was cancelled",
+      R12: "Current module deployed, with executor recovery",
+      R13: "Run 3: the owner named a backup executor",
+      R14: "Run 3: the executor's sign of life while claims were open",
+      R15: "Run 3: the backup tried to take over too early, refused by the contract",
+      R16: "Run 3: four waiting periods without a sign of life, the backup took over",
+      R17: "Run 3: the backup attested the heir",
+      R18: "Run 3: released, 5 CCD paid to the heir",
     },
     limitsTitle: "Honest limits",
     limits: [
