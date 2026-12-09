@@ -107,6 +107,38 @@ export async function txOutcome(grpc: Pick<ConcordiumGRPCClient, "getBlockItemSt
   };
 }
 
+const FINALIZATION_POLL_MS = 2_000;
+
+/**
+ * Waits for a transaction to finalize by asking for its status every two seconds.
+ * The SDK's waitForTransactionFinalization listens to a block stream, and that
+ * stream carries the client's 15-second call deadline: a transaction that took
+ * longer to finalize failed the request even though it went through. Each status
+ * call here is short, so only the overall timeout applies.
+ */
+export async function waitFinalized(
+  grpc: Pick<ConcordiumGRPCClient, "getBlockItemStatus">,
+  hash: TransactionHash.Type,
+  timeoutMs = FINALIZATION_TIMEOUT_MS,
+  pollMs = FINALIZATION_POLL_MS,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  now: () => number = Date.now,
+): Promise<BlockItemSummaryInBlock> {
+  const end = now() + timeoutMs;
+  for (;;) {
+    try {
+      const status = await grpc.getBlockItemStatus(hash);
+      if (status.status === TransactionStatusEnum.Finalized) return status.outcome;
+    } catch (e) {
+      // The node may not list a transaction it has only just received; anything else is a real error.
+      const err = e as { code?: number; message?: string };
+      if (!(err.code === 5 || /not.?found/i.test(err.message ?? ""))) throw e;
+    }
+    if (now() >= end) throw new Error(`transaction ${TransactionHash.toHexString(hash)} not finalized after ${Math.round(timeoutMs / 1000)}s`);
+    await sleep(pollMs);
+  }
+}
+
 /** Runs tasks one at a time, so one account's nonces are used in order. */
 export class SerialQueue {
   private tail: Promise<unknown> = Promise.resolve();
@@ -155,7 +187,7 @@ export class NodeChain implements ClaimChain, ChainReader {
     const hex = TransactionHash.toHexString(hash);
     if (spend) spend.submitted(hex);
     submitted?.(hex);
-    const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+    const outcome = await waitFinalized(this.grpc, hash);
     const cost = paidCost(outcome);
     if (spend && cost !== undefined) spend.settle(cost);
     assertSucceeded(outcome, what);
@@ -167,7 +199,7 @@ export class NodeChain implements ClaimChain, ChainReader {
   }
 
   private async confirm(hash: TransactionHash.Type, what: string): Promise<string> {
-    const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+    const outcome = await waitFinalized(this.grpc, hash);
     assertSucceeded(outcome, what);
     return TransactionHash.toHexString(hash);
   }
@@ -436,7 +468,7 @@ export class SponsorNode implements SponsorChain {
       const finalized = await Transaction.signAndFinalize(signable, this.sponsor.signer);
       const hash = await this.grpc.sendTransaction(finalized);
       spend.submitted(TransactionHash.toHexString(hash));
-      const outcome = await this.grpc.waitForTransactionFinalization(hash, FINALIZATION_TIMEOUT_MS);
+      const outcome = await waitFinalized(this.grpc, hash);
       const cost = paidCost(outcome);
       if (cost !== undefined) spend.settle(cost);
       assertSucceeded(outcome, "heartbeatCheckIn");

@@ -133,7 +133,7 @@ One fault showed: six seconds after the release, Balcon's agent sent an `executo
 | 4 | 08:20:20 | **Grace**: "Owner signed on-chain after check-in and still has grace minutes left, so give more time." | 3.54 overdue, 1.46 left, three looks | 16 |
 | 5 | 08:21:53 | The cap ran out: claims opened by rule (`openChallenge`) | | `cb1f094cd5df5597e3daa1f9f8cfa86284bdabf4bfc36a938789e4a986822604`, row 17 |
 
-Across runs 5 and 7 the model made nine decisions and each matched the fixed rule: grace while the owner had signed on-chain, open at once when they had not. The prompt also asks it to weigh how long it has already waited; with a sign of life it used all the grace allowed. So far the logs show a model that reasons within bounds and agrees with the rule, not one that overrules it.
+Across runs 5 and 7 the model made nine decisions and each matched the fixed rule: grace while the owner had signed on-chain, open at once when they had not. The prompt also asks it to weigh how long it has already waited; with a sign of life it used all the grace allowed. Up to run 9 the logs showed a model that reasons within bounds and agrees with the rule. Run 10 is the first time it did not.
 
 ## Run 8: the heir declines, the backup heir receives
 
@@ -165,3 +165,18 @@ The same morning the heir from run 6 opened their handover on contract 13347: th
 | 5 | 08:50:17 | The cap ran out: claims opened by rule (`openChallenge`) | | `0d18f44f1dfcea0f221b3730285e0e3e9022900e79b0d53c6dbf5f06335ecd4e`, row 25 |
 
 The two agents disagreed about one input. The open-or-grace agent counted the owner's valuable save at 08:34:53 as signing on-chain since checking in, because it noted the owner's nonce as soon as Balcon knew the contract; the reminder agent started counting only when the owner linked Telegram, after that save, so it saw no sign. Both read the chain correctly from different starting points. The reminder agent now takes the same starting point as the open-or-grace agent when there is one (`sharedBaseline` in `livenessAgent.ts`, tests in `livenessAgent.test.ts` and `openDecision.test.ts`); this is in the branch, not yet deployed.
+
+## Run 10: the model gives a late owner grace the rule would not
+
+9 Dec 2026, live, after the deploy that gives the open-or-grace model one more input: how late this owner checked in over the last few periods, as a fraction of the period (`pastCheckinFractions`). The fixed rule ignores it. The owner created contract [13350](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13350&dcontractAddressSubIndex=0) (`776e319a25365f655470afce37872d31d0080e0b506326f7dc6c7b39cbfecbc2`, 09:18:45) with Balcon as executor, check-in every 8 minutes and a waiting period of 2 minutes, and saved 1 CCD for the heir (`2bfb36d9da3094dda6fbd28304a421d7a8381cd5c0926326d68ababec7a84144`). They then checked in three times at about 90% of each period (`0ef749a931d1f53d5fa6177fa62a4f8e1f2fcb67a185369df53e611d4924aee3`, `5e8757aa15cf8ad2be169b041fd87f2803a35161e38f1db0df245e5cbf676b68`, `202acddcdb8da3685be5fc69038e7f4c3c4ebc407846a73c328adfb3c767f987`, the last at 09:41:01) and stopped. They signed nothing else, so the rule would have opened claims at the first look.
+
+| # | Time (UTC) | Decision | Inputs | Log row |
+| --- | --- | --- | --- | --- |
+| 1 | 09:49:14 | **Grace**: "Owner often checks in close to the deadline and has no recent on-chain activity, so a short grace period is reasonable." The rule would have opened. | 0.11 minutes overdue, 1.89 left, no on-chain sign, past check-ins at 94%, 92% and 92% of the period | 33 |
+| 2 | 09:49:44 | **Grace**: "Owner repeatedly checks in near the deadline and is only slightly overdue, so a brief grace is reasonable." | 0.61 overdue, 1.39 left, one look so far | 34 |
+| 3 | 09:50:44 | **Open**: "Owner has no recent on-chain activity or telegram warning, grace time is almost exhausted after multiple extensions, so claims should be opened." | 1.61 overdue, 0.39 left, two looks | 35 |
+| 4 | 09:50:47 | Claims opened (`openChallenge`) | | `3f2ac5b764e752880734ece26afc5d662da09e3f499279a2d3e6da8479933f38`, row 36 |
+
+The model departed from the rule once it had a signal the rule does not read, and only inside the bounds: the most grace is a quarter of the period, after which claims open whatever it says. Here it chose to open itself, 23 seconds before the cap. What it cost the heir was about 100 seconds; what it bought a habitually late owner was the same.
+
+Two other things the executor account shows from this window. At 09:18:17 Balcon sent an `executorPing` to 13349 that was refused with -6 (`9d9916492c2f944c392b9c2c909f2a789827699218752be5fe5ae74726ceb6ef`, about 6.0 CCD): the owner's transaction moving the executor off Balcon landed four seconds earlier, after Balcon's dry run had passed. A dry run cannot close that race, only narrow it; the ping on an estate with no backup is gone in the branch. At 09:33:47 Balcon opened claims on 13349 again (`b5019532000f80163c0ae541b93ba4e20fb6a9e623d32d609f3e0e8e0713e0bc`, log row 32), as anyone may once an owner is overdue: it was no longer the executor, but still knew the contract.

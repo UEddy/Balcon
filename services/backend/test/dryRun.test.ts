@@ -18,7 +18,7 @@ function chain(simulation: "success" | "failure") {
     getNextAccountNonce: async () => ({ nonce: SequenceNumber.create(3n) }),
     getBlockChainParameters: async () => params,
     sendTransaction: async () => (sent.push("tx"), { buffer: new Uint8Array(32).fill(0xab) }),
-    waitForTransactionFinalization: async () => ({ blockHash: {}, summary: { type: "accountTransaction", cost: 123n, sender: exec, transactionType: "update", transactionHash: "ab".repeat(32), outcome: "success" } }),
+    getBlockItemStatus: async () => ({ status: "finalized", outcome: { blockHash: {}, summary: { type: "accountTransaction", cost: 123n, sender: exec, transactionType: "update", transactionHash: "ab".repeat(32), outcome: "success" } } }),
   } as unknown as ConcordiumGRPCClient;
   return { node: new NodeChain(grpc, { address: exec, signer: signer as never }), sent, invoked };
 }

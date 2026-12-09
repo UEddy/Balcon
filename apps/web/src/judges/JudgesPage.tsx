@@ -1,6 +1,7 @@
 import { COPY } from "../copy";
 import { explorerModule, explorerTx } from "../explorer";
 import { Hash } from "../ui/Hash";
+import { LiveCheck } from "./LiveCheck";
 import { COMPONENT_RUN, CONTRACT_RELEASE, CONTRACT_RELEASE_TAG, MODULE_DEPLOY_TX, MODULE_REF, RUN } from "./run";
 
 const J = COPY.judges;
@@ -34,6 +35,8 @@ export function JudgesPage() {
           </p>
         ))}
       </header>
+
+      <LiveCheck />
 
       <section className="j-contract">
         <h2>{J.contractTitle}</h2>

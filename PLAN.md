@@ -214,7 +214,6 @@ Every number and status on the page is read live from testnet, not typed.
 - [ ] Always-on services (agent, sponsor) running off Eddy's PC with a health check
 - [ ] README: what it is, judge in 3 minutes, architecture, Concordium components used, setup, honest limits, funding on mainnet (who funds what, today's CCD friction, stablecoin estates after Locks), path to production
 - [ ] Video under 3:00, public; CCDExplorer link public; description names every Concordium component used
-- [ ] A fresh-eyes review against the rubric and this list, by a reviewer that did not build it
 
 ## Contract spec
 
@@ -442,19 +441,7 @@ Five public items are due by Wed 9 Dec, 23:59 UTC. Each one has an owner check b
 
 **Heartbeat key in the browser (frontend rule):** the heartbeat key is generated with WebCrypto Ed25519 using extractable: false, stored in IndexedDB, and used only after passkey login. If the browser lacks WebCrypto Ed25519 (for example Samsung Internet), fall back to wallet checkIn. Never use a JS polyfill that stores a raw private key. The server never holds a heartbeat private key. The frontend generates a new heartbeat key for every estate and never reuses one across estates or networks; IndexedDB stores it keyed by network plus contract index and subindex. (The signed message carries no network tag, so a key must never serve two estates.)
 
-## Rubric scorecard and decisions
-
-The current scope averages about 8.6. Payments is the weakest part, and closing it is the main open decision.
-
-The executor's AI tasks answer the brief's first line (an AI agent made accountable). Without them the executor is a deterministic backend with a registry badge, and judges can call that a service, not an agent.
-
-| Criterion | Score now | What lifts it |
-| --- | --- | --- |
-| Depth of integration | 9 | Already uses identity, Agent Registry and payments together; the claim's proof request is anchored on-chain |
-| Path to production on mainnet | 8.5 | Name the mainnet registry, Locks date, fee model and first partner type in the write-up |
-| Works end to end | 7.5 | Freeze scope by Dec 8 noon; full run recorded on testnet with the CCDExplorer link |
-| Usefulness | 9.5 | Real family problem; the demo story shows a loss, not a feature list |
-| **Average** | **about 8.6** | |
+## Decisions
 
 **Open decisions (Eddy decides)**
 
