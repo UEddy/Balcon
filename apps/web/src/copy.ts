@@ -725,6 +725,8 @@ export const COPY = {
       R33: "Run 8: the backup heir proved their ID and was attested",
       R34: "Run 8: Balcon released 1 CCD to the backup heir",
       R35: "Run 9: reminded on Telegram by the agent's choice, given grace, then claims opened",
+      R36: "Run 10: the owner's third check-in at about 90% of the period, then silence",
+      R37: "Run 10: with no sign of the owner the rule would open at once; the model gave grace for a habitually late owner, then opened itself",
     },
     limitsTitle: "Honest limits",
     limits: [

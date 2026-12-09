@@ -59,6 +59,9 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R34", tx: "54eb0eb45fccf94e31fa108fccccf0de258ff371fb1950e7b210cb70a62ffc62" },
   // Run 9, on contract <13349,0>: the reminder agent warned the owner on Telegram, then the open-or-grace agent waited, then claims opened.
   { ref: "R35", tx: "0d18f44f1dfcea0f221b3730285e0e3e9022900e79b0d53c6dbf5f06335ecd4e" },
+  // Run 10, on contract <13350,0>: a habitually late owner; the model gave grace where the rule would have opened, then opened itself.
+  { ref: "R36", tx: "202acddcdb8da3685be5fc69038e7f4c3c4ebc407846a73c328adfb3c767f987" },
+  { ref: "R37", tx: "3f2ac5b764e752880734ece26afc5d662da09e3f499279a2d3e6da8479933f38" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
@@ -68,7 +71,7 @@ export const COMPONENT_RUN: RunRef[][] = [
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
-  ["R22", "R23", "R25", "R35"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign, it opened at once
+  ["R22", "R23", "R25", "R35", "R36", "R37"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign it opened at once, unless the owner is habitually late
   ["R9b", "R31", "R32"], // register_data
   ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
   ["R4"], // wallets
