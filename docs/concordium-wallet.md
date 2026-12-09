@@ -1,6 +1,6 @@
 # Concordium Wallet as an heir path: investigation
 
-Status: the heir path. The phone test on /idtest passed (the proof verified with "Credential: account"), and the heir page offers **Prove with Concordium Wallet** for claims, declines and "Check with my ID".
+Status: the heir path. The phone test on a diagnostic page passed (the proof verified with "Credential: account"), and the heir page offers **Prove with Concordium Wallet** for claims, declines and "Check with my ID".
 
 ## Why not the ID app
 
@@ -22,7 +22,7 @@ Source read: https://github.com/Concordium/cryptox-android at commit `c2b006c35f
 
 ## What was built (no new dependency, no contract change)
 
-On /idtest, a "Concordium Wallet (test)" button:
+On a diagnostic page used for the investigation (since removed from the site, as the heir page now does the same), a "Concordium Wallet (test)" button:
 
 - proposes the ID app's namespace (chain `ccd:4221332d34e1694168c2a0c0b3fd0f27`, the methods listed in point 4, which the source accepts);
 - shows our own QR code and tap link of the **plain** `wc:` link;
@@ -31,6 +31,6 @@ On /idtest, a "Concordium Wallet (test)" button:
 
 ## Test result
 
-On a phone, the Concordium Wallet set to testnet (created from a seed phrase, with an account under a testnet identity) paired with /idtest from the plain `wc:` QR code and answered "Request proof": the backend's full SDK check passed and reported "Credential: account", with the account behind it. The same request answered by the Concordium ID app returns an identity credential, which the check refuses for an account request. So the heir page offers **Prove with Concordium Wallet** only, with one line saying why not the ID app. The /idtest diagnostic was taken off the site on 9 Dec once the Wallet path was proven; its code stays in `apps/web/src/idtest` and `services/backend/src/idtest.ts`.
+On a phone, the Concordium Wallet set to testnet (created from a seed phrase, with an account under a testnet identity) paired with that page from the plain `wc:` QR code and answered "Request proof": the backend's full SDK check passed and reported "Credential: account", with the account behind it. The same request answered by the Concordium ID app returns an identity credential, which the check refuses for an account request. So the heir page offers **Prove with Concordium Wallet** only, with one line saying why not the ID app. The diagnostic page was taken off the site on 9 Dec once the Wallet path was proven, and its code was removed; git history keeps it.
 
 Not yet recorded: a claim made through the Concordium Wallet on the heir page itself. The claims in run 2 of `docs/testnet-run.md` were proved by a test script that builds the same verifiable presentation from the heir's account credential, not by the wallet app. The first heir-page claim with the wallet will be added there with its proof request, audit record and attestation hashes.

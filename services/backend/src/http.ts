@@ -22,7 +22,6 @@ import type { HandoverPlan, HandoverRefusal } from "./handover.js";
 import type { PaperworkDraft } from "./paperwork.js";
 import type { ChatAnswer } from "./heirChat.js";
 import { PAPERWORK_DOCUMENTS } from "./groq.js";
-import { IdTestRequestBody, IdTestVerifyBody, type IdTestService } from "./idtest.js";
 import {
   HeartbeatRequest,
   SponsorRequest,
@@ -92,7 +91,6 @@ export interface AppDeps {
     anchors(): { day: string; seq: number; chainHash: string; txHash: string }[];
   };
   /** Present only when BALCON_IDTEST_ENABLED=true. */
-  idtest?: IdTestService;
   log?: (line: string) => void;
 }
 
@@ -420,20 +418,6 @@ export function createApp(deps: AppDeps) {
       if (!(e instanceof AuthRefused)) throw e;
       res.json({ ...r.body, passkey: e.reason });
     }
-  });
-
-  app.post("/api/idtest/request", async (req, res) => {
-    if (!deps.idtest) throw new HttpError(404, "not-found");
-    const body = parse(IdTestRequestBody, req.body);
-    const r = await deps.idtest.request(body.connectionId, body.attribute);
-    if (!r.ok) throw new HttpError(429, r.error);
-    res.json(wire({ testId: r.testId, request: r.request, anchorTx: r.anchorTx }));
-  });
-
-  app.post("/api/idtest/verify", async (req, res) => {
-    if (!deps.idtest) throw new HttpError(404, "not-found");
-    const body = parse(IdTestVerifyBody, req.body);
-    res.json(await deps.idtest.verify(body.testId, body.presentation));
   });
 
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "not-found")));

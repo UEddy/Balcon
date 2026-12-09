@@ -3,7 +3,7 @@
  * and the attribute value. Only the hash goes on-chain; the salt stays with
  * the executor backend, because document numbers are short and guessable.
  *
- * Byte layout (PLAN.md, "Nominee commitment"):
+ * Byte layout (docs/contract.md, "Heir commitment"):
  *   ASCII "balcon:nominee:v1"
  *   || u32 BE salt length || salt
  *   || u32 BE tag length || tag (ASCII)

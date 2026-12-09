@@ -3,7 +3,7 @@ import { AccountAddress } from "@concordium/web-sdk";
 import { nomineeCommitment } from "../src/commitment.js";
 import type { ClaimChain, EstateRef, PresentationCheck } from "../src/claims.js";
 import type { EstateItem, EstateView } from "../src/contract.js";
-import { LookupRefused, LookupService, type LookupDeps } from "../src/lookup.js";
+import { LookupRefused, LookupService, unwrapPresentation, type LookupDeps } from "../src/lookup.js";
 import { Store } from "../src/store.js";
 
 const addr = (n: number) => AccountAddress.fromBuffer(new Uint8Array(32).fill(n).buffer);
@@ -185,5 +185,14 @@ describe("heir lookup", () => {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => String(r.name));
     const dump = tables.map((t) => JSON.stringify(db.prepare(`SELECT * FROM ${t}`).all(), (_k, v) => (v instanceof Uint8Array ? Buffer.from(v).toString("latin1") : v))).join("\n");
     expect(dump).not.toContain(DOC);
+  });
+});
+
+describe("unwrapPresentation", () => {
+  it("unwraps a wallet's verifiablePresentationJson, as a string or an object", () => {
+    expect(unwrapPresentation({ a: 1 })).toEqual({ a: 1 });
+    expect(unwrapPresentation("{\"a\":2}")).toEqual({ a: 2 });
+    expect(unwrapPresentation({ verifiablePresentationJson: "{\"a\":3}" })).toEqual({ a: 3 });
+    expect(unwrapPresentation({ verifiablePresentationJson: { a: 4 } })).toEqual({ a: 4 });
   });
 });

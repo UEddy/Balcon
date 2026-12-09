@@ -145,33 +145,6 @@ export function IlloSeal() {
   );
 }
 
-/** 07: a desk with a folder and a pen. */
-export function IlloDesk() {
-  return (
-    <Frame>
-      <Piece n={0}>
-        <rect className="i" x="8" y="112" width="184" height="10" />
-        <rect className="i" x="20" y="122" width="8" height="38" />
-        <rect className="i" x="172" y="122" width="8" height="38" />
-        <rect className="i" x="120" y="122" width="44" height="26" />
-        <rect className="p" x="136" y="132" width="12" height="3" rx="1.5" />
-      </Piece>
-      <Piece n={1}>
-        <rect className="p edge" x="44" y="62" width="62" height="40" transform="rotate(-4 75 82)" />
-        <path className="b" d="M36 74 H64 L70 81 H124 V112 H36 Z" />
-        <rect className="i" x="36" y="88" width="88" height="3" />
-      </Piece>
-      <Piece n={2}>
-        <g transform="rotate(-14 160 98)">
-          <rect className="i" x="134" y="94" width="48" height="8" rx="2" />
-          <path className="b" d="M182 94 L194 98 L182 102 Z" />
-          <rect className="b" x="140" y="94" width="4" height="8" />
-        </g>
-      </Piece>
-    </Frame>
-  );
-}
-
 /** Chooser card: a drawer locked with a brass key. */
 export function IlloProtect() {
   return (
