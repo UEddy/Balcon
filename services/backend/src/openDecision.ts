@@ -50,6 +50,8 @@ interface Memory {
   baselineNonce?: string;
   lastLookAt?: number;
   graceLooks: number;
+  /** How far into each earlier period the owner checked in, oldest first, at most five. */
+  history?: number[];
 }
 
 export function ruleOpenDecision(input: OpenClaimsInput): OpenClaimsOutput {
@@ -67,7 +69,7 @@ export class OpenDecider {
 
   constructor(private readonly d: OpenDecisionDeps) {}
 
-  private recall(estate: EstateRef, checkinAt: number): Memory {
+  private recall(estate: EstateRef, checkinAt: number, intervalMs?: number): Memory {
     let m = this.memory.get(key(estate));
     if (!m) {
       try {
@@ -77,7 +79,12 @@ export class OpenDecider {
         m = undefined;
       }
     }
-    if (!m || m.checkinAt !== checkinAt) m = { checkinAt, graceLooks: 0 };
+    if (!m || m.checkinAt !== checkinAt) {
+      // A new check-in: how far into the last period it came is kept, as the liveness watch keeps it.
+      const history = m?.history ?? [];
+      const late = m && intervalMs ? [...history, Math.min(2, Math.max(0, (checkinAt - m.checkinAt) / intervalMs))].slice(-5) : history;
+      m = { checkinAt, graceLooks: 0, history: late };
+    }
     return m;
   }
 
@@ -95,7 +102,7 @@ export class OpenDecider {
   /** On every pass while the estate is Active and not overdue: notes the owner's nonce once per check-in, as the baseline. */
   async observe(estate: EstateRef, view: EstateView): Promise<void> {
     if (view.status.kind !== "Active") return;
-    const m = this.recall(estate, view.lastCheckin.getTime());
+    const m = this.recall(estate, view.lastCheckin.getTime(), Number(view.checkinIntervalMs));
     if (m.baselineNonce !== undefined) return;
     try {
       m.baselineNonce = String(await this.d.ownerNonce(view.owner));
@@ -115,7 +122,7 @@ export class OpenDecider {
     const maxGrace = Math.min(interval * MAX_GRACE_FRACTION, MAX_GRACE_MS);
     const overdue = now - deadline;
     if (overdue >= maxGrace) return "open";
-    const m = this.recall(estate, view.lastCheckin.getTime());
+    const m = this.recall(estate, view.lastCheckin.getTime(), interval);
     if (m.lastLookAt !== undefined && now - m.lastLookAt < Math.max(MIN_LOOK_EVERY_MS, interval / 20)) return "grace";
     m.lastLookAt = now;
 
@@ -135,6 +142,7 @@ export class OpenDecider {
       ownerSignedOnChainSinceCheckin: signed,
       ownerWarnedOnTelegram: this.d.ownerOnTelegram(estate),
       graceLooksSoFar: Math.min(100, m.graceLooks),
+      pastCheckinFractions: (m.history ?? []).map((h) => round(h)),
     };
 
     let out = ruleOpenDecision(input);
