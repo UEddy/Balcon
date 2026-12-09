@@ -151,3 +151,17 @@ Across runs 5 and 7 the model made nine decisions and each matched the fixed rul
 Six seconds later the live backend repeated run 6's fault, an `executorPing` refused with -6 (`170b34af558b88fe42695d2dd7532f7256c8af1d1947cde12a54df817bac1a06`); the fix is in this branch and not yet deployed.
 
 The same morning the heir from run 6 opened their handover on contract 13347: the handover plan, a completion notice (log row 19, `paperwork`) and one heir chat answer (log row 20, `heir-chat`), each from the model with its output's SHA-256 in the public log. The completion notice printed "5 CCD CCD" because the model wrote the unit after the amount's placeholder; `fill` now drops a repeated unit (`services/backend/src/handover.ts`, test in `handover.test.ts`).
+
+## Run 9: the reminder agent, live, with the owner on Telegram
+
+9 Dec 2026, live, on the current module. The owner created contract [13349](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13349&dcontractAddressSubIndex=0) (`ddf15e097158167bff137b7ffa407d7261f5f599391b1b7ce8b419f91c3f8e9e`, 08:34:39) with Balcon as executor, check-in every 12 minutes and a waiting period of 3 minutes, saved 1 CCD for the heir (`ca037202479ee01c4263361c1377b1bc98103cbf31eee284cba3b8a55b2d9827`, 08:34:53), and linked a real Telegram account as the owner's through Balcon's bot (the one-time link from `POST /api/estates/13349/0/telegram/owner-link`, Start pressed in Telegram at about 08:43). The owner then did nothing.
+
+| # | Time (UTC) | Decision | Inputs | Log row |
+| --- | --- | --- | --- | --- |
+| 1 | 08:44 | Liveness agent: **remind**, "The period is almost finished and the owner has not shown on-chain activity, so a reminder is needed." Balcon's bot sent the reminder on Telegram. | 80% of the period gone, 2.42 minutes left, no on-chain sign | 21 (`liveness-decision`) |
+| 2 | 08:47 | Open-or-grace: **grace**, "Owner signed on-chain and was warned on Telegram, so a short grace is reasonable." | 0.42 minutes overdue, 2.58 left, signed on-chain, warned on Telegram | 22 |
+| 3 | 08:48 | **Grace** | 1.42 overdue, 1.58 left | 23 |
+| 4 | 08:49 | **Grace** | 2.42 overdue, 0.58 left | 24 |
+| 5 | 08:50:17 | The cap ran out: claims opened by rule (`openChallenge`) | | `0d18f44f1dfcea0f221b3730285e0e3e9022900e79b0d53c6dbf5f06335ecd4e`, row 25 |
+
+The two agents disagreed about one input. The open-or-grace agent counted the owner's valuable save at 08:34:53 as signing on-chain since checking in, because it noted the owner's nonce as soon as Balcon knew the contract; the reminder agent started counting only when the owner linked Telegram, after that save, so it saw no sign. Both read the chain correctly from different starting points. The reminder agent now takes the same starting point as the open-or-grace agent when there is one (`sharedBaseline` in `livenessAgent.ts`, tests in `livenessAgent.test.ts` and `openDecision.test.ts`); this is in the branch, not yet deployed.

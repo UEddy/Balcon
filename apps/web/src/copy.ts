@@ -701,6 +701,7 @@ export const COPY = {
       R32: "Run 8: the heir proved their ID and declined",
       R33: "Run 8: the backup heir proved their ID and was attested",
       R34: "Run 8: Balcon released 1 CCD to the backup heir",
+      R35: "Run 9: reminded on Telegram by the agent's choice, given grace, then claims opened",
     },
     limitsTitle: "Honest limits",
     limits: [

@@ -39,6 +39,8 @@ export interface LivenessDeps {
   /** Where the watch keeps what it remembers about each estate, so a restart loses nothing. */
   loadMemory?(estate: EstateRef): string | undefined;
   saveMemory?(estate: EstateRef, memory: string): void;
+  /** The baseline the open-or-grace decision noted for this check-in, if it has one, so both agents measure from the same point. */
+  sharedBaseline?(estate: EstateRef, checkinAt: number): bigint | undefined;
 }
 
 export interface LivenessDecision {
@@ -121,7 +123,7 @@ export class LivenessWatch {
     }
     if (m.baselineNonce === undefined) {
       try {
-        m.baselineNonce = await this.d.ownerNonce(view.owner);
+        m.baselineNonce = this.d.sharedBaseline?.(estate, checkinAt) ?? (await this.d.ownerNonce(view.owner));
       } catch {
         return undefined;
       }

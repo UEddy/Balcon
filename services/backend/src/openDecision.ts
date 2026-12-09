@@ -86,6 +86,12 @@ export class OpenDecider {
     this.d.saveMemory?.(estate, JSON.stringify(m));
   }
 
+  /** The owner's nonce noted for this check-in, if any: the liveness watch starts from the same point, so both agents agree on "signed since checking in". */
+  baseline(estate: EstateRef, checkinAt: number): bigint | undefined {
+    const m = this.recall(estate, checkinAt);
+    return m.baselineNonce === undefined ? undefined : BigInt(m.baselineNonce);
+  }
+
   /** On every pass while the estate is Active and not overdue: notes the owner's nonce once per check-in, as the baseline. */
   async observe(estate: EstateRef, view: EstateView): Promise<void> {
     if (view.status.kind !== "Active") return;

@@ -132,3 +132,13 @@ describe("the agent decides when to open claims, within a bounded grace", () => 
     expect(opened).toEqual([E]);
   });
 });
+
+describe("the open-or-grace baseline, shared with the liveness watch", () => {
+  it("is the owner's nonce first seen after this check-in, and none for another check-in", async () => {
+    const h = harness({ nonce: () => 7n });
+    expect(h.decider.baseline(E, CHECKIN)).toBeUndefined();
+    await h.decider.observe(E, view());
+    expect(h.decider.baseline(E, CHECKIN)).toBe(7n);
+    expect(h.decider.baseline(E, CHECKIN + 1)).toBeUndefined();
+  });
+});

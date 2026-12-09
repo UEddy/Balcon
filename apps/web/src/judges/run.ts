@@ -57,6 +57,8 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R32", tx: "2d6da42b6fb71fa1f7f9803684a0c1174fcc99787d4e12ba70408cedbb2c1a76" },
   { ref: "R33", tx: "f49a0d8e96db238c2335697cf1278e03e7c35f618cd74494283f69d7628a8484" },
   { ref: "R34", tx: "54eb0eb45fccf94e31fa108fccccf0de258ff371fb1950e7b210cb70a62ffc62" },
+  // Run 9, on contract <13349,0>: the reminder agent warned the owner on Telegram, then the open-or-grace agent waited, then claims opened.
+  { ref: "R35", tx: "0d18f44f1dfcea0f221b3730285e0e3e9022900e79b0d53c6dbf5f06335ecd4e" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
@@ -66,7 +68,7 @@ export const COMPONENT_RUN: RunRef[][] = [
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
-  ["R22", "R23", "R25"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign, it opened at once
+  ["R22", "R23", "R25", "R35"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign, it opened at once
   ["R9b", "R31", "R32"], // register_data
   ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
   ["R4"], // wallets

@@ -175,3 +175,22 @@ describe("liveness model call", () => {
     await expect(new GroqModel("k", reply({ action: "check-in", reason: "x" })).liveness(input)).rejects.toThrow();
   });
 });
+
+describe("liveness watch: shared baseline", () => {
+  it("measures 'signed since checking in' from the open-or-grace baseline when there is one", async () => {
+    const actions: ActionEntry[] = [];
+    let now = T0 + 0.3 * INTERVAL;
+    const watch = new LivenessWatch({
+      // The owner signed once after checking in (nonce 10 -> 11) but before the watch first looked.
+      ownerNonce: async () => 11n,
+      logAction: (e) => actions.push(e),
+      log: () => {},
+      now: () => now,
+      sharedBaseline: (_e, checkinAt) => (checkinAt === T0 ? 10n : undefined),
+    });
+    const d = await watch.look(E, view());
+    expect(d?.input.ownerSignedOnChainSinceCheckin).toBe(true);
+    now += 0.2 * INTERVAL;
+    expect(actions).toHaveLength(1);
+  });
+});
