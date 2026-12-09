@@ -786,6 +786,7 @@ export const COPY = {
       R41: "Run 12: the same heir claimed the valuable held elsewhere from the Wallet app; Balcon attested it",
       R42: "Run 12: released after the waiting period: the note and handover plan open to the heir, and the contract is settled",
       R43: "Run 12: the heir opened the handover plan on their phone; its first opening is logged on-chain",
+      R44: "Run 12: from a browser without the key, the heir proved their ID again and opened the plan for the valuable held elsewhere",
     },
     limitsTitle: "Honest limits",
     limits: [

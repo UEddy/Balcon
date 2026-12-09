@@ -39,7 +39,7 @@ const view = (items: EstateItem[]): EstateView => ({
 const released = (over: Partial<EstateItem> = {}) => item({ attestation: { heir: HEIR, proofAnchor: new Uint8Array(32).fill(7), at: new Date(NOW - 200_000) }, released: true, ...over });
 
 /** A fake fetch that records every body sent to Groq and answers with a template. */
-function recordingFetch(answer: unknown = { steps: ["Read {{NOTE}}.", "Check {{AMOUNT_CCD}} at {{PAYOUT_ACCOUNT}}, tx {{RELEASE_TX}}, {{SECRET}}."], letter_title: "About {{VALUABLE}}", letter_body: "I, [your full name], inherited {{VALUABLE}}." }) {
+function recordingFetch(answer: unknown = { steps: ["Read {{NOTE}}.", "Check {{AMOUNT_CCD}} at {{PAYOUT_ACCOUNT}}, tx {{RELEASE_TX}}, {{SECRET}}."], letter_title: "About {{VALUABLE}}", letter_body: "I, [your full name], inherited {{VALUABLE}}. Note: {{NOTE}}" }) {
   const bodies: string[] = [];
   const urls: string[] = [];
   const fetcher: Fetch = async (url, init) => {
@@ -135,7 +135,9 @@ describe("handover plan", () => {
     // The note's own {{...}} text is shown as written, never expanded.
     expect(r.plan.steps[0]).toContain("print {{PAYOUT_ACCOUNT}}.");
     expect(r.plan.steps[1]).toBe(`Check 0 CCD at ${AccountAddress.toBase58(HEIR)}, tx ${RELEASE_TX}, [...].`);
-    expect(r.plan.letter).toEqual({ title: "About Valuable 1 of 1", body: "I, [your full name], inherited Valuable 1 of 1." });
+    // A model that puts the note in the letter gets a blank there: the letter goes to someone else.
+    expect(r.plan.letter).toEqual({ title: "About Valuable 1 of 1", body: "I, [your full name], inherited Valuable 1 of 1. Note: [what the owner's note says about it, if you choose to share it]" });
+    expect(r.plan.letter.body).not.toContain("Fake demo note");
     expect(r.plan.actionLogTx).toBe("55".repeat(32));
     expect(anchors).toHaveLength(1);
     expect(anchors[0]!.length).toBe(32);
@@ -411,3 +413,4 @@ describe("fill: the owner's note", () => {
     expect(fill("Note: {{NOTE}}", values("[what the owner's note says about it]"))).toBe("Note: [what the owner's note says about it]");
   });
 });
+

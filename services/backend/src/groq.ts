@@ -156,7 +156,7 @@ const SYSTEM_PLAN = [
   `Where a specific detail belongs, write one of these placeholders exactly: ${PLACEHOLDERS.join(", ")}. {{NOTE}} is the owner's private note to the heir and appears only if hasNote is true. For anything else the heir must fill in, write a short description in square brackets, such as [your full name].`,
   "valuableKind ccd-kept-by-contract: the CCD has already been paid to the heir's Concordium account ({{PAYOUT_ACCOUNT}}) by the release transaction ({{RELEASE_TX}}). held-elsewhere: the valuable is outside the blockchain, such as gold, a bank account or papers, and the heir must collect it using the note and their own identity documents.",
   "Steps are short, practical and in order. The letter is a polite draft the heir can send to whoever holds the valuable, explaining that they are the named heir; it never claims legal authority it does not have.",
-  "Put {{NOTE}} at the end of its own step, such as: The owner's note to you: {{NOTE}}",
+  "Put {{NOTE}} at the end of its own step, such as: The owner's note to you: {{NOTE}}. Never put {{NOTE}} in the letter: the letter goes to someone else and the note is private.",
   WORDING,
   "Plain text only: no markdown, no links, no HTML.",
 ].join(" ");
