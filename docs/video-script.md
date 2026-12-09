@@ -41,12 +41,12 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 - 0:35.0 "Created as number 13329".
 - 0:36.3 Phone: the one-tap Check in; the tap lands on "tap" at 0:38.3.
 - 0:38.7 "Checked in.", then the camera pulls back to the whole phone.
-- 0:42.5 Telegram, "A reminder before each deadline": a real screenshot of the owner's Telegram chat with the bot: "You're connected", then the reminder before the deadline, with Open Balcon.
+- 0:42.5 Telegram, "A reminder before each deadline": the bot's reminder, quoted word for word from `services/backend/src/telegram.ts`: "Your check-in deadline is close: 2026-12-08 11:00 UTC. Check in on Balcon so nothing opens to your heirs."
 - 0:46.1 A clock runs to the 11:00:03 deadline; the owner's check-in panel goes from "less than a minute left" to overdue.
 - 0:47.7 The clock runs on to 11:00:45: claims opened by Balcon's agent, as in run 2.
-- 0:50.0 Telegram, "The heir hears from Balcon": a real screenshot of the heir's Telegram chat, @trybalconbot: "Something was left to you. Open Balcon to receive it or to decline it." with Accept and Decline.
+- 0:50.0 Telegram, "The heir hears from Balcon": the bot's message to the heir, quoted: "Something was left to you. Open Balcon to receive it or to decline it."
 - 0:52.4 The heir page: claims open, nothing handed over yet.
-- 0:55.0 Owner wins: a real screenshot of the owner's Telegram chat: "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them." Beside it the clock runs to 11:01:21, the owner checks in, and "The claim is cancelled".
+- 0:55.0 Owner wins: the bot's message to the owner, quoted: "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them." Beside it the clock runs to 11:01:21, the owner checks in, and "The claim is cancelled".
 - 0:59.6 Phone recording, run 11: the heir page with the Concordium Wallet connected; Claim this valuable is tapped.
 - 1:02.0 Phone recording, run 11: the Concordium Wallet's verification request from Balcon, Identity document number (masked), Approve.
 - 1:04.6 Phone recording, run 11: "Checking your proof and confirming your claim on-chain."; 1:06.5 phone screenshot: "Claim confirmed", with the payout account and the proof request, proof check and claim hashes.
@@ -73,4 +73,4 @@ One idea on screen at a time, short cuts, quick eased transitions. Time passing 
 - The record list shows each step's full transaction hash, read back from testnet.ccdscan.io, as in docs/testnet-run.md. Demo notes are fake data only.
 - No personal data: the typed document number shows only its last two characters, and in the phone recordings it is covered with dots. The Wallet's account list is never shown.
 - The wallet scene is a screenshot of the real Concordium Wallet for Web, built from Concordium's source and driven through Balcon's own setup page on testnet (`video/public/rec/wallet-x402.png`).
-- Telegram scenes are real screenshots from the phone, set in `video/src/promo/telegram.ts` (files in `video/public/rec/`). No drawn chats.
+- Telegram scenes quote the bot's messages as text, word for word from `services/backend/src/telegram.ts` (`video/src/promo/telegram.ts`). No drawn chats.

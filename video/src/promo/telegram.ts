@@ -1,13 +1,12 @@
 /**
- * Real Telegram screenshots from the phone, in video/public/rec/. Each scene
- * shows its screenshot in the phone frame; while one is null the scene shows
- * an empty frame that says which screenshot is missing. No drawn chats.
+ * The Telegram bot's messages, word for word from services/backend/src/telegram.ts
+ * (BOT_TEXT). The video quotes them as text; it draws no chat.
  */
-export const TELEGRAM: Record<"ownerReminder" | "heirLeftToYou" | "ownerClaimsOpen", string | null> = {
-  /** The owner's chat with the bot: "You're connected", then the deadline reminder. */
-  ownerReminder: null,
-  /** The heir's chat: "Something was left to you", with Accept and Decline. */
-  heirLeftToYou: null,
-  /** The owner's chat: "Claims are open because a check-in was missed". */
-  ownerClaimsOpen: null,
+export const BOT = {
+  /** The owner, close to the deadline of run 2 (8 Dec 2026, 11:00 UTC). */
+  warnFifth: "Your check-in deadline is close: 2026-12-08 11:00 UTC. Check in on Balcon so nothing opens to your heirs.",
+  /** The heir, when claims open. */
+  leftToYou: "Something was left to you. Open Balcon to receive it or to decline it.",
+  /** The owner, when claims open. */
+  warnOpen: "Claims are open because a check-in was missed. If you're fine, check in on Balcon now to close them.",
 };
