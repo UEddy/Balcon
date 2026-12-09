@@ -16,14 +16,14 @@ export function Stage({ children, style }: { children: ReactNode; style?: CSSPro
   );
 }
 
-/** Large kinetic type: each word rises and settles, one after another. */
-export function Kinetic({ text, start = 0, gap = 4, size = 132, italicFrom }: { text: string; start?: number; gap?: number; size?: number; italicFrom?: number }) {
+/** Kinetic type, word by word: every `gap` frames from `start`, or at `times` (seconds into the shot, one per word) to follow the voice. */
+export function Kinetic({ text, start = 0, gap = 4, size = 132, italicFrom, times }: { text: string; start?: number; gap?: number; size?: number; italicFrom?: number; times?: number[] }) {
   const f = useCurrentFrame();
   const words = text.split(" ");
   return (
     <h1 style={{ margin: 0, fontFamily: SERIF, fontWeight: 400, fontSize: size, lineHeight: 1.02, letterSpacing: "-0.015em", maxWidth: 1500 }}>
       {words.map((w, i) => {
-        const at = start + i * gap;
+        const at = times ? Math.round(times[i] * FPS) - 3 : start + i * gap;
         return (
           <span key={i} style={{ display: "inline-block", overflow: "hidden", verticalAlign: "top", paddingBottom: "0.12em", marginRight: "0.24em" }}>
             <span
@@ -72,10 +72,10 @@ export function ChapterBar() {
   return (
     <div style={{ position: "absolute", left: margin, right: margin, bottom: 44, display: "flex", gap: gapPx }}>
       {CHAPTERS.map((c) => {
-        const p = interpolate(t, [c.from, c.from + c.dur], [0, 1], clamp);
-        const current = t >= c.from && t < c.from + c.dur;
+        const p = interpolate(t, [c.from, c.to], [0, 1], clamp);
+        const current = t >= c.from && t < c.to;
         return (
-          <div key={c.key} style={{ width: (usable * c.dur) / TOTAL }}>
+          <div key={c.key} style={{ width: (usable * (c.to - c.from)) / TOTAL }}>
             <div style={{ fontFamily: MONO, fontSize: 17, letterSpacing: "0.14em", textTransform: "uppercase", color: current ? T.ink : T.muted, marginBottom: 10, whiteSpace: "nowrap" }}>{c.label}</div>
             <div style={{ height: 5, borderRadius: 5, background: T.line, overflow: "hidden" }}>
               <div style={{ height: "100%", width: "100%", background: T.brass, transformOrigin: "left", scale: `${p} 1` }} />
