@@ -111,6 +111,8 @@ export async function pingWhileOpen(d: PingDeps): Promise<{ estate: EstateRef; t
       const view = await d.readEstate(estate);
       if (view.status.kind !== "Challenge" || view.executorSeen === undefined) continue;
       if (AccountAddress.toBase58(view.executor) !== d.executor) continue;
+      // The ping only keeps a backup from taking over; with no backup named it would be a fee for nothing.
+      if (!view.backupExecutor) continue;
       const last = Math.max(view.status.since.getTime(), view.executorSeen.getTime());
       if (d.now() - last < Number(view.challengePeriodMs)) continue;
       const txHash = await d.ping(estate);

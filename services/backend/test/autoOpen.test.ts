@@ -133,7 +133,7 @@ describe("the agent opens claims on its own", () => {
 describe("executor ping while claims are open", () => {
   const PERIOD = 120_000;
   const open = (since: number, seen: number | undefined, over: Partial<EstateView> = {}) =>
-    view({ status: { kind: "Challenge", since: new Date(since) }, ...(seen === undefined ? {} : { executorSeen: new Date(seen) }), ...over });
+    view({ status: { kind: "Challenge", since: new Date(since) }, backupExecutor: addr(8), ...(seen === undefined ? {} : { executorSeen: new Date(seen) }), ...over });
 
   async function pass(views: EstateView[], now = NOW) {
     const pinged: bigint[] = [];
@@ -157,6 +157,7 @@ describe("executor ping while claims are open", () => {
       open(NOW - 5 * PERIOD, NOW - 5 * PERIOD, { executor: addr(7) }), // another executor (or the backup took over): skip
       view(), // Active: nothing to show
       open(NOW - 3 * PERIOD, 0), // never seen since the opening: counts from the opening
+      open(NOW - 3 * PERIOD, 0, { backupExecutor: null }), // no backup named: a ping would protect nothing
     ]);
     expect(pinged).toEqual([0n, 5n]);
   });
