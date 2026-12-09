@@ -147,6 +147,36 @@ describe("sponsor daily spend cap", () => {
       expect(t.ledger.openReservations()).toEqual([]);
     });
 
+    it("a node that cannot report a transaction stops retrying once it has expired: the nonce settles it", async () => {
+      const t = setup();
+      const used = t.spend.reserve(600n, "checkIn", { sender: OWNER, nonce: 5n, sponsored: true });
+      t.spend.submitted(used.id, "34".repeat(32));
+      const unused = t.spend.reserve(300n, "checkIn", { sender: OWNER, nonce: 6n, sponsored: true });
+      t.spend.submitted(unused.id, "56".repeat(32));
+      const logs: string[] = [];
+      const settle = () =>
+        settleReservations({
+          cap: t.spend,
+          ledger: t.ledger,
+          outcome: async () => {
+            throw new Error("Internal error: transaction.");
+          },
+          nextNonce: async () => 6n,
+          sponsor: SPONSOR,
+          log: (l) => logs.push(l),
+          now: () => DAY + elapsed,
+        });
+      let elapsed = 0;
+      expect(await settle()).toBe(0);
+      expect(logs).toHaveLength(2);
+      elapsed = 7 * 60_000;
+      // Nonce 5 was used, so its maximum fee stays counted; nonce 6 never was, so it is released.
+      expect(await settle()).toBe(2);
+      expect(t.ledger.spent(D)).toBe(600n);
+      expect(t.ledger.openReservations()).toEqual([]);
+      expect(logs).toHaveLength(2);
+    });
+
     it("a sending failure releases its reservation, and the cap still stops spending", () => {
       const { ledger, spend } = setup();
       const a = spend.reserve(700n, "init");
@@ -191,7 +221,7 @@ describe("sponsor daily spend cap", () => {
         getNextAccountNonce: async () => ({ nonce: SequenceNumber.create(3n) }),
         getBlockChainParameters: async () => params,
         sendTransaction: async () => ({ buffer: new Uint8Array(32).fill(0xab) }),
-        waitForTransactionFinalization: async () => ({ blockHash: {}, summary: { type: "accountTransaction", cost: 123n, sender: exec, transactionType: "transfer" } }),
+        getBlockItemStatus: async () => ({ status: "finalized", outcome: { blockHash: {}, summary: { type: "accountTransaction", cost: 123n, sender: exec, transactionType: "transfer" } } }),
       } as unknown as ConcordiumGRPCClient;
       const { NodeChain } = await import("../src/node.js");
       const signer = { getSignatureCount: () => 1n, sign: async () => ({ 0: { 0: "00".repeat(64) } }) };

@@ -6,9 +6,9 @@ import {
   type BlockItemSummaryInBlock,
   type VerifiablePresentationV1,
 } from "@concordium/web-sdk";
-import { AccountAddress, CcdAmount, ContractAddress, ContractName, Energy, EntrypointName, Parameter, ReceiveName, SequenceNumber, TransactionExpiry, buildBasicAccountSigner } from "@concordium/web-sdk";
+import { TransactionHash, AccountAddress, CcdAmount, ContractAddress, ContractName, Energy, EntrypointName, Parameter, ReceiveName, SequenceNumber, TransactionExpiry, buildBasicAccountSigner } from "@concordium/web-sdk";
 import { Payload, Transaction } from "@concordium/web-sdk/transactions";
-import { SerialQueue, assertSucceeded, signableToWire, summarisePresentation } from "../src/node.js";
+import { SerialQueue, assertSucceeded, signableToWire, summarisePresentation, waitFinalized } from "../src/node.js";
 
 const CRED = "8b".repeat(48);
 const outcome = (summary: unknown) => ({ blockHash: BlockHash.fromHexString("00".repeat(32)), summary }) as BlockItemSummaryInBlock;
@@ -69,5 +69,33 @@ describe("node adapter", () => {
     const rebuilt = Transaction.signableFromJSON(JSON.parse(JSON.stringify(signableToWire(Transaction.toJSON(signed)))));
     const canon = (t: unknown) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
     expect(canon(Transaction.toJSON(rebuilt))).toBe(canon(Transaction.toJSON(signed)));
+  });
+});
+
+describe("waitFinalized", () => {
+  const hash = TransactionHash.fromHexString("ab".repeat(32));
+  const outcome = { blockHash: BlockHash.fromHexString("cd".repeat(32)) } as unknown as BlockItemSummaryInBlock;
+
+  it("asks for the status until the transaction finalizes, however long that takes within the timeout", async () => {
+    let t = 0;
+    let calls = 0;
+    const grpc = {
+      getBlockItemStatus: async () => {
+        calls += 1;
+        if (calls === 1) throw Object.assign(new Error("not found"), { code: 5 });
+        return (calls < 12 ? { status: "committed" } : { status: "finalized", outcome }) as never;
+      },
+    };
+    // Twelve polls two seconds apart: 22 seconds, past the 15-second call deadline that broke the stream.
+    await expect(waitFinalized(grpc, hash, 120_000, 2_000, async (ms) => void (t += ms), () => t)).resolves.toBe(outcome);
+    expect(t).toBe(22_000);
+  });
+
+  it("gives up after the timeout, and passes on any other node error at once", async () => {
+    let t = 0;
+    const pending = { getBlockItemStatus: async () => ({ status: "committed" }) as never };
+    await expect(waitFinalized(pending, hash, 10_000, 2_000, async (ms) => void (t += ms), () => t)).rejects.toThrow(/not finalized after 10s/);
+    const broken = { getBlockItemStatus: async () => Promise.reject(new Error("Internal error")) };
+    await expect(waitFinalized(broken, hash, 10_000, 2_000, async () => {}, () => 0)).rejects.toThrow(/Internal error/);
   });
 });

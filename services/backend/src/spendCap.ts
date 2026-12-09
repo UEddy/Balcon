@@ -161,7 +161,15 @@ export async function settleReservations(d: SettleDeps): Promise<number> {
     try {
       const expired = d.now() > r.expiresAt + EXPIRY_MARGIN_MS;
       if (r.txHash) {
-        const o = await d.outcome(r.txHash);
+        let o: TxOutcome | { state: "unreadable" };
+        try {
+          o = await d.outcome(r.txHash);
+        } catch (e) {
+          // Some nodes fail to report certain transactions at all ("Internal error: transaction").
+          // Before expiry, try again next pass; after it, the sender's nonce still settles it below.
+          if (!expired || !r.sender || r.nonce === undefined) throw e;
+          o = { state: "unreadable" };
+        }
         if (o.state === "finalized") {
           // The reported transaction must be the one reserved for: same sender, paid by our sponsor if sponsored.
           const matches = (!r.sender || o.sender === r.sender) && (r.sponsored ? o.sponsor === d.sponsor : o.sponsor === undefined);
@@ -174,7 +182,7 @@ export async function settleReservations(d: SettleDeps): Promise<number> {
         } else if (o.state === "absent" && expired) {
           if (d.cap.release(r.id)) closed += 1;
         }
-        continue;
+        if (o.state !== "unreadable") continue;
       }
       if (!expired) continue;
       if (r.sender && r.nonce !== undefined) {
