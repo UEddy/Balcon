@@ -20,7 +20,7 @@ The valuables contract of this run: [`<13283,0>`](https://testnet.ccdscan.io/?dc
 | 7 | Agent Registry: agent 1978 registered, Verified badge `JyP9XQ1VyQ8dYhJ51Hg2x` | Balcon | `012b782adb16ba386deed2ea6e60ec050f4acc0f627bcb9be662ff50032644d7` |
 | 8 | Agent Registry: setAgentWallet for agent 1978 | Balcon | `d7570a2ac25c90aa7eca24b6c18c2a109f7d9cfa20949b622ab6aab3d7ec6215` |
 | 9 | Heir's claim, release and handover plan | Heir, Balcon | Run 2 below, on a second contract |
-| 10 | Agent Registry: setAgentURI for agent 1978, anchoring the card's hash `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`; the badge check passes | Balcon | `922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4` |
+| 10 | Agent Registry: setAgentURI for agent 1978, anchoring the card's hash `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`; the badge check passes. A later setAgentURI replaced this hash with the current card's (`docs/agent-registration.md`) | Balcon | `922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4` |
 
 ## Run 2: an heir's claim, from proof to handover plan
 
@@ -208,8 +208,11 @@ What failed in step 2, from the backend's log: `POST /api/claims/complete failed
 | 2 | 12:06:56 | The heir's proof from the Concordium Wallet app checked, audit record anchored | Balcon | `86ddb3137ff9879e1910e41ac8b45ea2be80d558a2fa802eada670fdb941c314` |
 | 3 | 12:07:02 | Claim attested to the account behind the proof, `3eSmTozcse7re2gG3WsuKvhwTJTjtqwMNCzRTZXMJnCFz1BLEF` | Balcon | `f1e2d87aa303a594bc3f24dae736178c2fec025aff87949698abbd62bfb0dd62` |
 | 4 | 12:09:20 | After the 2-minute waiting period Balcon's agent released it: no CCD moves, the contract marks it handed over, and with both valuables released the contract is `Settled` | Balcon's agent | `18ced11e36ca3448a1dd0699c52d5e682ca6ab7bb18b003694575eb90c0bff33` |
+| 5 | 12:55:34 | On the same phone, the heir opened the handover plan for Valuable 1 of 2 (the 10 CCD released in run 11): steps, a letter draft worded by the model from the kind of valuable only, the owner's demo note filled in on Balcon's server. Its first opening is logged on-chain | Balcon | `e661de5d4d0391b79cc68d9d17fa37b533c51ae57fc407837ffcc8f1e829c35e` |
 
 With the release, the heir's browser holds the access token for this valuable's handover plan and sealed note.
+
+The recording of step 5 showed three faults, fixed on the branch: long addresses and transaction hashes ran past the edge of a phone screen (they now wrap), a note that ends with a full stop got a second one (the note is now quoted, `fill` in `handover.ts`), and the model's letter called the owner deceased and used the word estate, although Balcon knows only that check-ins stopped (the plan and paperwork prompts in `groq.ts` now forbid both).
 
 ## Every log row from 26 on
 

@@ -3550,3 +3550,9 @@ ol.draft-items button {
 .first-time li {
   margin: 6px 0;
 }
+
+/* Drafted plans and letters carry addresses and transaction hashes: keep line breaks, and break long strings on narrow screens. */
+.drafted {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -119,6 +119,18 @@ The review should look at the system that goes live, so phase 1 builds first and
 - **Reviewed:** the contract module that will be deployed to mainnet (its verifiable build), the executor's claim path (`claims.ts`, `node.ts`), the custodian's release rule, and the key custody above.
 - **After the review:** only the fixes it asks for, then the mainnet deploy of the reviewed module, whose verifiable build must match the reviewed source.
 
+## Threats, today and after phase 1
+
+What an attacker can do on testnet today, and what is left of it once phase 1 ships. The contract's limits hold in both columns: only claims opened after a missed deadline can be attested, every attestation waits out the waiting period before release, and the owner's check-in cancels every open claim.
+
+| Attacker has | What they can do today | After phase 1 |
+| --- | --- | --- |
+| The executor key file | Once claims are open, attest an account they control (any account but the owner's or the executor's) for a valuable, and release it after the waiting period unless the owner checks in or the executor revokes it. Open claims on an estate whose deadline has passed. | There is no key file to steal. The key stays in KMS, which signs only for the backend's role, and the backend signs an attestation only after a proof check. They would need control of the running backend, the next row. |
+| Root on the droplet | Everything in the row above, plus: read every sealed note, read the heir salts, and from those test guesses of an heir's document number against the commitments. Send Telegram messages as Balcon. | Ask KMS to sign while they hold the backend, which leaves a CloudTrail record and still waits out the waiting period. Notes stay closed: the custodian removes its layer only for valuables the contract shows released. Salts are encrypted under a key the backend role can use but not export. |
+| Control of the model's output | Bounded by the schema in code: time the one reminder in a period, or delay its own `openChallenge` by at most a quarter of the interval and never more than three days. It cannot attest, release, check in or name anyone. Every decision it makes is published with its inputs. | The same. The model never gets more authority than this. |
+| The owner's device key (one-tap check-in) | Check in for the owner, which keeps claims from opening. It cannot move or change any valuable. | The same, and the owner can replace it (`setHeartbeatKey`). |
+| An heir's phone, without their identity | Nothing: a claim needs a proof from the heir's own Concordium identity that matches the commitment, and the payout goes to the account that made the proof. | The same. |
+
 ## Risks we are watching
 
 - **Trust in the executor:** the contract trusts the executor's off-chain proof check. Mitigations: the owner's check-in always wins, the waiting period, every attestation and decline recorded on-chain, and in phase 4 a choice of executor.

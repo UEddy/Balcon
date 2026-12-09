@@ -80,9 +80,14 @@ export function templatePlan(input: ModelInput): ModelOutput {
 /** Fills the known placeholders; any other {{...}} the model invented becomes a blank for the heir. */
 export function fill(text: string, values: Record<(typeof PLACEHOLDERS)[number], string>): string {
   // The amount already carries its unit, so a model that writes "{{AMOUNT_CCD}} CCD" does not print "CCD CCD".
+  // The note is quoted so it reads as the owner's words wherever the model put it, and a note that ends a sentence itself does not get a second full stop.
+  const note = values["{{NOTE}}"].trim();
+  const quoted = note === "" || note.startsWith("[") ? note : `\u201c${note}\u201d`;
+  const endsSentence = /[.!?]$/.test(note);
   return text
+    .replace(/\{\{NOTE\}\}(\.)?/g, (_m, stop: string | undefined) => `{{NOTE}}${stop && !endsSentence ? stop : ""}`)
     .replace(/\{\{AMOUNT_CCD\}\}(\s*CCD\b)?/g, "{{AMOUNT_CCD}}")
-    .replace(/\{\{[A-Z_]{1,32}\}\}/g, (p) => (p in values ? values[p as keyof typeof values] : "[...]"));
+    .replace(/\{\{[A-Z_]{1,32}\}\}/g, (p) => (p === "{{NOTE}}" ? quoted : p in values ? values[p as keyof typeof values] : "[...]"));
 }
 
 export interface HandoverDeps {

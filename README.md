@@ -150,7 +150,7 @@ Current module `e26c71e7fadda0cc970b7df1b509921bd4c0ad3ccf444a9be5b0ec76c93a1acc
 2. **Hash:** the module reference is the SHA-256 of the whole `module.wasm.v1` file: `sha256sum module.wasm.v1` prints it.
 3. **Rebuild:** `cargo concordium verify-build --module module.wasm.v1` (cargo-concordium 5.0.0, Docker) rebuilds from the source archive linked in the module.
 
-The recorded runs are in `docs/testnet-run.md`: setup and check-ins (1), an heir's claim to handover (2), the backup executor taking over (3), another agent paying Balcon over x402 for claim status (4), and the agent's open-or-grace decisions live (5); runs 6 to 10 follow there.
+The recorded runs are in `docs/testnet-run.md`: setup and check-ins (1), an heir's claim to handover (2), the backup executor taking over (3), another agent paying Balcon over x402 for claim status (4), and the agent's open-or-grace decisions live (5); runs 6 to 12 follow there.
 
 ## Record keeping
 

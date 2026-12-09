@@ -759,6 +759,7 @@ export const COPY = {
       R40: "Run 11: Balcon released 10 CCD to the heir after the waiting period",
       R41: "Run 12: the same heir claimed the valuable held elsewhere from the Wallet app; Balcon attested it",
       R42: "Run 12: released after the waiting period: the note and handover plan open to the heir, and the contract is settled",
+      R43: "Run 12: the heir opened the handover plan on their phone; its first opening is logged on-chain",
     },
     limitsTitle: "Honest limits",
     limits: [

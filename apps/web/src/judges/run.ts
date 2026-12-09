@@ -69,6 +69,7 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   // Run 12, on contract <13334,0>: the valuable held elsewhere, claimed and released to the same heir.
   { ref: "R41", tx: "f1e2d87aa303a594bc3f24dae736178c2fec025aff87949698abbd62bfb0dd62" },
   { ref: "R42", tx: "18ced11e36ca3448a1dd0699c52d5e682ca6ab7bb18b003694575eb90c0bff33" },
+  { ref: "R43", tx: "e661de5d4d0391b79cc68d9d17fa37b533c51ae57fc407837ffcc8f1e829c35e" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
@@ -79,7 +80,7 @@ export const COMPONENT_RUN: RunRef[][] = [
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
   ["R22", "R23", "R25", "R35", "R36", "R37"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign it opened at once, unless the owner is habitually late
-  ["R9b", "R31", "R32"], // register_data
+  ["R9b", "R31", "R32", "R43"], // register_data
   ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
   ["R4", "R38"], // wallets: the browser wallet, and the Concordium Wallet app in run 11
   ["R19", "R20", "R21"], // Agent Registry: a second agent's badge, checked by Balcon before it answers

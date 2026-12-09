@@ -476,7 +476,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               <h2>{COPY.planTitle(plan.valuable)}</h2>
               <ol>
                 {plan.steps.map((s, n) => (
-                  <li key={n} style={{ whiteSpace: "pre-wrap" }}>
+                  <li key={n} className="drafted">
                     {s}
                   </li>
                 ))}
@@ -485,7 +485,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               <p>
                 <strong>{plan.letter.title}</strong>
               </p>
-              <p style={{ whiteSpace: "pre-wrap" }}>{plan.letter.body}</p>
+              <p className="drafted">{plan.letter.body}</p>
               <p>{COPY.planCheck}</p>
               <p>
                 <small>{plan.wording === "model" && plan.model ? COPY.planWordingModel(plan.model) : COPY.planWordingTemplate}</small>
@@ -513,7 +513,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                       <p>
                         <strong>{draft.title}</strong>
                       </p>
-                      <p style={{ whiteSpace: "pre-wrap" }}>{draft.body}</p>
+                      <p className="drafted">{draft.body}</p>
                       <p>{COPY.planCheck}</p>
                       <p>
                         <small>
@@ -547,7 +547,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               </p>
               {answer && (
                 <div aria-live="polite">
-                  <p style={{ whiteSpace: "pre-wrap" }}>{answer.answer}</p>
+                  <p className="drafted">{answer.answer}</p>
                   <p>
                     <small>
                       {COPY.guide.sent} "{answer.questionSent}". {answer.redacted ? COPY.guide.redacted : ""}
