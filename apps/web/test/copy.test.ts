@@ -76,7 +76,7 @@ describe("user-facing copy", () => {
   });
 
   it("screens have no literal estate text in JSX", () => {
-    for (const f of ["owner/OwnerPage.tsx", "owner/MapEditor.tsx", "heir/HeirPage.tsx", "idtest/IdTestPage.tsx"]) {
+    for (const f of ["owner/OwnerPage.tsx", "owner/MapEditor.tsx", "heir/HeirPage.tsx"]) {
       const src = readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
       // Text between JSX tags (code such as generics is skipped).
       const jsxText = [...src.matchAll(/>([^<>{}();=]+)</g)].map((m) => m[1]!);

@@ -9,7 +9,6 @@ import { AuthService } from "./auth.js";
 import { ClaimService } from "./claims.js";
 import { ConfigError, describeConfig, loadConfig } from "./config.js";
 import { createApp } from "./http.js";
-import { IdTestService } from "./idtest.js";
 import { LookupService } from "./lookup.js";
 import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
@@ -107,7 +106,6 @@ async function main(): Promise<void> {
   const openLimiter = new RateLimiter(1, 60, 60_000);
   let registrySchema: Promise<string | undefined> | undefined;
 
-  const idtest = config.BALCON_IDTEST_ENABLED ? new IdTestService(chain, config.BALCON_APP_ORIGIN, config.BALCON_IDTEST_DAILY_LIMIT) : undefined;
 
   const fees = { setupMicroCcd: config.BALCON_SETUP_FEE_MICROCCD, yearMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD };
   const yearFeeDeps = {
@@ -295,7 +293,6 @@ async function main(): Promise<void> {
       status: (account) => yearStatus(store, account, Date.now(), fees),
       pay: (account, header) => handleYearFee(yearFeeDeps, account, header),
     },
-    ...(idtest ? { idtest } : {}),
     sponsor: {
       plan: (req) => planSponsorship(req, { chain: sponsor, ...modules, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),

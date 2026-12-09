@@ -4,7 +4,7 @@ Balcon runs on Concordium testnet today. This is the plan to take it to mainnet 
 
 ## Who it is for first
 
-Diaspora households with valuables in more than one country: savings in a home-country bank, gold or property held by family, crypto on a phone. When the one person who knew where everything was dies, the family often finds out too late, or never. Balcon's first users are the owners in those households who already hold a little crypto, and the first channel is the people they already trust with paperwork: notaries and community associations that help with wills and documents.
+Anyone with a family who owns something worth passing on and wants to name who receives it if something happens to them: savings in a bank, gold or property held by a relative, crypto on a phone. When the one person who knew where everything was dies, the family often finds out too late, or never. Balcon's first users are owners who already hold a little crypto, and the first channel is the people they already trust with paperwork: notaries and community associations that help with wills and documents.
 
 ## Phases
 

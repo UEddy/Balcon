@@ -59,7 +59,7 @@ The 3-minute clock starts at creation. If the check-in warning turns to "Check i
 
 ## 7. The heir claims both valuables through the Concordium Wallet
 
-Use the PC for the heir page and the phone only for the Concordium Wallet. This is the path proven on /idtest.
+Use the PC for the heir page and the phone only for the Concordium Wallet. This is the path proven in the phone test in `docs/concordium-wallet.md` and in run 11.
 
 | Device | Account or app | Do | You should see |
 | --- | --- | --- | --- |

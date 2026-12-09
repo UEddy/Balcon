@@ -1,6 +1,6 @@
 /**
- * A short, in-memory log of WalletConnect proposals and their answers, shown on
- * /idtest. It holds chains, methods, events, counts and error messages only:
+ * A short, in-memory log of WalletConnect proposals and their answers, for
+ * debugging a pairing. It holds chains, methods, events, counts and error messages only:
  * never the pairing link (it carries the session's symmetric key), a session
  * topic or an account address.
  */

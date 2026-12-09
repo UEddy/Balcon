@@ -173,7 +173,7 @@ export function realConnectorFactory(walletConnectProjectId: string | undefined,
       };
     }
     if (kind === "cwallet") {
-      // The heir's second path (and the /idtest diagnostic): the Concordium Wallet with the ID app's
+      // The heir's path: the Concordium Wallet with the ID app's
       // namespace. Its source accepts chain ccd:<genesis hash prefix> and every
       // method here, including request_verifiable_presentation_v1.
       const network = withGenesisChainId(TESTNET);

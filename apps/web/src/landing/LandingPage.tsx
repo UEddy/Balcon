@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { COPY } from "../copy";
 import { GetStarted } from "../ui/GetStarted";
-import { IlloCheckIn, IlloDesk, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
+import { IlloCheckIn, IlloHandover, IlloMind, IlloSeal } from "../ui/Illustrations";
 import { HeroAnimation } from "./HeroAnimation";
 import { Faq } from "./Faq";
 import { startScrollMotion } from "./scrollMotion";
@@ -237,10 +237,7 @@ export function LandingPage() {
             </div>
           </div>
           <p>{L.pricing.body}</p>
-        </Chapter>
-
-        <Chapter num={L.pros.num} title={L.pros.title} art={<IlloDesk />}>
-          <p>{L.pros.body}</p>
+          <p>{L.pricing.pros}</p>
         </Chapter>
       </div>
 

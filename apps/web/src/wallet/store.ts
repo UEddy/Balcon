@@ -10,7 +10,7 @@ import { COPY } from "../copy";
 import { forWallet } from "./sponsoredRequest";
 import { moduleSchemaFromBase64, type WalletConnection, type WalletConnectionDelegate, type WalletConnector } from "@concordium/wallet-connectors";
 
-/** cwallet: the Concordium Wallet over WalletConnect with the ID app's namespace, diagnostic on /idtest. */
+/** cwallet: the Concordium Wallet over WalletConnect with the ID app's namespace, the heir's path. */
 export type WalletKind = "browser" | "walletconnect" | "idapp" | "cwallet";
 
 export type WalletState =

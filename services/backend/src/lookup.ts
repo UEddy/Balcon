@@ -15,7 +15,6 @@ import { AccountAddress } from "@concordium/web-sdk";
 import { z } from "zod";
 import { credentialValidInMonth, type ClaimChain, type EstateRef } from "./claims.js";
 import { COMMITTED_ATTRIBUTES, nomineeCommitment, sameHash, type CommittedAttribute } from "./commitment.js";
-import { unwrapPresentation } from "./idtest.js";
 import { proofRefusal, safeDetail, type ProofRefusal } from "./proofRefusal.js";
 
 export const StartLookupBody = z.object({ connectionId: z.string().min(1).max(256), attribute: z.enum(COMMITTED_ATTRIBUTES).default("idDocNo") }).strict();
@@ -159,4 +158,18 @@ export class LookupService {
     }
     return matches.length ? { found: true, matches } : { found: false };
   }
+}
+
+/** Wallets may wrap the presentation, as a JSON string or an object, under verifiablePresentationJson. */
+export function unwrapPresentation(raw: unknown): unknown {
+  let v = raw;
+  if (v && typeof v === "object" && "verifiablePresentationJson" in v) v = (v as { verifiablePresentationJson: unknown }).verifiablePresentationJson;
+  if (typeof v === "string") {
+    try {
+      return JSON.parse(v);
+    } catch {
+      return v;
+    }
+  }
+  return v;
 }
