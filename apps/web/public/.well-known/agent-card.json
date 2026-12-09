@@ -1,9 +1,9 @@
 {
   "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   "name": "Balcon Executor",
-  "description": "The executor agent of Balcon, an inheritance service on Concordium testnet. It watches owners' check-ins, opens claims once a check-in is missed, checks each heir's Concordium ID proof against the owner's sealed record, attests the claim on-chain, releases the valuable after the waiting period, and writes each heir a handover plan. It is registered and owned by an identity-verified Concordium account.",
+  "description": "The executor agent of Balcon, an inheritance service on Concordium testnet. It watches owners' check-ins and decides when to remind them, decides after a missed check-in whether to open claims now or allow a short capped grace, checks each heir's Concordium ID proof against the owner's sealed record, attests the claim on-chain, releases the valuable after the waiting period, and writes each heir a handover plan. While claims are open it shows the contract it is alive, so the owner's backup executor can take over only if it really stops. Every decision is in a public hash-chained log anchored on-chain. It is registered and owned by an identity-verified Concordium account.",
   "image": "https://trybalcon.vercel.app/balcon-mark.svg",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "provider": {
     "organization": "Balcon",
     "url": "https://trybalcon.vercel.app"
@@ -48,10 +48,11 @@
     {
       "id": "liveness-watch",
       "name": "Liveness watch",
-      "description": "Warns the owner in the dashboard as the check-in deadline nears, and opens claims with openChallenge once it has passed.",
+      "description": "Decides each check-in period when to send the owner its one judged reminder (remind or wait), from how much time has passed, whether the owner has signed on-chain since checking in, and how late they checked in before. Once a deadline is missed it decides whether to open claims now or allow a short grace (at most a quarter of the interval, never over three days), then sends openChallenge. Every decision and its inputs are logged.",
       "tags": [
         "liveness",
-        "check-in"
+        "check-in",
+        "decision"
       ]
     },
     {
@@ -81,6 +82,26 @@
         "handover",
         "letters"
       ]
+    },
+    {
+      "id": "executor-recovery",
+      "name": "Executor recovery",
+      "description": "While claims are open on an estate it executes, sends executorPing once a waiting period, so the owner's backup executor may call takeOver only after four waiting periods without a sign of life. Run by a backup with the estate's escrowed salts, the same agent takes over once the executor is quiet and confirms claims as Balcon would.",
+      "tags": [
+        "recovery",
+        "backup-executor",
+        "takeover"
+      ]
+    },
+    {
+      "id": "claim-status",
+      "name": "Claim status",
+      "description": "Answers another agent with the public status of claims on one owner's valuables (not-open, open or settled, and each valuable's state). Callers need a valid testnet Verified by Concordium badge and pay a small fee over x402 from the badge's agent wallet. Never amounts, accounts, names, commitments or notes.",
+      "tags": [
+        "a2a",
+        "x402",
+        "status"
+      ]
     }
   ],
   "services": [
@@ -106,12 +127,14 @@
   "balcon": {
     "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
     "executorAccount": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4rEDDR5GGbEbZu5x4PcW6ZYrHtK7rCB5mXLqRpaQeVHWHwQhSU",
-    "moduleReference": "ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f",
-    "moduleDeployment": "f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da",
+    "moduleReference": "e26c71e7fadda0cc970b7df1b509921bd4c0ad3ccf444a9be5b0ec76c93a1acc",
+    "moduleDeployment": "0e313893a95adb2527641d715e942ec725c40e4f10ce38039cf36261111eea42",
     "hardLimits": [
       "The executor cannot pay itself or the owner: the contract pays a valuable only to the heir it was attested to.",
       "attestClaim runs only after a full proof check and an exact match against the owner's commitment; the language model has no tools and never calls the contract.",
       "Any owner check-in during the waiting period voids every claim not yet released.",
+      "The agent can delay its own openChallenge by a grace capped in code; heirs can open claims themselves at any time.",
+      "A backup executor can take over only after the executor has shown no sign of life for four waiting periods while claims are open; the contract enforces it.",
       "Sealed notes are opened only after the on-chain release, only for that heir. Note contents, names, document numbers, commitments and account addresses are never sent to the model provider.",
       "Testnet only."
     ],
@@ -125,6 +148,19 @@
       "setupFeeMicroCcd": "1000000000",
       "yearlyFeeMicroCcd": "500000000",
       "endpoint": "https://trybalcon.vercel.app/api/owners/{account}/year"
+    },
+    "moduleRelease": "https://github.com/UEddy/Balcon/releases/tag/contract-1a20682",
+    "previousModuleReferences": [
+      "ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f"
+    ],
+    "a2a": {
+      "skill": "claim-status",
+      "endpoint": "https://trybalcon.vercel.app/api/a2a/estates/{index}/{subindex}/status",
+      "badgeHeader": "X-Agent-Badge",
+      "scheme": "exact-txhash",
+      "asset": "CCD",
+      "docs": "https://github.com/UEddy/Balcon/blob/main/docs/a2a.md",
+      "terms": "The fee and payment terms come in the 402 answer (PAYMENT-REQUIRED)."
     }
   }
 }

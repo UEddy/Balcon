@@ -40,6 +40,10 @@ The payment both pays and proves the caller controls the badge's wallet. A payme
 
 Fees go to the executor, like the owners' fees, and count towards the earnings that top up the sponsor.
 
+## Recorded
+
+Run 4 in `docs/testnet-run.md`: a demo caller with its own badge (agent 2091) paid 1 CCD in transaction `4fa3a26fe44d9abac9cc439b234a7c82498003ee445007e276f45b49066d419e` and got the status of contract 13329; the same payment shown again was refused with `already-used`.
+
 ## Settings
 
 | Variable | Default | |
@@ -59,4 +63,4 @@ A2A_BADGE=<badge> A2A_ACCOUNT=<agent wallet> A2A_KEY=<key> BALCON_URL=https://tr
 
 ## The Agent Card
 
-The registered Agent Card (`apps/web/public/.well-known/agent-card.json`, hash anchored on-chain with `setAgentURI`) does not list this skill yet. Adding it as skill `claim-status`, with its terms under `balcon.a2a`, changes the card's hash, so it needs a new `setAgentURI` (docs/agent-registration.md, step 6) to keep the badge check passing.
+The Agent Card (`apps/web/public/.well-known/agent-card.json`) lists this as skill `claim-status`, with its terms under `balcon.a2a`. The card's SHA-256 is anchored on-chain with `setAgentURI` (docs/agent-registration.md, step 6).
