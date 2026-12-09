@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
-import { openOverdue, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
+import { openOverdue, openedDetail, openedHash, servedBy, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
 import { OPEN_MARGIN_MS, type EstateRef } from "../src/claims.js";
 import type { EstateView } from "../src/contract.js";
 import { RateLimiter } from "../src/sponsor.js";
@@ -66,6 +67,38 @@ describe("the agent opens claims on its own", () => {
     expect(t.store.watched()).toEqual([ESTATE]);
     expect(t.store.openedClaims(ESTATE, lastCheckin + INTERVAL)).toBe("cc".repeat(32));
     expect(t.store.agentLog().map((r) => r.action)).toEqual(["open-claims"]);
+    // The row publishes what its output hash covers, so a reader can tie it to the transaction.
+    const [row] = t.store.agentLogEntries(1, 10);
+    const detail = JSON.parse(row!.detail!) as { tx: string; deadline: number };
+    expect(detail).toMatchObject({ tx: "cc".repeat(32), deadline: lastCheckin + INTERVAL });
+    expect(createHash("sha256").update(row!.detail!).digest("hex")).toBe((JSON.parse(row!.record) as { output: string }).output);
+  });
+
+  it("leaves alone an estate whose owner moved the executor away from Balcon, unless Balcon is its backup", async () => {
+    const BALCON = AccountAddress.toBase58(addr(2));
+    const lastCheckin = new Date(NOW - INTERVAL - OPEN_MARGIN_MS - 1);
+    const moved = setup({ views: new Map([[`${ESTATE.index}`, view({ executor: addr(7), lastCheckin })]]) });
+    expect(await openOverdue({ ...moved.deps, executor: BALCON })).toEqual([]);
+    expect(moved.store.agentLog()).toEqual([]);
+    const backup = setup({ views: new Map([[`${ESTATE.index}`, view({ executor: addr(7), backupExecutor: addr(2), lastCheckin })]]) });
+    expect(await openOverdue({ ...backup.deps, executor: BALCON })).toHaveLength(1);
+    expect(servedBy(view(), BALCON)).toBe(true);
+    expect(servedBy(view({ executor: addr(7), backupExecutor: null }), BALCON)).toBe(false);
+  });
+
+  it("publishes the record behind older open-claims rows that hash to it, and nothing else", () => {
+    const store = new Store(":memory:");
+    const deadline = NOW - 60_000;
+    const tx = "dd".repeat(32);
+    store.setOpenedClaims(ESTATE, deadline, tx);
+    // Logged before rows carried their record: same hash, no detail.
+    store.logAction({ estate: ESTATE, action: "open-claims", outputHash: openedHash(ESTATE, deadline, tx), wording: "rule", model: null, at: NOW });
+    store.logAction({ estate: ESTATE, action: "open-claims", outputHash: "ee".repeat(32), wording: "rule", model: null, at: NOW });
+    expect(store.backfillOpenedDetails(openedDetail)).toBe(1);
+    const [a, b] = store.agentLogEntries(1, 10);
+    expect(a!.detail).toBe(openedDetail(ESTATE, deadline, tx));
+    expect(b!.detail).toBeNull();
+    expect(store.backfillOpenedDetails(openedDetail)).toBe(0);
   });
 
   it("never opens before the deadline, nor within the margin after it", async () => {

@@ -20,7 +20,7 @@ The valuables contract of this run: [`<13283,0>`](https://testnet.ccdscan.io/?dc
 | 7 | Agent Registry: agent 1978 registered, Verified badge `JyP9XQ1VyQ8dYhJ51Hg2x` | Balcon | `012b782adb16ba386deed2ea6e60ec050f4acc0f627bcb9be662ff50032644d7` |
 | 8 | Agent Registry: setAgentWallet for agent 1978 | Balcon | `d7570a2ac25c90aa7eca24b6c18c2a109f7d9cfa20949b622ab6aab3d7ec6215` |
 | 9 | Heir's claim, release and handover plan | Heir, Balcon | Run 2 below, on a second contract |
-| 10 | Agent Registry: setAgentURI for agent 1978, anchoring the card's hash `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`; the badge check passes | Balcon | `922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4` |
+| 10 | Agent Registry: setAgentURI for agent 1978, anchoring the card's hash `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`; the badge check passes. A later setAgentURI replaced this hash with the current card's (`docs/agent-registration.md`) | Balcon | `922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4` |
 
 ## Run 2: an heir's claim, from proof to handover plan
 
@@ -96,9 +96,9 @@ With that payment Balcon answered `200`: claims `open`, valuable 0 `released`, v
 | 9 | 07:42:49 | The owner then missed the next deadline with no sign of life since checking in. The model decided **open** at once, without waiting for the grace it could still give (0.21 minutes overdue, 1.79 left): "No on-chain activity and no telegram warning, so open claims." | Balcon's agent | log row 10 (`open-decision`) |
 | 10 | 07:42:53 | Claims opened (`openChallenge`) | Balcon's agent | `127c5744773a5dfbe84d60f831b166ea1a0573753abce6ddae9f5439550202d3`, log row 11 |
 
-Each decision's record (inputs, action, reason, model) is served with the log, `GET https://trybalcon.vercel.app/api/agent/log?from=6`, and hashes to the row's output hash. Log rows from 5 on are anchored on-chain with the next `register_data` anchor of the log head (`GET /api/agent/log/anchors`); the 9 Dec morning anchor covers rows up to 4. In each decision the model chose what the fixed rule would have chosen (grace only if the owner signed on-chain since checking in); the run shows the model deciding within its bounds, not the model overruling the rule.
+Each decision's record (inputs, action, reason, model) is served with the log, `GET https://trybalcon.vercel.app/api/agent/log?from=6`, and hashes to the row's output hash. Log rows from 5 on are anchored on-chain with the next `register_data` anchor of the log head (`GET /api/agent/log/anchors`); the 9 Dec morning anchor covers rows up to 4. In each decision the model chose what the fixed rule would have chosen (grace only if the owner signed on-chain since checking in); the run shows the model deciding within its bounds, not the model overruling the rule. (Run 10 below is the first time it chose differently.)
 
-Log row 4 (`open-claims` on contract 13334) is from a contract set up on 8 Dec for an heir claim through the Concordium Wallet app: its deadline passed and Balcon's agent opened claims on 9 Dec. That wallet claim is not recorded yet.
+Log row 4 (`open-claims` on contract 13334) is from a contract set up on 8 Dec for an heir claim through the Concordium Wallet app: its deadline passed and Balcon's agent opened claims the same day, 8 Dec at 16:09 UTC. That wallet claim is run 11, below.
 
 ## Run 6: Balcon's own agent takes over as backup, checks a real proof and releases
 
@@ -148,7 +148,7 @@ Across runs 5 and 7 the model made nine decisions and each matched the fixed rul
 | 5 | 08:27:11 | The backup heir proved their ID against the fallback commitment; Balcon attested them (`attestClaim`) | Balcon | request `02ec4d5d20a9bb958d2739d18ab5bf454f253f32c35260719628b18b6bea72cc`, audit `eae18edb571786ba96598596b363ebfb9e1aa0acd79d0f9b75340c23259f3e7b`, attest `f49a0d8e96db238c2335697cf1278e03e7c35f618cd74494283f69d7628a8484` |
 | 6 | 08:32:23 | After the 5-minute waiting period Balcon released 1 CCD to the backup heir | Balcon's agent | `54eb0eb45fccf94e31fa108fccccf0de258ff371fb1950e7b210cb70a62ffc62` |
 
-Six seconds later the live backend repeated run 6's fault, an `executorPing` refused with -6 (`170b34af558b88fe42695d2dd7532f7256c8af1d1947cde12a54df817bac1a06`); the fix is in this branch and not yet deployed.
+Six seconds later the live backend repeated run 6's fault, an `executorPing` refused with -6 (`170b34af558b88fe42695d2dd7532f7256c8af1d1947cde12a54df817bac1a06`); the fix (a free simulation before each ping or takeover, `node.ts`) was deployed later on 9 Dec.
 
 The same morning the heir from run 6 opened their handover on contract 13347: the handover plan, a completion notice (log row 19, `paperwork`) and one heir chat answer (log row 20, `heir-chat`), each from the model with its output's SHA-256 in the public log. The completion notice printed "5 CCD CCD" because the model wrote the unit after the amount's placeholder; `fill` now drops a repeated unit (`services/backend/src/handover.ts`, test in `handover.test.ts`).
 
@@ -164,7 +164,7 @@ The same morning the heir from run 6 opened their handover on contract 13347: th
 | 4 | 08:49 | **Grace** | 2.42 overdue, 0.58 left | 24 |
 | 5 | 08:50:17 | The cap ran out: claims opened by rule (`openChallenge`) | | `0d18f44f1dfcea0f221b3730285e0e3e9022900e79b0d53c6dbf5f06335ecd4e`, row 25 |
 
-The two agents disagreed about one input. The open-or-grace agent counted the owner's valuable save at 08:34:53 as signing on-chain since checking in, because it noted the owner's nonce as soon as Balcon knew the contract; the reminder agent started counting only when the owner linked Telegram, after that save, so it saw no sign. Both read the chain correctly from different starting points. The reminder agent now takes the same starting point as the open-or-grace agent when there is one (`sharedBaseline` in `livenessAgent.ts`, tests in `livenessAgent.test.ts` and `openDecision.test.ts`); this is in the branch, not yet deployed.
+The two agents disagreed about one input. The open-or-grace agent counted the owner's valuable save at 08:34:53 as signing on-chain since checking in, because it noted the owner's nonce as soon as Balcon knew the contract; the reminder agent started counting only when the owner linked Telegram, after that save, so it saw no sign. Both read the chain correctly from different starting points. The reminder agent now takes the same starting point as the open-or-grace agent when there is one (`sharedBaseline` in `livenessAgent.ts`, tests in `livenessAgent.test.ts` and `openDecision.test.ts`); this was deployed later on 9 Dec, before run 10.
 
 ## Run 10: the model gives a late owner grace the rule would not
 
@@ -179,4 +179,53 @@ The two agents disagreed about one input. The open-or-grace agent counted the ow
 
 The model departed from the rule once it had a signal the rule does not read, and only inside the bounds: the most grace is a quarter of the period, after which claims open whatever it says. Here it chose to open itself, 23 seconds before the cap. What it cost the heir was about 100 seconds; what it bought a habitually late owner was the same.
 
-Two other things the executor account shows from this window. At 09:18:17 Balcon sent an `executorPing` to 13349 that was refused with -6 (`9d9916492c2f944c392b9c2c909f2a789827699218752be5fe5ae74726ceb6ef`, about 6.0 CCD): the owner's transaction moving the executor off Balcon landed four seconds earlier, after Balcon's dry run had passed. A dry run cannot close that race, only narrow it; the ping on an estate with no backup is gone in the branch. At 09:33:47 Balcon opened claims on 13349 again (`b5019532000f80163c0ae541b93ba4e20fb6a9e623d32d609f3e0e8e0713e0bc`, log row 32), as anyone may once an owner is overdue: it was no longer the executor, but still knew the contract.
+Two other things the executor account shows from this window. At 09:18:17 Balcon sent an `executorPing` to 13349 that was refused with -6 (`9d9916492c2f944c392b9c2c909f2a789827699218752be5fe5ae74726ceb6ef`, about 6.0 CCD): the owner's transaction moving the executor off Balcon landed four seconds earlier, after Balcon's dry run had passed. A dry run cannot close that race, only narrow it; the ping on an estate with no backup is gone since the deploy before run 11. At 09:33:47 Balcon opened claims on 13349 again (`b5019532000f80163c0ae541b93ba4e20fb6a9e623d32d609f3e0e8e0713e0bc`, log row 32), as anyone may once an owner is overdue: it was no longer the executor, but still knew the contract.
+
+## Run 11: an heir claims with the Concordium Wallet app on a phone
+
+9 Dec 2026, live, on contract [13334](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13334&dcontractAddressSubIndex=0), set up on 8 Dec from the first module `ff5c8383…` with Balcon as executor: check-in every 3 minutes, waiting period 2 minutes, two valuables (10 CCD, and one held elsewhere), each for the heir's testnet document number by salted commitment. Its owner missed the deadline and Balcon's agent opened claims (log row 4). The heir then used trybalcon.vercel.app in a phone browser and the Concordium Wallet app on the same phone, with no browser extension: typed the claim number, chose "Claim this valuable", connected the Wallet app, and approved the proof request there.
+
+| # | Time (UTC) | Step | Who | Transaction |
+| --- | --- | --- | --- | --- |
+| 1 | 10:01:58 | First try: Balcon anchored a proof request; the heir approved it with the wrong identity in the app (Identity 1), and Balcon refused the proof as not matching the owner's record (`no-match`) | Balcon | `98cf05776394…` (request) |
+| 2 | 10:02:56 to 10:04:17 | Second try with the right identity: the proof passed and its audit record was anchored, but the request to Balcon failed before the claim was sent | Balcon | `ef3242a374f3…` (request), `878061edb970…` (audit) |
+| 3 | 10:51:20 | After the fix and a deploy, third try: proof request anchored | Balcon | `b6e4b2c9304ef2b2334ad229bc6b27162fbe5902bf9281d74c8a5edbdc8a289a` |
+| 4 | 10:52:04 | The heir's proof checked, audit record anchored | Balcon | `ba4e1c36f16bf32e2b422ae0e4dfb5c396747e6458bb165de420e91311eccdfe` |
+| 5 | 10:52:10 | Claim attested on-chain (`attestClaim`), payout account `3eSmTozcse7re2gG3WsuKvhwTJTjtqwMNCzRTZXMJnCFz1BLEF` taken from the proof | Balcon | `a1eaad8c98c5d5c97d58a37ea41907b7c060118c380e5393f23d06711e4729b1` |
+| 6 | 10:54:20 | After the 2-minute waiting period Balcon's agent released 10 CCD to that account | Balcon's agent | `ea65baa269a0839e0fc73e7e41bd7ec3b6aedc777429e09733cfd530f92ae631` |
+
+A proof request at 10:50:00 (`ca75fa945f3f…`) was started and not answered. The heir's page showed the three transactions of steps 3 to 5 as the claim was confirmed.
+
+What failed in step 2, from the backend's log: `POST /api/claims/complete failed: Deadline exceeded after 15.000s`. The SDK's wait for finalization listens to a stream of finalized blocks, and that stream carried the client's 15-second call deadline; the audit record took a little over 15 seconds to finalize, so the request failed three seconds before it landed and the claim was never sent. Balcon now waits by asking for the transaction's status every two seconds, up to two minutes (`waitFinalized` in `services/backend/src/node.ts`, tests in `node.test.ts`). The same log showed three fee reservations retried every 30 seconds because the node answered "Internal error" for their transactions; once expired they now settle from the sender's nonce (`spendCap.ts`, test in `spendCap.test.ts`). The heir page also showed the bare code `internal` for the failure; it now reads as a sentence. These fixes were deployed before the third try, which is how it went through. Which backend release runs now is served at `GET /api/config` (`release`, the CI release tag `backend-<commit>`) and shown in the live check on /judges.
+
+## Run 12: the valuable held elsewhere
+
+9 Dec 2026, live, on contract 13334 from run 11, by the same heir and phone. Valuable 2 of 2 is held elsewhere (`OffChain`): the contract holds no CCD for it, only the heir's commitment and the hash of the owner's sealed note. Its release hands the heir the note and the handover plan, not a transfer.
+
+| # | Time (UTC) | Step | Who | Transaction |
+| --- | --- | --- | --- | --- |
+| 1 | 12:06:34 | Proof request anchored | Balcon | `b8d8a86dc25155f920ed27d88aa45b1495c5fb01eef37a10fe7e9661ef034dd9` |
+| 2 | 12:06:56 | The heir's proof from the Concordium Wallet app checked, audit record anchored | Balcon | `86ddb3137ff9879e1910e41ac8b45ea2be80d558a2fa802eada670fdb941c314` |
+| 3 | 12:07:02 | Claim attested to the account behind the proof, `3eSmTozcse7re2gG3WsuKvhwTJTjtqwMNCzRTZXMJnCFz1BLEF` | Balcon | `f1e2d87aa303a594bc3f24dae736178c2fec025aff87949698abbd62bfb0dd62` |
+| 4 | 12:09:20 | After the 2-minute waiting period Balcon's agent released it: no CCD moves, the contract marks it handed over, and with both valuables released the contract is `Settled` | Balcon's agent | `18ced11e36ca3448a1dd0699c52d5e682ca6ab7bb18b003694575eb90c0bff33` |
+| 5 | 12:55:34 | On the same phone, the heir opened the handover plan for Valuable 1 of 2 (the 10 CCD released in run 11): steps, a letter draft worded by the model from the kind of valuable only, the owner's demo note filled in on Balcon's server. Its first opening is logged on-chain | Balcon | `e661de5d4d0391b79cc68d9d17fa37b533c51ae57fc407837ffcc8f1e829c35e` |
+
+With the release, the heir's browser holds the access token for this valuable's handover plan and sealed note.
+
+The recording of step 5 showed three faults, fixed on the branch: long addresses and transaction hashes ran past the edge of a phone screen (they now wrap), a note that ends with a full stop got a second one (the note is now quoted, `fill` in `handover.ts`), and the model's letter called the owner deceased and used the word estate, although Balcon knows only that check-ins stopped (the plan and paperwork prompts in `groq.ts` now forbid both).
+
+## Every log row from 26 on
+
+Rows 1 to 25 are described in runs 4 to 9 above. Rows 33 to 36 are run 10. The rest come from the two contracts after their runs, when Balcon still watched them: 13349 after its owner checked in and moved the executor off Balcon at 09:18 (`a78baf5c0406231e7856567b24d01faca3344277e48ad795040a192085162c18`, `4a21e63a5fb19287dae2d4946f5db9b0d75214809e09d8572859a38eda231286`), and 13350 after the same at 09:52 (`ffa0f31b28647b596d547bc8ba1904ff6e3dd3251dbf08727aac75cc2d804ee7`, `3408dd3b33b7c7fdefa62497e4d6ed5b07b2547653ba785feceda857bc01faf3`). Anyone may open claims once an owner is overdue, and Balcon still knew both contracts, so it kept deciding about them. That spent Balcon's fees on estates it no longer served and could have alarmed their heirs. Balcon now decides, reminds and opens claims only where it is the executor or the named backup (`servedBy` in `services/backend/src/autoOpen.ts`, test in `autoOpen.test.ts`); the heir's own Open claims button is unchanged. Each decision's inputs and reason are in the log's detail for that row; they are summarised here.
+
+| Row | Time (UTC) | Contract | Decision | What it saw |
+| --- | --- | --- | --- | --- |
+| 26 | 09:21:13 | 13349 | Liveness: **wait**, "Only a small part of the period has passed and the owner has recent on-chain activity" | 25% of the period gone, the owner signed on-chain moments before, one past period at 200% (the deadline missed in run 9) |
+| 27 | 09:22:43 | 13349 | Liveness: **wait** | 37.5% gone, signed on-chain 1.5 minutes before |
+| 28 | 09:24:13 | 13349 | Liveness: **remind**, "the owner signed on-chain recently but has a history of late check-ins, so an early reminder is prudent" | 50% gone. The model reminded well before the 80% mark at which run 9's reminder came, because of the one late period |
+| 29 to 31 | 09:30:44 to 09:32:43 | 13349 | Open-or-grace: **grace** three times, "Owner signed on-chain and was warned on Telegram" | Overdue 0.34 to 2.34 minutes; the executor move counted as signing on-chain since the check-in |
+| 32 | 09:33:49 | 13349 | The cap ran out: claims opened (`openChallenge`, `b5019532000f80163c0ae541b93ba4e20fb6a9e623d32d609f3e0e8e0713e0bc`) | |
+| 37, 38 | 10:00:14, 10:01:14 | 13350 | Open-or-grace: **grace** twice, "Owner repeatedly checks in near deadlines and has no recent on-chain activity" | No on-chain sign since the 09:52 check-in; past periods at 94%, 92%, 92% and 139% |
+| 39 | 10:02:19 | 13350 | The cap ran out: claims opened (`openChallenge`, `3f42b390c406bbad020da2bacb23688eb3128c1877f949628c9ab945bfc7a631`) | |
+
+Rows 26 to 28 are the only "wait" decisions so far: the liveness model waited twice while the period was young and the owner had just signed, then reminded early. In rows 37 and 38 the model again gave grace without an on-chain sign, as in run 10, and this time the cap, not the model, opened claims. The log head after row 39 is anchored in `f93c9561e244cda0859001436e45f705904faa91c144fe883d120a54bbbc46ae`.

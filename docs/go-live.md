@@ -31,6 +31,25 @@ Today one droplet holds the executor key, the key that opens sealed notes, and t
 
 The custodian in the pilot is the partner notary, who is also every owner's default backup executor; in phase 4 each professional executor holds its own keys the same way.
 
+**The stack phase 1 uses.** These are the choices, not options still to pick:
+
+- **Executor key: AWS KMS, key spec `ECC_NIST_EDWARDS25519`, signing algorithm `ED25519_SHA_512` with `MessageType: RAW`.** AWS KMS has signed Ed25519 since November 2025 ([announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-kms-edwards-curve-digital-signature-algorithm), [key spec reference](https://docs.aws.amazon.com/kms/latest/developerguide/symm-asymm-choose-key-spec.html)). Concordium's SDK signs a transaction by computing its 32-byte sign digest and signing those bytes with plain Ed25519 (`signHelpers.js` in `@concordium/web-sdk`), so the backend's signer becomes one that sends the digest to KMS `Sign` and returns the signature. The key never leaves KMS. The IAM policy lets only the backend's role call `Sign`, and only on that key. The daily fee cap and the queue in `node.ts` stay in front of it. Google Cloud KMS `EC_SIGN_ED25519` ([algorithms](https://docs.cloud.google.com/kms/docs/algorithms)) is the second region's fallback, holding a second executor key named as the backup executor, not a copy of the first.
+- **Notes: sealed twice, with the custodian's release rule in code.** The browser seals each note to Balcon's P-256 key as today, then seals that result to the custodian's P-256 key with the same format (`apps/web/src/notes/seal.ts`). The custodian runs a small service that holds its key, reads the contract from its own Concordium node, and removes its layer only for a valuable that the contract shows released to an attested heir. Balcon then removes the inner layer and serves the note to that heir's access token. Neither side can read a note alone, and the custodian needs no trust in Balcon's database: the contract is the record it checks.
+- **Heir salts:** encrypted at rest under a KMS data key from a separate key from the executor's (AWS KMS envelope encryption). The escrowed copy for the backup executor is already built (`escrow.ts`, `saltEscrow.js`).
+
+## Effort and slip
+
+Phase 1 is work Balcon controls plus one wait it does not: the reviewer's queue. The estimate below is for one full-time engineer, with the reviewer booked as soon as phase 0 closes.
+
+| Phase | Engineering | Waiting on others | Target | If it slips |
+| --- | --- | --- | --- | --- |
+| 1. Harden | About 6 weeks: KMS signer and its tests (1), double-sealed notes and the custodian service (2), second region and a rehearsed restore (1), fixes from the review (2) | The security review: typically 2 to 6 weeks of queue, then 2 to 3 weeks of review | Jan to Feb 2027 | Review queue at its long end: phase 1 ends in late March, mainnet beta moves to April |
+| 2. Mainnet beta | About 2 weeks: mainnet deploy, registry entry, stablecoin fees, the first family's run | Stablecoin held in contracts and the payout account from the ID app are Concordium's (below); the beta runs without them, with CCD and the Concordium Wallet | Mar 2027 | One month after phase 1 ends |
+| 3. Pilot | About 4 weeks over the quarter: reminders over the partner's channels, support, fixes | Signing the partner | Apr to Jun 2027 | Without a partner by April, the pilot starts with families recruited directly and the partner joins in phase 4 |
+| 4. Professional executors | About 6 weeks: packaging the backend for an executor to run, licence billing | A second practice willing to run its own executor | H2 2027 | Moves with the pilot |
+
+Each phase's end condition stays as in the table above. A slip moves the dates after it but never the conditions.
+
 ## Money
 
 - **Fees:** testnet charges 1,000 CCD once and 500 CCD a year, paid over x402. On mainnet the same two fees are charged in a protocol-level stablecoin, a plain account-to-account transfer that x402 already handles. Protocol-level tokens have been on mainnet since protocol 9 ([Concordium proposals: Protocol Update 9](https://proposals.concordium.com/updates/P9.html)).
@@ -48,7 +67,7 @@ The custodian in the pilot is the partner notary, who is also every owner's defa
   | Executor's sign of life (`executorPing`, only where a backup is named) | 8.0 CCD | once a waiting period while claims stay open | about 8 per waiting period until the heirs claim or the owner checks in |
 
   Fees read back on 8 and 9 Dec differ by up to a tenth between runs, because the CCD price of energy follows the CCD to euro rate; the higher figures are used. An owner who checks in monthly costs about 170 CCD a year (about 0.32 euro), and in the year claims open about 8 CCD to open them plus up to 40 CCD per heir who claims. Server, backups and model calls are shared across all owners: testnet runs on one droplet at about 4 US dollars a month, and the model on a free tier. Phase 1 moves to two servers in two regions plus a separate backup provider, by our estimate a few tens of dollars a month in all at pilot size. The yearly fee (500 CCD on testnet, a stablecoin amount on mainnet) leaves a wide margin over chain fees; what it really has to cover is the audit, custody and support, so the mainnet fee is set in phase 2 from the audit quote and the pilot's support hours, not from chain fees.
-- **Legal standing:** Balcon is not a will and does not replace one. It hands over what the owner put in it to the person they named, and records each step on-chain. In the pilot, the partner notary checks that what an owner sets up in Balcon agrees with their will, and the go-live review asks a lawyer in each pilot country how a Balcon handover sits next to probate and inheritance tax. Until then Balcon tells owners to keep their will current and to mention Balcon in it.
+- **Legal standing:** Balcon is not a will and does not replace one. It hands over what the owner put in it to the person they named, and records each step on-chain. In the pilot, the partner notary checks that what an owner sets up in Balcon agrees with their will, and the go-live review asks a lawyer in each pilot country how a Balcon handover sits next to probate and inheritance tax. Until then Balcon tells owners to keep their will current and to mention Balcon in it: the dashboard's "Balcon and your will" panel gives a sentence to add, saying the will prevails where the two differ, and the landing page's questions say the same.
 - **Valuables in the contract:** CCD only. Smart contracts cannot hold protocol-level tokens today, so stablecoin valuables wait until they can. Valuables held elsewhere (bank savings, gold, property, crypto on other chains) never pass through Balcon: the heir receives the owner's note and a plan to collect them, which needs no on-chain funding at all.
 
 ## Heirs without a Concordium ID
@@ -63,6 +82,8 @@ An heir needs a Concordium ID only on the day they claim, not when the owner nam
 The Concordium ID app proves an identity but names no account to pay, so it cannot be the payout path on its own (`docs/concordium-wallet.md`). This is the real cost of Balcon to an heir, and the plan to lower it:
 
 - **They are told early.** The owner can let an heir know they are named, before anything happens (the "Let them know" step), so the first contact is not on a hard day.
+- **The heir page walks them through it.** A short first-time guide on the claim page (install the Concordium Wallet, create an identity, create an account, then the ready check), each step linked to Concordium's own guide.
+- **They can check now.** The owner's link opens a ready check: the heir installs the wallet, gets their ID and proves it once while the owner is alive, and Balcon tells them their ID matches and which account would be paid. Nothing is attested or paid. The hard part is done on an ordinary day, and an heir whose ID does not match finds out while the owner can still fix the record.
 - **Someone helps.** In the pilot the partner notary or association walks heirs through the steps in person.
 - **No deadline to claim.** The contract has no time limit for an heir: an unclaimed valuable stays in the contract, never with Balcon, until its heir proves who they are.
 - **There is a way out.** If an heir never gets an ID, or declines, the owner's backup heir or charity for that valuable receives it instead, and the decline is recorded on-chain.
@@ -84,9 +105,31 @@ Today the owner checks in on a fixed interval, and the first step is already run
 
 ## What we need from Concordium
 
-- Smart contracts that can hold protocol-level stablecoins, for stablecoin valuables.
-- The Concordium ID app able to answer with an account credential, or to name a payout account, so heirs need only one app (see `docs/concordium-wallet.md`).
-- A mainnet grant for the security review and the first year of servers.
+| Need | Blocks the mainnet beta? |
+| --- | --- |
+| Smart contracts that can hold protocol-level stablecoins, for stablecoin valuables | No. The beta holds CCD, as on testnet, and stablecoin valuables follow when contracts can hold them. |
+| The Concordium ID app able to answer with an account credential, or to name a payout account, so heirs need only one app (see `docs/concordium-wallet.md`) | No. Heirs use the Concordium Wallet, as in run 11. |
+| A mainnet grant for the security review and the first year of servers | It sets when the review starts, so it moves phase 1's end, not what phase 1 is. |
+
+## What ships before the review
+
+The review should look at the system that goes live, so phase 1 builds first and the reviewer gets the result:
+
+- **Before the review:** the KMS signer for the executor key, double-sealed notes and the custodian's service, encrypted salts, the second region and a rehearsed restore. None of these change the contract.
+- **Reviewed:** the contract module that will be deployed to mainnet (its verifiable build), the executor's claim path (`claims.ts`, `node.ts`), the custodian's release rule, and the key custody above.
+- **After the review:** only the fixes it asks for, then the mainnet deploy of the reviewed module, whose verifiable build must match the reviewed source.
+
+## Threats, today and after phase 1
+
+What an attacker can do on testnet today, and what is left of it once phase 1 ships. The contract's limits hold in both columns: only claims opened after a missed deadline can be attested, every attestation waits out the waiting period before release, and the owner's check-in cancels every open claim.
+
+| Attacker has | What they can do today | After phase 1 |
+| --- | --- | --- |
+| The executor key file | Once claims are open, attest an account they control (any account but the owner's or the executor's) for a valuable, and release it after the waiting period unless the owner checks in or the executor revokes it. Open claims on an estate whose deadline has passed. | There is no key file to steal. The key stays in KMS, which signs only for the backend's role, and the backend signs an attestation only after a proof check. They would need control of the running backend, the next row. |
+| Root on the droplet | Everything in the row above, plus: read every sealed note, read the heir salts, and from those test guesses of an heir's document number against the commitments. Send Telegram messages as Balcon. | Ask KMS to sign while they hold the backend, which leaves a CloudTrail record and still waits out the waiting period. Notes stay closed: the custodian removes its layer only for valuables the contract shows released. Salts are encrypted under a key the backend role can use but not export. |
+| Control of the model's output | Bounded by the schema in code: time the one reminder in a period, or delay its own `openChallenge` by at most a quarter of the interval and never more than three days. It cannot attest, release, check in or name anyone. Every decision it makes is published with its inputs. | The same. The model never gets more authority than this. |
+| The owner's device key (one-tap check-in) | Check in for the owner, which keeps claims from opening. It cannot move or change any valuable. | The same, and the owner can replace it (`setHeartbeatKey`). |
+| An heir's phone, without their identity | Nothing: a claim needs a proof from the heir's own Concordium identity that matches the commitment, and the payout goes to the account that made the proof. | The same. |
 
 ## Risks we are watching
 

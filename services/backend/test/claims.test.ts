@@ -264,6 +264,102 @@ describe("heir claim", () => {
   });
 });
 
+describe("pending claims across a restart", () => {
+  it("completes a claim started before a restart, once, and not after it expires", async () => {
+    const { Store } = await import("../src/store.js");
+    const store = new Store(":memory:");
+    let now = NOW;
+    const a = fakeChain();
+    const before = new ClaimService(a.chain, secrets(), "r", () => now);
+    before.pendingStore = store.pendingClaims(() => now);
+    const started = await before.startClaim(ESTATE, 0, "t");
+    // A new process: same database, empty memory.
+    const after = new ClaimService(a.chain, secrets(), "r", () => now);
+    after.pendingStore = store.pendingClaims(() => now);
+    expect((await after.completeClaim(started.claimId, {})).heir).toBe(AccountAddress.toBase58(HEIR));
+    const again = new ClaimService(a.chain, secrets(), "r", () => now);
+    again.pendingStore = store.pendingClaims(() => now);
+    expect(await refusal(again.completeClaim(started.claimId, {}))).toBe("unknown-claim");
+    const late = await before.startClaim(ESTATE, 0, "t");
+    now += 16 * 60_000;
+    const restarted = new ClaimService(a.chain, secrets(), "r", () => now);
+    restarted.pendingStore = store.pendingClaims(() => now);
+    expect(await refusal(restarted.completeClaim(late.claimId, {}))).toBe("unknown-claim");
+  });
+});
+
+describe("ready check", () => {
+  const active = view({ status: { kind: "Active" } });
+
+  it("tells a matching heir they are ready while the owner still checks in, and attests, anchors and pays nothing", async () => {
+    const { chain, calls } = fakeChain({ views: [active] });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW);
+    const started = await svc.startClaim(ESTATE, 0, "t", "ready");
+    expect(calls.requests[0]).toMatchObject({ contextString: expect.stringContaining("Balcon ready") });
+    expect(await svc.completeReady(started.claimId, {})).toEqual({ ready: true, account: AccountAddress.toBase58(HEIR), requestAnchorTx: "11".repeat(32) });
+    expect(calls.attest).toEqual([]);
+    expect(calls.audit).toBe(0);
+  });
+
+  it("works during claims too, and refuses a different ID with no-match", async () => {
+    const { chain } = fakeChain({ check: { ok: true, credentials: [account({ idDocNo: "ZZ999999" })], auditRecord: {} } });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW);
+    expect(await refusal(svc.completeReady((await svc.startClaim(ESTATE, 0, "t", "ready")).claimId, {}))).toBe("no-match");
+  });
+
+  it("a ready check's proof cannot complete a claim, nor a claim's a ready check", async () => {
+    const { chain, calls } = fakeChain();
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW);
+    const ready = await svc.startClaim(ESTATE, 0, "t", "ready");
+    expect(await refusal(svc.completeClaim(ready.claimId, {}))).toBe("unknown-claim");
+    const real = await svc.startClaim(ESTATE, 0, "t");
+    expect(await refusal(svc.completeReady(real.claimId, {}))).toBe("unknown-claim");
+    expect(calls.attest).toEqual([]);
+  });
+
+  it("refuses once the valuable is attested or released, or everything is handed over", async () => {
+    for (const [v, reason] of [
+      [view({ status: { kind: "Settled" } }), "estate-settled"],
+      [view({ items: [item({ released: true })] }), "item-released"],
+      [view({ status: { kind: "Active" }, items: [item({ attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(NOW) } })] }), "item-attested"],
+    ] as const) {
+      const { chain } = fakeChain({ views: [v] });
+      expect(await refusal(new ClaimService(chain, secrets(), "r", () => NOW).startClaim(ESTATE, 0, "t", "ready"))).toBe(reason);
+    }
+  });
+});
+
+describe("reopen from another browser", () => {
+  const claimed = (heir = HEIR, released = true) =>
+    view({ status: { kind: "Settled" }, items: [item({ released, attestation: { heir, proofAnchor: new Uint8Array(32), at: new Date(NOW) } })] });
+
+  it("gives the attested heir a new handover key after the same proof, and changes nothing on-chain", async () => {
+    const { chain, calls } = fakeChain({ views: [claimed()] });
+    const issued: string[] = [];
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, (_e, id, heir) => (issued.push(`${id}:${heir}`), "ab".repeat(32)));
+    const started = await svc.startClaim(ESTATE, 0, "t", "reopen");
+    expect(calls.requests[0]).toMatchObject({ contextString: expect.stringContaining("Balcon reopen") });
+    expect(await svc.completeReopen(started.claimId, {})).toEqual({ reopened: true, account: AccountAddress.toBase58(HEIR), accessToken: "ab".repeat(32), requestAnchorTx: "11".repeat(32) });
+    expect(issued).toEqual([`0:${AccountAddress.toBase58(HEIR)}`]);
+    expect(calls.attest).toEqual([]);
+    expect(calls.audit).toBe(0);
+  });
+
+  it("gives no key when the proof's account is not the one the contract attested", async () => {
+    const { chain } = fakeChain({ views: [claimed(addr(9))] });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, () => "ab".repeat(32));
+    expect(await refusal(svc.completeReopen((await svc.startClaim(ESTATE, 0, "t", "reopen")).claimId, {}))).toBe("not-your-item");
+  });
+
+  it("refuses a valuable nobody has claimed, and a claim's proof cannot reopen", async () => {
+    const { chain } = fakeChain({ views: [view({ status: { kind: "Challenge", since: new Date(NOW - 60_000) } })] });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, () => "ab".repeat(32));
+    expect(await refusal(svc.startClaim(ESTATE, 0, "t", "reopen"))).toBe("not-claimed");
+    const real = await svc.startClaim(ESTATE, 0, "t");
+    expect(await refusal(svc.completeReopen(real.claimId, {}))).toBe("unknown-claim");
+  });
+});
+
 describe("release", () => {
   const attested = (id: number, at: number, released = false) =>
     item({ id, released, attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(at) } });

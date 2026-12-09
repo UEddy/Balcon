@@ -55,7 +55,7 @@ export interface AppDeps {
     submit(req: HeartbeatRequest): Promise<string>;
   };
   reads: {
-    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string; telegramBot?: string | null };
+    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string; telegramBot?: string | null; release?: string | null };
     estate(estate: { index: bigint; subindex: bigint }): Promise<EstateJson | undefined>;
     tx(hashHex: string): Promise<TxJson>;
   };
@@ -169,6 +169,30 @@ export function createApp(deps: AppDeps) {
   app.post("/api/claims/complete", async (req, res) => {
     const body = parse(CompleteClaimBody, req.body);
     res.json(await deps.claims.completeClaim(body.claimId, body.presentation));
+  });
+
+  // A ready check: the heir proves their ID matches before anything happens; nothing is attested or paid.
+  app.post("/api/ready/start", async (req, res) => {
+    const body = parse(StartClaimBody, req.body);
+    const r = await deps.claims.startClaim(body.estate, body.itemId, body.connectionId, "ready");
+    res.set("Cache-Control", "no-store").json(wire({ claimId: r.claimId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/ready/complete", async (req, res) => {
+    const body = parse(CompleteClaimBody, req.body);
+    res.set("Cache-Control", "no-store").json(await deps.claims.completeReady(body.claimId, body.presentation));
+  });
+
+  // Opening a claimed valuable from another browser: the heir proves their ID again and gets a new handover key.
+  app.post("/api/reopen/start", async (req, res) => {
+    const body = parse(StartClaimBody, req.body);
+    const r = await deps.claims.startClaim(body.estate, body.itemId, body.connectionId, "reopen");
+    res.set("Cache-Control", "no-store").json(wire({ claimId: r.claimId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/reopen/complete", async (req, res) => {
+    const body = parse(CompleteClaimBody, req.body);
+    res.set("Cache-Control", "no-store").json(await deps.claims.completeReopen(body.claimId, body.presentation));
   });
 
   // Declining: the same ID proof as a claim, under its own request, so a claim's proof cannot decline.

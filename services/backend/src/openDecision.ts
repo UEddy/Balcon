@@ -19,7 +19,7 @@
  *    with its record (inputs, action, reason), published at GET /api/agent/log.
  */
 import { createHash } from "node:crypto";
-import type { AccountAddress } from "@concordium/web-sdk";
+import { AccountAddress } from "@concordium/web-sdk";
 import type { EstateRef } from "./claims.js";
 import type { EstateView } from "./contract.js";
 import type { OpenClaimsInput, OpenClaimsOutput } from "./groq.js";
@@ -48,10 +48,29 @@ export interface OpenDecisionDeps {
 interface Memory {
   checkinAt: number;
   baselineNonce?: string;
+  /** When the baseline nonce was read. */
+  baselineAt?: number;
   lastLookAt?: number;
   graceLooks: number;
   /** How far into each earlier period the owner checked in, oldest first, at most five. */
   history?: number[];
+}
+
+/**
+ * What "the owner signed on-chain since checking in" was read from, so anyone
+ * can check it against the chain: the owner's account, the check-in time the
+ * contract holds, and the account's next nonce when Balcon noted the baseline
+ * (and when it noted it) and when it looked. Any transaction the owner signed after the check-in
+ * moves the nonce; the owner's account transactions on testnet show which.
+ */
+export function onChainEvidence(view: Pick<EstateView, "owner" | "lastCheckin">, baselineNonce: string | null, baselineAt: number | undefined, observedNonce: string | null) {
+  return {
+    owner: AccountAddress.toBase58(view.owner),
+    checkinAt: view.lastCheckin.toISOString(),
+    baselineNonce,
+    baselineAt: baselineAt === undefined ? null : new Date(baselineAt).toISOString(),
+    observedNonce,
+  };
 }
 
 export function ruleOpenDecision(input: OpenClaimsInput): OpenClaimsOutput {
@@ -94,9 +113,9 @@ export class OpenDecider {
   }
 
   /** The owner's nonce noted for this check-in, if any: the liveness watch starts from the same point, so both agents agree on "signed since checking in". */
-  baseline(estate: EstateRef, checkinAt: number): bigint | undefined {
+  baseline(estate: EstateRef, checkinAt: number): { nonce: bigint; at: number | undefined } | undefined {
     const m = this.recall(estate, checkinAt);
-    return m.baselineNonce === undefined ? undefined : BigInt(m.baselineNonce);
+    return m.baselineNonce === undefined ? undefined : { nonce: BigInt(m.baselineNonce), at: m.baselineAt };
   }
 
   /** On every pass while the estate is Active and not overdue: notes the owner's nonce once per check-in, as the baseline. */
@@ -106,6 +125,7 @@ export class OpenDecider {
     if (m.baselineNonce !== undefined) return;
     try {
       m.baselineNonce = String(await this.d.ownerNonce(view.owner));
+      m.baselineAt = this.d.now();
       this.keep(estate, m);
     } catch {
       // Next pass.
@@ -127,9 +147,12 @@ export class OpenDecider {
     m.lastLookAt = now;
 
     let signed: boolean | null = null;
+    let observedNonce: string | null = null;
     if (m.baselineNonce !== undefined) {
       try {
-        signed = (await this.d.ownerNonce(view.owner)) > BigInt(m.baselineNonce);
+        const n = await this.d.ownerNonce(view.owner);
+        observedNonce = String(n);
+        signed = n > BigInt(m.baselineNonce);
       } catch {
         signed = null;
       }
@@ -159,7 +182,8 @@ export class OpenDecider {
     this.keep(estate, m);
 
     const model = wording === "model" ? this.d.model!.name : null;
-    const record = JSON.stringify({ contract: key(estate), deadline: new Date(deadline).toISOString(), input, action: out.action, reason: out.reason, wording, model });
+    const evidence = onChainEvidence(view, m.baselineNonce ?? null, m.baselineAt, observedNonce);
+    const record = JSON.stringify({ contract: key(estate), deadline: new Date(deadline).toISOString(), input, evidence, action: out.action, reason: out.reason, wording, model });
     this.d.logAction({ estate, action: "open-decision", outputHash: createHash("sha256").update(record).digest("hex"), wording, model, at: now, detail: record });
     this.d.log(`open-claims <${key(estate)}>: ${out.action} (${wording}, ${round(overdue / 60_000)} min overdue): ${out.reason}`);
     return out.action;

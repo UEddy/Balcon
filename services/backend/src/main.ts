@@ -14,6 +14,7 @@ import { LookupService } from "./lookup.js";
 import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
+import { currentRelease } from "./release.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount, txOutcome } from "./node.js";
 import { RateLimiter, checkHeartbeat, isBalconModule, planSponsorship } from "./sponsor.js";
 import { SETTLE_EVERY_MS, SpendCap, settleReservations } from "./spendCap.js";
@@ -29,7 +30,7 @@ import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
 import { keyProofMessage } from "./escrow.js";
-import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet } from "./autoOpen.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, servedBy, takeOverWhenQuiet, openedDetail } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
@@ -48,9 +49,12 @@ async function main(): Promise<void> {
   console.log("Balcon backend starting", describeConfig(config));
 
   const grpc = connectNode(config);
+  const release = currentRelease();
   const executor = signingAccount(config.BALCON_EXECUTOR_ACCOUNT, config.BALCON_EXECUTOR_KEY);
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
+  const backfilled = store.backfillOpenedDetails(openedDetail);
+  if (backfilled > 0) console.log(`published the record behind ${backfilled} earlier open-claims log rows`);
   // One daily cap for everything Balcon pays: sponsored transactions, opening claims, top-ups and the daily agent log anchor.
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
   const chain = new NodeChain(grpc, executor, (fee, what, tx) => spendCap.reserve(fee, what, tx));
@@ -84,6 +88,7 @@ async function main(): Promise<void> {
     },
     (key) => claimLimiter.take(key),
   );
+  claims.pendingStore = store.pendingClaims();
   // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
   const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
   const lookup = new LookupService({
@@ -275,6 +280,7 @@ async function main(): Promise<void> {
         yearlyFeeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD.toString(),
         notesPublicKeyHex,
         telegramBot: bot ? (config.BALCON_TELEGRAM_BOT_USERNAME ?? null) : null,
+        release,
       }),
       estate: async (estate) => {
         if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return undefined;
@@ -379,6 +385,7 @@ async function main(): Promise<void> {
         isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
         readEstate: (e) => chain.readEstate(e),
         limit: (e) => openLimiter.take(`${e.index},${e.subindex}`),
+        executor: AccountAddress.toBase58(executor.address),
         opened: (e, deadline) => store.openedClaims(e, deadline),
         open: (e) => chain.openChallenge(e),
         record: (e, deadline, tx) => store.setOpenedClaims(e, deadline, tx),
@@ -466,7 +473,8 @@ async function main(): Promise<void> {
             unmark: (key) => store.unmarkTelegramSent(key),
             log: (line) => console.log(line),
             now: Date.now,
-            liveness: (e, view) => liveness.look(e, view),
+            // Reminders are timed only for estates Balcon still serves, as for opening claims.
+            liveness: (e, view) => (servedBy(view, AccountAddress.toBase58(executor.address)) ? liveness.look(e, view) : Promise.resolve(undefined)),
           });
         } finally {
           notifying = false;

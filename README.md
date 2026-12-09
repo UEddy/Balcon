@@ -4,6 +4,15 @@ Balcon keeps a sealed record of your valuables and who receives each one, and wa
 
 Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges · Demo video: https://youtu.be/rdZ_BRHLrzw
 
+**Checking it in 60 seconds:**
+
+1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser recomputes the agent's hash-chained action log, reads its anchors, the agent's own contract calls and the owner transactions behind its decisions from Concordium testnet, rebuilds the run contracts from their own events, runs the Agent Registry badge check, and shows which backend release is running. Nothing to install, no wallet.
+2. Read the agent's latest decisions there, each with the numbers it saw and its reason. Run 10 (`docs/testnet-run.md`) is the model giving a habitually late owner grace the fixed rule would not, within a hard cap.
+3. Run 11 is an heir claiming from the Concordium Wallet app on a phone: proof request, proof check, attestation and the 10 CCD release, each a testnet transaction listed with its hash.
+4. `docs/example-held-elsewhere.md` shows what that heir receives for a bank account abroad: the note, the plan and the letters, from run 12's real handover.
+
+The rest of this README is the reference: what each part does and the file it lives in.
+
 ## The problem
 
 What a family owns often lives in one person's head: which bank, which drawer, which app, which password. When that person dies, the knowledge goes with them.
@@ -20,14 +29,36 @@ Dead man's switches hand a secret to whoever holds a link, with no proof that th
 2. **Name who receives each one.** Each valuable gets a kind (CCD kept by the contract, or held elsewhere), an heir identified by a commitment to their ID document number, and a note sealed in the browser. All valuables are saved in one transaction. While checking in, the owner can take the CCD in a valuable back (`withdraw`, sponsored).
 3. **Check in.** One tap, signed by an Ed25519 device key that the contract verifies; every few taps the wallet signs instead. The dashboard warns as the deadline nears.
 4. **Claims open.** If the owner misses the deadline, Balcon opens claims itself (`openChallenge`), after a short grace it may allow an owner who is clearly still active on-chain; anyone else can too, and the heir's page keeps an Open claims button as a fallback. The heir connects the Concordium Wallet app and approves one proof. The executor checks it against the owner's record, anchors the request and the audit record on-chain, and attests the claim.
+   Before any of this, an heir who got the owner's link can press **Check my ID works now**: the same proof, matched against the owner's record while the owner still checks in, which tells them they are ready and which account would be paid. Nothing is attested or paid (`/api/ready`, `completeReady` in `services/backend/src/claims.ts`).
+
+   Heirs see a first-time guide on the heir page: what they need, the three set-up steps with Concordium's own guides, what happens after, and that Balcon never asks for a seed phrase. Owners see "Balcon and your will" on their dashboard: Balcon is not a will, and a sentence to add to theirs says the will prevails where the two differ.
+
+   The key to a handover plan lives in the browser that claimed. An heir who claimed on one phone and opens Balcon on another presses **Open with my ID**: the same proof again, and only the account the contract attested gets a new key for that browser. Nothing changes on-chain beyond the anchored request (`/api/reopen`, `completeReopen`).
    Heirs without a claim number prove their ID the same way and Balcon looks for anything left to them; while the owner still checks in, every answer is the same neutral line, so nobody can learn they were named.
 5. **Release.** After the waiting period, unless the owner checks in, the contract releases each valuable to its attested heir. The heir opens the handover plan, paperwork drafts and the heir chat.
+
+### The parts and who holds what
+
+```mermaid
+flowchart LR
+  Owner["Owner<br/>browser wallet or Concordium Wallet<br/>passkey, one-tap device key"] -- "setup, valuables, check-ins<br/>(sponsored)" --> Contract["balcon_estate contract<br/>(testnet)"]
+  Agent["Balcon executor agent<br/>(backend)"] -- "openChallenge, attestClaim,<br/>release, executorPing" --> Contract
+  Agent -- "decisions and actions" --> Log["Hash-chained action log<br/>/api/agent/log"]
+  Log -- "head anchored with register_data" --> Chain[("Concordium testnet")]
+  Heir["Heir<br/>Concordium Wallet app"] -- "one ID proof<br/>(verifiable presentation V1)" --> Agent
+  Agent -- "proof request and audit record anchored" --> Chain
+  Contract -- "CCD released to the account behind the proof" --> Heir
+  Agent -- "Agent Card, badge" --> Registry["Agent Registry"]
+  Other["Another registered agent"] -- "x402 fee in CCD" --> Agent
+```
+
+The model behind the agent's decisions sees only numbers and booleans and can only time a reminder or delay the agent's own `openChallenge` within a cap set in code. Who gets paid is decided by the contract and a deterministic proof check, never by the model.
 
 ## Check it on testnet
 
 | What | Where |
 | --- | --- |
-| The runs' valuables contracts | Run 1, setup and check-ins: [`<13283,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0). Run 2, an heir's claim, the owner cancelling it, a wrong heir refused, release and handover plan: [`<13329,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13329&dcontractAddressSubIndex=0). Run 3, a backup executor takes over: `<13345,0>`. Run 5, open or grace: `<13346,0>`. Run 6, Balcon's agent takes over as backup and releases: `<13347,0>`. Runs 7 and 8, a longer grace, then a decline and the backup heir released: `<13348,0>`. Run 9, the liveness watch on Telegram: `<13349,0>`. Run 10, the model gives a habitually late owner grace the rule would not: `<13350,0>`. Run 4 is a paid call from another agent. |
+| The runs' valuables contracts | Run 1, setup and check-ins: [`<13283,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0). Run 2, an heir's claim, the owner cancelling it, a wrong heir refused, release and handover plan: [`<13329,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13329&dcontractAddressSubIndex=0). Run 3, a backup executor takes over: `<13345,0>`. Run 5, open or grace: `<13346,0>`. Run 6, Balcon's agent takes over as backup and releases: `<13347,0>`. Runs 7 and 8, a longer grace, then a decline and the backup heir released: `<13348,0>`. Run 9, the liveness watch on Telegram: `<13349,0>`. Run 10, the model gives a habitually late owner grace the rule would not: `<13350,0>`. Runs 11 and 12, an heir claims from the Concordium Wallet app on a phone, receives 10 CCD, then the valuable held elsewhere: `<13334,0>`. Run 4 is a paid call from another agent. |
 | Every transaction of the run, read back from the explorer | [docs/testnet-run.md](docs/testnet-run.md) |
 | The executor in the Agent Registry | Agent 1978 in `<12802,0>`, badge `JyP9XQ1VyQ8dYhJ51Hg2x`: [badge check](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9XQ1VyQ8dYhJ51Hg2x) |
 | Its Agent Card and the hash the registry holds | [agent-card.json](https://trybalcon.vercel.app/.well-known/agent-card.json), SHA-256 in `apps/web/agent-card.sha256` |
@@ -124,11 +155,11 @@ Current module `e26c71e7fadda0cc970b7df1b509921bd4c0ad3ccf444a9be5b0ec76c93a1acc
 2. **Hash:** the module reference is the SHA-256 of the whole `module.wasm.v1` file: `sha256sum module.wasm.v1` prints it.
 3. **Rebuild:** `cargo concordium verify-build --module module.wasm.v1` (cargo-concordium 5.0.0, Docker) rebuilds from the source archive linked in the module.
 
-The recorded runs are in `docs/testnet-run.md`: setup and check-ins (1), an heir's claim to handover (2), the backup executor taking over (3), another agent paying Balcon over x402 for claim status (4), and the agent's open-or-grace decisions live (5); runs 6 to 10 follow there.
+The recorded runs are in `docs/testnet-run.md`: setup and check-ins (1), an heir's claim to handover (2), the backup executor taking over (3), another agent paying Balcon over x402 for claim status (4), and the agent's open-or-grace decisions live (5); runs 6 to 12 follow there.
 
 ## Record keeping
 
-Every proof request and proof check, every claim, decline, release and handover opening, and the head of the agent's hash-chained action log, at most every six hours (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened, open-or-grace and liveness decisions, a backup's takeover) are anchored on-chain with `register_data` or recorded by the contract. The log itself is public: `GET /api/agent/log` serves each row's exact record (labels and hashes, never a person or account), so anyone can recompute every record hash and the chain, and `GET /api/agent/log/anchors` lists the `register_data` transactions holding its heads. For the agent's decisions (remind or wait, open or grace) the log also serves the decision record (the numbers it saw, the action and its reason), which must hash to the row's output hash. `services/backend/src/verifyAgentLog.ts` does all of this and reads each anchor back from a testnet node. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
+Every proof request and proof check, every claim, decline, release and handover opening, and the head of the agent's hash-chained action log, at most every six hours (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened, open-or-grace and liveness decisions, a backup's takeover) are anchored on-chain with `register_data` or recorded by the contract. The log itself is public: `GET /api/agent/log` serves each row's exact record (labels and hashes, never a person or account), so anyone can recompute every record hash and the chain, and `GET /api/agent/log/anchors` lists the `register_data` transactions holding its heads. For the agent's decisions (remind or wait, open or grace) the log also serves the decision record (the numbers it saw, the action and its reason), which must hash to the row's output hash. From the 9 Dec afternoon release on, each decision record also carries what "the owner signed on-chain since checking in" was read from: the owner's account, the check-in time, and the account's nonce when Balcon noted its baseline (with the time) and when it looked. The live check on /judges counts the transactions the owner's account signed in that window on testnet and shows whether they match the input. For the agent's own contract calls (claims it opened, a backup takeover) the log serves the record its hash covers, `{openClaims, deadline, tx}`, from the 9 Dec afternoon release on, so a reader can look the transaction up on testnet and see it is that call on that contract; the live check on /judges does this. The same check rebuilds each recorded contract's state from the contract's own logged events, read from Concordium's explorer API (CCDScan) and not from Balcon, then shows whether Balcon's `/api/estates` agrees. `services/backend/src/verifyAgentLog.ts` does all of this and reads each anchor back from a testnet node. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what the agent did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
 
 ## Sealed notes
 

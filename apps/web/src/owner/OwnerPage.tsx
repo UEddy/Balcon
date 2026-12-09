@@ -19,6 +19,7 @@ import { CHECKIN_PRESETS, DEFAULT_ONE_TAP, DurationError, ONE_TAP_MAX, ONE_TAP_M
 import { followLink, navigate, routePath, useRoute, type Step, type View } from "./routes";
 import { DurationPicker, StepActions, Stepper, choiceText } from "./Setup";
 import { IfBalconStops } from "./IfBalconStops";
+import { WithYourWill } from "./WithYourWill";
 
 export interface EstateJson {
   owner: string;
@@ -681,6 +682,7 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
           {estate && view && isOwner && "backup" in view && config && (
             <IfBalconStops estate={estate} view={view} config={config} wallet={flowWallet} busy={!!busy} run={run} refresh={() => refresh(estate)} />
           )}
+          {estate && <WithYourWill index={Number(estate.index)} />}
           <section className="setting">
             <h2>{COPY.openTitle}</h2>
             <div className="button-row">

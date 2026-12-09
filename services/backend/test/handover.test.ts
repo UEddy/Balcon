@@ -131,7 +131,7 @@ describe("handover plan", () => {
     if (!r.ok) throw new Error(r.reason);
     expect(r.plan.wording).toBe("model");
     expect(r.plan.model).toBe(GROQ_MODEL);
-    expect(r.plan.steps[0]).toBe(`Read ${NOTE}.`);
+    expect(r.plan.steps[0]).toBe(`Read \u201c${NOTE}\u201d`);
     // The note's own {{...}} text is shown as written, never expanded.
     expect(r.plan.steps[0]).toContain("print {{PAYOUT_ACCOUNT}}.");
     expect(r.plan.steps[1]).toBe(`Check 0 CCD at ${AccountAddress.toBase58(HEIR)}, tx ${RELEASE_TX}, [...].`);
@@ -396,5 +396,18 @@ describe("fill: the amount's unit", () => {
   const values = { "{{NOTE}}": "n", "{{VALUABLE}}": "v", "{{AMOUNT_CCD}}": "5 CCD", "{{PAYOUT_ACCOUNT}}": "a", "{{RELEASE_TX}}": "t" };
   it("does not repeat CCD when the model writes the unit after the placeholder", () => {
     expect(fill("received {{AMOUNT_CCD}} CCD and {{AMOUNT_CCD}}.", values)).toBe("received 5 CCD and 5 CCD.");
+  });
+});
+
+describe("fill: the owner's note", () => {
+  const values = (note: string) => ({ "{{NOTE}}": note, "{{VALUABLE}}": "v", "{{AMOUNT_CCD}}": "5 CCD", "{{PAYOUT_ACCOUNT}}": "a", "{{RELEASE_TX}}": "t" });
+  it("quotes the note and drops the model's full stop when the note already ends a sentence", () => {
+    expect(fill("Review the owner's note {{NOTE}}.", values("Fake demo note: this is a test payout."))).toBe("Review the owner's note “Fake demo note: this is a test payout.”");
+  });
+  it("keeps the model's full stop after a note that does not end a sentence", () => {
+    expect(fill("Read {{NOTE}}.", values("Box 12"))).toBe("Read “Box 12”.");
+  });
+  it("leaves a blank for the heir unquoted", () => {
+    expect(fill("Note: {{NOTE}}", values("[what the owner's note says about it]"))).toBe("Note: [what the owner's note says about it]");
   });
 });

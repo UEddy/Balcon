@@ -81,6 +81,8 @@ export type ClaimRefusal =
   | "check-in-not-missed"
   | "no-fallback"
   | "item-declined"
+  | "not-claimed"
+  | "not-your-item"
   | "rate-limited";
 
 export class ClaimRefused extends Error {
@@ -90,7 +92,23 @@ export class ClaimRefused extends Error {
   }
 }
 
-export type ClaimPurpose = "claim" | "decline";
+export type ClaimPurpose = "claim" | "decline" | "ready" | "reopen";
+
+/** A new handover key for a browser, after the heir proved again that they are the account the contract attested. */
+export interface ReopenResult {
+  reopened: true;
+  account: string;
+  accessToken: string;
+  requestAnchorTx: string;
+}
+
+/** An heir's practice proof while the owner still checks in: nothing is attested or paid. */
+export interface ReadyResult {
+  ready: true;
+  /** The account behind the proof, where this valuable would be paid. */
+  account: string;
+  requestAnchorTx: string;
+}
 
 /**
  * Declines, and the fallbacks they lead to. Without these deps a decline is
@@ -161,8 +179,26 @@ export function credentialValidInMonth(validFrom: string, validTo: string, now: 
   return Number(validFrom) <= current && current <= Number(validTo);
 }
 
+/** Keeps pending proof requests across a restart. Each is JSON with its expiry; the request serialises with its toJSON. */
+export interface PendingStore {
+  put(id: string, json: string, expiresAt: number): void;
+  get(id: string): string | undefined;
+  drop(id: string): void;
+}
+
+function encodePending(c: PendingClaim): string {
+  return JSON.stringify({ ...c, claimant: Buffer.from(c.claimant).toString("hex"), estate: { index: String(c.estate.index), subindex: String(c.estate.subindex) } });
+}
+
+function decodePending(json: string): PendingClaim {
+  const j = JSON.parse(json) as Omit<PendingClaim, "claimant" | "estate"> & { claimant: string; estate: { index: string; subindex: string } };
+  return { ...j, claimant: new Uint8Array(Buffer.from(j.claimant, "hex")), estate: { index: BigInt(j.estate.index), subindex: BigInt(j.estate.subindex) } };
+}
+
 export class ClaimService {
   private readonly pending = new Map<string, PendingClaim>();
+  /** Set after construction where there is a database (main.ts); tests run without one. */
+  pendingStore?: PendingStore;
 
   constructor(
     private readonly chain: ClaimChain,
@@ -190,7 +226,7 @@ export class ClaimService {
   /** Step 1: anchor a proof request asking the heir (or fallback heir) to reveal the committed attribute. To decline, purpose is "decline". */
   async startClaim(estate: EstateRef, itemId: number, connectionId: string, purpose: ClaimPurpose = "claim"): Promise<{ claimId: string; request: unknown; anchorTx: string }> {
     const view = await this.chain.readEstate(estate);
-    const item = this.checkClaimable(view, itemId);
+    const item = this.checkFor(purpose, view, itemId);
     const claimant = this.claimantOf(estate, item);
     if (!claimant) throw new ClaimRefused("item-declined");
     if (purpose === "decline") {
@@ -211,7 +247,9 @@ export class ClaimService {
       contextString: `Balcon ${purpose}: estate <${estate.index},${estate.subindex}> item ${itemId}`,
       attribute: secret.attribute,
     });
-    this.pending.set(claimId, { purpose, claimant, estate, itemId, attribute: secret.attribute, request, anchorTx, expiresAt: this.now() + CLAIM_TTL_MS, used: false });
+    const pending: PendingClaim = { purpose, claimant, estate, itemId, attribute: secret.attribute, request, anchorTx, expiresAt: this.now() + CLAIM_TTL_MS, used: false };
+    this.pending.set(claimId, pending);
+    this.pendingStore?.put(claimId, encodePending(pending), pending.expiresAt);
     return { claimId, request, anchorTx };
   }
 
@@ -225,8 +263,52 @@ export class ClaimService {
     return this.complete(claimId, presentation, "decline") as Promise<DeclineResult>;
   }
 
-  private async complete(claimId: string, presentation: unknown, purpose: ClaimPurpose): Promise<ClaimResult | DeclineResult> {
-    const claim = this.pending.get(claimId);
+  /**
+   * A ready check: the same proof and the same match against the owner's record
+   * as a claim, while the owner still checks in. The heir learns their ID works
+   * and which account would be paid; nothing is attested, anchored beyond the
+   * request, or paid. Anyone holding the link learns only whether they are the
+   * person named for it, which the owner's message already told them.
+   */
+  async completeReady(claimId: string, presentation: unknown): Promise<ReadyResult> {
+    return this.complete(claimId, presentation, "ready") as Promise<ReadyResult>;
+  }
+
+  /**
+   * Opening a claimed valuable again from another browser: the handover key
+   * lives only in the browser that claimed, so an heir who lost it proves their
+   * ID once more. The same proof, the same match against the owner's record,
+   * and the account behind it must be the one the contract attested. Nothing
+   * on-chain changes; the request itself is anchored like any other.
+   */
+  async completeReopen(claimId: string, presentation: unknown): Promise<ReopenResult> {
+    return this.complete(claimId, presentation, "reopen") as Promise<ReopenResult>;
+  }
+
+  private checkFor(purpose: ClaimPurpose, view: EstateView, itemId: number) {
+    if (purpose === "ready") return this.checkReadyable(view, itemId);
+    if (purpose === "reopen") return this.checkReopenable(view, itemId);
+    return this.checkClaimable(view, itemId);
+  }
+
+  /** Reopening needs a valuable the contract has attested to someone, released or not. */
+  private checkReopenable(view: EstateView, itemId: number) {
+    const item = view.items.find((i) => i.id === itemId);
+    if (!item) throw new ClaimRefused("item-not-found");
+    if (!item.attestation) throw new ClaimRefused("not-claimed");
+    return item;
+  }
+
+  private async complete(claimId: string, presentation: unknown, purpose: ClaimPurpose): Promise<ClaimResult | DeclineResult | ReadyResult | ReopenResult> {
+    let claim = this.pending.get(claimId);
+    if (!claim) {
+      // Started before a restart: the anchored request is kept in the database until used or expired.
+      const saved = this.pendingStore?.get(claimId);
+      if (saved) {
+        claim = decodePending(saved);
+        this.pending.set(claimId, claim);
+      }
+    }
     // A claim's proof cannot complete a decline, nor the other way round.
     if (!claim || claim.purpose !== purpose) throw new ClaimRefused("unknown-claim");
     if (claim.used) throw new ClaimRefused("claim-used");
@@ -234,6 +316,7 @@ export class ClaimService {
     // One presentation per request, whatever the outcome: a refused proof
     // cannot be retried against the same anchored request.
     claim.used = true;
+    this.pendingStore?.drop(claimId);
 
     const check = await this.chain.checkPresentation(claimId, claim.request, presentation);
     if (!check.ok) throw new ClaimRefused(proofRefusal(check.error), safeDetail(check.error));
@@ -251,7 +334,7 @@ export class ClaimService {
 
     // Fresh read: the owner may have checked in, or the valuable been declined, since the claim started.
     const view = await this.chain.readEstate(claim.estate);
-    const item = this.checkClaimable(view, claim.itemId);
+    const item = this.checkFor(claim.purpose, view, claim.itemId);
     const claimant = this.claimantOf(claim.estate, item);
     if (!claimant || !sameHash(claimant, claim.claimant)) throw new ClaimRefused("item-declined");
     if (claim.purpose === "decline" && this.declines?.declined(claim.estate, claim.itemId)) throw new ClaimRefused("item-declined");
@@ -270,6 +353,14 @@ export class ClaimService {
       throw new ClaimRefused("heir-is-owner-or-executor");
     }
 
+    if (claim.purpose === "ready") return { ready: true, account: AccountAddress.toBase58(heir), requestAnchorTx: claim.anchorTx };
+    if (claim.purpose === "reopen") {
+      // Only the account the contract attested gets a key: the same proof from any other account opens nothing.
+      if (!item.attestation || !AccountAddress.equals(item.attestation.heir, heir)) throw new ClaimRefused("not-your-item");
+      const accessToken = this.issueAccess?.(claim.estate, claim.itemId, AccountAddress.toBase58(heir));
+      if (!accessToken) throw new ClaimRefused("not-claimed");
+      return { reopened: true, account: AccountAddress.toBase58(heir), accessToken, requestAnchorTx: claim.anchorTx };
+    }
     if (claim.purpose === "decline") return this.decline(claim, view, item, check.auditRecord);
 
     const { anchorTx: auditAnchorTx, anchorHash } = await this.chain.anchorAuditRecord(check.auditRecord);
@@ -345,6 +436,16 @@ export class ClaimService {
       done.push({ itemId: item.id, tx: await this.chain.release(estate, item.id) });
     }
     return done;
+  }
+
+  /** A ready check needs the valuable still waiting for its heir, before or during claims. */
+  private checkReadyable(view: EstateView, itemId: number) {
+    if (view.status.kind === "Settled") throw new ClaimRefused("estate-settled");
+    const item = view.items.find((i) => i.id === itemId);
+    if (!item) throw new ClaimRefused("item-not-found");
+    if (item.released) throw new ClaimRefused("item-released");
+    if (item.attestation) throw new ClaimRefused("item-attested");
+    return item;
   }
 
   private checkClaimable(view: EstateView, itemId: number) {

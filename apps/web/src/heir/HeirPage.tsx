@@ -7,7 +7,9 @@ import {
   QUESTION_MAX,
   askHeirGuide,
   claimItem,
+  reopenItem,
   declineItem,
+  readyCheck,
   lookupWithId,
   handoverPlan,
   paperworkDraft,
@@ -36,6 +38,7 @@ interface EstateJson {
 
 const STEP_TEXT = COPY.heirSteps;
 const DC = COPY.decline;
+const RD = COPY.ready;
 const LK = COPY.heirLookup;
 
 /** Plain heir screen: the heir pays nothing and signs nothing; they approve one proof in the ID app. */
@@ -59,6 +62,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [opening, setOpening] = useState(false);
   const [openTx, setOpenTx] = useState<string>();
   const [error, setError] = useState("");
+  const [ready, setReady] = useState<{ itemId: number; account: string }>();
   // "No number? Check with your ID": wanted once the heir asks, run once the ID app is connected.
   const [lookupWanted, setLookupWanted] = useState(false);
   const [lookup, setLookup] = useState<{ found: true; matches: LookupMatch[] } | { found: false }>();
@@ -130,6 +134,20 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
     }
   };
 
+  const checkReady = async (itemId: number) => {
+    if (!estate) return;
+    setError("");
+    setReady(undefined);
+    try {
+      const r = await readyCheck(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep);
+      setReady({ itemId, account: r.account });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setStep(undefined);
+    }
+  };
+
   const claim = async (itemId: number) => {
     if (!estate) return;
     setError("");
@@ -139,6 +157,22 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       if (r.accessToken) saveHandoverToken(localStorage, estate, itemId, r.accessToken);
       setResult(r);
       await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setStep(undefined);
+    }
+  };
+
+  const reopen = async (itemId: number, released: boolean) => {
+    if (!estate) return;
+    setError("");
+    try {
+      const r = await reopenItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep);
+      saveHandoverToken(localStorage, estate, itemId, r.accessToken);
+      setStep(undefined);
+      if (released) await openPlan(r.accessToken);
+      else await load();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -311,6 +345,28 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                       {COPY.openPlan}
                     </button>
                   )}
+                  {estate && i.attestation && !handoverToken(localStorage, estate, i.id) && (
+                    <div className="ready-check">
+                      <button disabled={!connected || !!step || planLoading} onClick={() => void reopen(i.id, i.released)}>
+                        {COPY.reopen.button}
+                      </button>
+                      <p className="muted">{COPY.reopen.help}</p>
+                    </div>
+                  )}
+                  {view.status.kind === "Active" && link.itemId === i.id && !i.attestation && !i.released && !i.declined && (
+                    <div className="ready-check">
+                      {ready?.itemId === i.id ? (
+                        <p>{RD.ok(ready.account)}</p>
+                      ) : (
+                        <>
+                          <button disabled={!connected || !!step} onClick={() => void checkReady(i.id)}>
+                            {RD.button}
+                          </button>
+                          <p className="muted">{RD.help}</p>
+                        </>
+                      )}
+                    </div>
+                  )}
                   {view.status.kind === "Challenge" && !i.attestation && !i.released && (
                     <button disabled={!connected || !!step} onClick={() => void claim(i.id)}>
                       {COPY.claim}
@@ -341,6 +397,31 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             </ol>
           </section>
         )}
+
+        <details className="first-time" open={!connected}>
+          <summary>{COPY.firstTime.title}</summary>
+          <p>{COPY.firstTime.lead}</p>
+          <p className="muted">{COPY.firstTime.need}</p>
+          <ol>
+            {COPY.firstTime.steps.map((st) => (
+              <li key={st.text}>
+                {st.text}{" "}
+                {"link" in st && st.link && (
+                  <a href={st.link} target="_blank" rel="noreferrer">
+                    {st.linkText}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ol>
+          <h3>{COPY.firstTime.afterTitle}</h3>
+          <ol>
+            {COPY.firstTime.after.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ol>
+          <p className="muted">{COPY.firstTime.safety}</p>
+        </details>
 
         <section id="prove" className={view || lookupWanted ? "step unlocked" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view && !lookupWanted}>
           <h2 id="step-prove" className="step-title">
@@ -428,7 +509,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               <h2>{COPY.planTitle(plan.valuable)}</h2>
               <ol>
                 {plan.steps.map((s, n) => (
-                  <li key={n} style={{ whiteSpace: "pre-wrap" }}>
+                  <li key={n} className="drafted">
                     {s}
                   </li>
                 ))}
@@ -437,7 +518,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               <p>
                 <strong>{plan.letter.title}</strong>
               </p>
-              <p style={{ whiteSpace: "pre-wrap" }}>{plan.letter.body}</p>
+              <p className="drafted">{plan.letter.body}</p>
               <p>{COPY.planCheck}</p>
               <p>
                 <small>{plan.wording === "model" && plan.model ? COPY.planWordingModel(plan.model) : COPY.planWordingTemplate}</small>
@@ -465,7 +546,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                       <p>
                         <strong>{draft.title}</strong>
                       </p>
-                      <p style={{ whiteSpace: "pre-wrap" }}>{draft.body}</p>
+                      <p className="drafted">{draft.body}</p>
                       <p>{COPY.planCheck}</p>
                       <p>
                         <small>
@@ -499,7 +580,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               </p>
               {answer && (
                 <div aria-live="polite">
-                  <p style={{ whiteSpace: "pre-wrap" }}>{answer.answer}</p>
+                  <p className="drafted">{answer.answer}</p>
                   <p>
                     <small>
                       {COPY.guide.sent} "{answer.questionSent}". {answer.redacted ? COPY.guide.redacted : ""}

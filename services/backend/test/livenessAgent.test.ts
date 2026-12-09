@@ -148,6 +148,8 @@ describe("liveness watch", () => {
     const detail = actions.at(-1)!.detail!;
     expect(createHash("sha256").update(detail).digest("hex")).toBe(actions.at(-1)!.outputHash);
     expect(JSON.parse(detail)).toMatchObject({ contract: "9300,0", action: "wait", wording: "rule", input: { ownerSignedOnChainSinceCheckin: true } });
+    // What the input was read from, so it can be checked against the owner's transactions on-chain.
+    expect(JSON.parse(detail).evidence).toEqual({ owner: AccountAddress.toBase58(OWNER), checkinAt: new Date(T0).toISOString(), baselineNonce: "10", baselineAt: new Date(T0 + 0.3 * INTERVAL).toISOString(), observedNonce: "11" });
   });
 
   it("has a plain rule", () => {
@@ -186,7 +188,7 @@ describe("liveness watch: shared baseline", () => {
       logAction: (e) => actions.push(e),
       log: () => {},
       now: () => now,
-      sharedBaseline: (_e, checkinAt) => (checkinAt === T0 ? 10n : undefined),
+      sharedBaseline: (_e, checkinAt) => (checkinAt === T0 ? { nonce: 10n, at: T0 + 1_000 } : undefined),
     });
     const d = await watch.look(E, view());
     expect(d?.input.ownerSignedOnChainSinceCheckin).toBe(true);

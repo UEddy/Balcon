@@ -28,6 +28,7 @@ import type { EstateRef } from "./claims.js";
 import type { EstateView } from "./contract.js";
 import type { LivenessInput, LivenessOutput } from "./groq.js";
 import type { ActionEntry } from "./heirChat.js";
+import { onChainEvidence } from "./openDecision.js";
 
 export interface LivenessDeps {
   /** The owner account's next nonce: it moves whenever the owner signs a transaction. */
@@ -40,7 +41,7 @@ export interface LivenessDeps {
   loadMemory?(estate: EstateRef): string | undefined;
   saveMemory?(estate: EstateRef, memory: string): void;
   /** The baseline the open-or-grace decision noted for this check-in, if it has one, so both agents measure from the same point. */
-  sharedBaseline?(estate: EstateRef, checkinAt: number): bigint | undefined;
+  sharedBaseline?(estate: EstateRef, checkinAt: number): { nonce: bigint; at: number | undefined } | undefined;
 }
 
 export interface LivenessDecision {
@@ -60,6 +61,8 @@ export const MIN_LOOK_EVERY_MS = 30_000;
 interface Memory {
   checkinAt: number;
   baselineNonce?: bigint;
+  /** When the baseline nonce was read. */
+  baselineAt?: number;
   activitySeenAt?: number;
   lastLookAt?: number;
   reminded: boolean;
@@ -123,7 +126,14 @@ export class LivenessWatch {
     }
     if (m.baselineNonce === undefined) {
       try {
-        m.baselineNonce = this.d.sharedBaseline?.(estate, checkinAt) ?? (await this.d.ownerNonce(view.owner));
+        const shared = this.d.sharedBaseline?.(estate, checkinAt);
+        if (shared) {
+          m.baselineNonce = shared.nonce;
+          if (shared.at !== undefined) m.baselineAt = shared.at;
+        } else {
+          m.baselineNonce = await this.d.ownerNonce(view.owner);
+          m.baselineAt = now;
+        }
       } catch {
         return undefined;
       }
@@ -133,8 +143,11 @@ export class LivenessWatch {
     if (m.lastLookAt !== undefined && now - m.lastLookAt < Math.max(MIN_LOOK_EVERY_MS, interval / 10)) return undefined;
     m.lastLookAt = now;
 
+    let observedNonce: string | null = null;
     try {
-      if ((await this.d.ownerNonce(view.owner)) > m.baselineNonce && m.activitySeenAt === undefined) m.activitySeenAt = now;
+      const n = await this.d.ownerNonce(view.owner);
+      observedNonce = String(n);
+      if (n > m.baselineNonce && m.activitySeenAt === undefined) m.activitySeenAt = now;
     } catch {
       // Without a fresh read, the last thing seen stands.
     }
@@ -162,7 +175,8 @@ export class LivenessWatch {
     if (out.action === "remind") m.reminded = true;
     this.keep(estate, m);
 
-    const record = JSON.stringify({ contract: key(estate), deadline: new Date(deadline).toISOString(), input, action: out.action, reason: out.reason, wording, model: wording === "model" ? this.d.model!.name : null });
+    const evidence = onChainEvidence(view, String(m.baselineNonce), m.baselineAt, observedNonce);
+    const record = JSON.stringify({ contract: key(estate), deadline: new Date(deadline).toISOString(), input, evidence, action: out.action, reason: out.reason, wording, model: wording === "model" ? this.d.model!.name : null });
     this.d.logAction({ estate, action: "liveness-decision", outputHash: createHash("sha256").update(record).digest("hex"), wording, model: wording === "model" ? this.d.model!.name : null, at: now, detail: record });
     this.d.log(`liveness <${key(estate)}>: ${out.action} (${wording}, ${Math.round(elapsed * 100)}% of the period): ${out.reason}`);
     return { action: out.action, reason: out.reason, wording, input };

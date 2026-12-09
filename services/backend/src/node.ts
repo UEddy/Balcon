@@ -272,7 +272,9 @@ export class NodeChain implements ClaimChain, ChainReader {
     // The SDK's full check: context matches our request, proof verifies,
     // every credential is active (not expired, revoked or not yet valid),
     // the request anchor is on-chain, and the statements match ours.
-    const checked = await VerificationAuditRecordV1.createChecked(claimId, request as VerificationRequestV1.Type, presentation, this.grpc, NETWORK);
+    // A request restored from the database after a restart is its JSON form.
+    const req = typeof (request as { toJSON?: unknown }).toJSON === "function" ? (request as VerificationRequestV1.Type) : VerificationRequestV1.fromJSON(request as VerificationRequestV1.JSON);
+    const checked = await VerificationAuditRecordV1.createChecked(claimId, req, presentation, this.grpc, NETWORK);
     if (checked.type === "failed") return { ok: false, error: checked.error.message };
     return { ok: true, credentials: summarisePresentation(presentation), auditRecord: checked.result };
   }

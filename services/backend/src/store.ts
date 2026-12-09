@@ -208,6 +208,11 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         amount_micro_ccd TEXT NOT NULL,
         at INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS pending_claim (
+        id TEXT PRIMARY KEY,
+        body TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS opened_claims (
         estate_index TEXT NOT NULL,
         estate_subindex TEXT NOT NULL,
@@ -735,12 +740,50 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
     return rows.map((r) => ({ index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }));
   }
 
+  /** Pending proof requests, kept across a restart until used or expired (claims.ts). */
+  pendingClaims(now: () => number = Date.now) {
+    return {
+      put: (id: string, json: string, expiresAt: number) => {
+        this.db.prepare("DELETE FROM pending_claim WHERE expires_at < ?").run(now());
+        this.db.prepare("INSERT OR REPLACE INTO pending_claim VALUES (?, ?, ?)").run(id, json, expiresAt);
+      },
+      get: (id: string) => (this.db.prepare("SELECT body FROM pending_claim WHERE id = ? AND expires_at >= ?").get(id, now()) as { body: string } | undefined)?.body,
+      drop: (id: string) => void this.db.prepare("DELETE FROM pending_claim WHERE id = ?").run(id),
+    };
+  }
+
   /** The transaction that opened claims on an estate for one missed deadline, if the agent sent it. */
   openedClaims(estate: EstateRef, deadline: number): string | undefined {
     const r = this.db
       .prepare("SELECT tx_hash FROM opened_claims WHERE estate_index = ? AND estate_subindex = ? AND deadline = ?")
       .get(String(estate.index), String(estate.subindex), deadline) as { tx_hash: string } | undefined;
     return r?.tx_hash;
+  }
+
+  /**
+   * Publishes the record behind older open-claims rows, logged before rows carried one: for each
+   * such row, the opening of that estate whose record hashes to the row's output hash. Only an
+   * exact hash match is published, so nothing about a row changes. Returns how many it filled in.
+   */
+  backfillOpenedDetails(detailOf: (estate: EstateRef, deadline: number, txHash: string) => string): number {
+    const rows = this.db
+      .prepare("SELECT l.seq, l.estate_index, l.estate_subindex, l.output_hash FROM agent_log l LEFT JOIN agent_log_detail d ON d.seq = l.seq WHERE l.action = 'open-claims' AND d.seq IS NULL AND l.estate_index IS NOT NULL")
+      .all() as { seq: number; estate_index: string; estate_subindex: string; output_hash: string }[];
+    let filled = 0;
+    for (const r of rows) {
+      const opened = this.db
+        .prepare("SELECT deadline, tx_hash FROM opened_claims WHERE estate_index = ? AND estate_subindex = ?")
+        .all(r.estate_index, r.estate_subindex) as { deadline: number; tx_hash: string }[];
+      const estate = { index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) };
+      for (const o of opened) {
+        const detail = detailOf(estate, o.deadline, o.tx_hash);
+        if (createHash("sha256").update(detail).digest("hex") !== r.output_hash) continue;
+        this.db.prepare("INSERT OR IGNORE INTO agent_log_detail VALUES (?, ?)").run(r.seq, detail);
+        filled += 1;
+        break;
+      }
+    }
+    return filled;
   }
 
   setOpenedClaims(estate: EstateRef, deadline: number, txHash: string): void {

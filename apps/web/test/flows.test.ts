@@ -344,4 +344,28 @@ describe("heir flow", () => {
     expect(await setFallback(api, ESTATE, "ab".repeat(32), { kind: "backup", commitmentHex: "cd".repeat(32) })).toEqual({ recordHash: "11" });
     expect(calls.at(-1)).toMatchObject({ path: "/api/estates/7001/0/fallbacks", body: { itemCommitmentHex: "ab".repeat(32), choice: { kind: "backup", commitmentHex: "cd".repeat(32) } } });
   });
+
+  it("checks an heir is ready with the same ID proof, under its own request, and names the account that would be paid", async () => {
+    const { readyCheck } = await import("../src/estate/flows");
+    const { api, calls } = fakeApi((_m, path) =>
+      path === "/api/ready/start" ? res(200, { claimId: "r-1", request: { r: 3 } }) : res(200, { ready: true, account: "3eSm", requestAnchorTx: "a" }),
+    );
+    const steps: string[] = [];
+    const r = await readyCheck(api, { connectionId: () => "topic", requestPresentationV1: async (req) => ({ answer: req }) }, ESTATE, 1, (s) => steps.push(s));
+    expect(r).toEqual({ ready: true, account: "3eSm", requestAnchorTx: "a" });
+    expect(calls.map((c) => c.path)).toEqual(["/api/ready/start", "/api/ready/complete"]);
+    expect(calls[1]).toMatchObject({ body: { claimId: "r-1", presentation: { answer: { r: 3 } } } });
+    expect(steps).toEqual(["anchoring", "waiting-for-app", "checking"]);
+  });
+
+  it("reopens a claimed valuable from another browser with a fresh proof", async () => {
+    const { reopenItem } = await import("../src/estate/flows");
+    const { api, calls } = fakeApi((_m, path) =>
+      path === "/api/reopen/start" ? res(200, { claimId: "o-1", request: { r: 4 } }) : res(200, { reopened: true, account: "3eSm", accessToken: "ab".repeat(32), requestAnchorTx: "a" }),
+    );
+    const r = await reopenItem(api, { connectionId: () => "topic", requestPresentationV1: async (req) => ({ answer: req }) }, ESTATE, 1, () => {});
+    expect(r.accessToken).toBe("ab".repeat(32));
+    expect(calls.map((c) => c.path)).toEqual(["/api/reopen/start", "/api/reopen/complete"]);
+    expect(calls[1]).toMatchObject({ body: { claimId: "o-1", presentation: { answer: { r: 4 } } } });
+  });
 });
