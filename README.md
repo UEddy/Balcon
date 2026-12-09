@@ -6,10 +6,22 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 
 **Checking it in 60 seconds:**
 
-1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser recomputes the agent's hash-chained action log, reads its anchors, the agent's own contract calls and the owner transactions behind its decisions from Concordium testnet, rebuilds the run contracts from their own events, runs the Agent Registry badge check, and shows which backend release is running. Nothing to install, no wallet.
-2. Read the agent's latest decisions there, each with the numbers it saw and its reason. Run 10 (`docs/testnet-run.md`) is the model giving a habitually late owner grace the fixed rule would not, within a hard cap.
-3. Run 11 is an heir claiming from the Concordium Wallet app on a phone: proof request, proof check, attestation and the 10 CCD release, each a testnet transaction listed with its hash.
-4. `docs/example-held-elsewhere.md` shows what that heir receives for a bank account abroad: the note, the plan and the letters, from run 12's real handover.
+1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser, not Balcon, checks the agent's record against Concordium testnet. No wallet needed.
+2. Read the agent's latest decisions there. Each shows what it saw, what it chose, and what the fixed rule would have chosen.
+3. Read run 11 in `docs/testnet-run.md`: an heir claims on a phone with the Concordium Wallet app and receives 10 CCD. Every step is a testnet transaction you can look up.
+4. Read `docs/example-held-elsewhere.md`: what that heir receives for a bank account abroad, from run 12.
+
+### What if Balcon itself misbehaves?
+
+Balcon checks the heir's ID and tells the contract who may be paid, so it is fair to ask what stops Balcon from paying the wrong person.
+
+- **The owner can always stop it.** One check-in cancels every open claim. Claims only open after the owner misses a check-in.
+- **Nothing is paid at once.** Every claim waits out a waiting period the owner chose before anything moves, and anyone can watch it on-chain.
+- **Every check leaves a public trace.** Each proof check is recorded on Concordium, and the claim on the contract names that record, so anyone can see which check a payout rests on.
+- **Balcon cannot pay itself or the owner.** The contract refuses both.
+- **The AI never decides who is paid.** It only times reminders and can delay opening claims, within a hard cap. Who is paid comes from the ID proof and the contract.
+- **Balcon can be replaced.** The owner can name a backup executor, such as a notary, who takes over if Balcon goes quiet (run 6 shows it on testnet).
+- **Still trusted today:** Balcon's server holds the key that opens sealed notes. Moving it into separate custody comes before mainnet (`docs/go-live.md`, which also has a threat table).
 
 The rest of this README is the reference: what each part does and the file it lives in.
 
@@ -94,7 +106,7 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 
 - **Tells heirs and warns owners on Telegram:** a bot cannot message anyone first, so "Let them know" sends a one-time link that opens Balcon's bot; pressing Start links that chat to the heir's slot. Only the chat id is kept, never a name, and only the SHA-256 of each link token. When claims open, each linked heir gets one message with no details of what, how much or from whom ("Something was left to you. Open Balcon to receive it or to decline it."), with Accept and Decline buttons. After a decline, the backup or other heir is told. Owners who link get the agent's judged reminder (above), then one fixed reminder per stage (a fifth left, missed, claims open). /stop removes every link of a chat.
 - **If they decline:** per valuable the owner picks a backup heir (proven by Concordium ID like any heir), a charity (a Concordium account the owner enters; on testnet any account labelled as the charity) or another of their heirs. The choice holds commitments only, and its SHA-256 is registered on-chain at setup (`GET /api/estates/{index}/{subindex}/fallbacks` lists the records to check). Declining takes the same ID proof as claiming, under its own request. The decline is anchored on-chain, naming the proof check and the fallback record it follows; then the agent attests the fallback, and the same waiting period runs before release. One decline per valuable.
-- **Answers other agents:** agents with a Verified by Concordium badge on testnet can ask the public status of claims on one owner's valuables (open or not, and per valuable waiting, open, claimed, declined or released; never amounts, accounts or notes), paying a small fee per answer over x402 from their agent wallet. See [docs/a2a.md](docs/a2a.md); run 4 in `docs/testnet-run.md` records a paid call from a second registered agent (badge `JyP9UhVt9th1697QYLXzF`).
+- **Answers other agents:** agents with a Verified by Concordium badge on testnet can ask the public status of claims on one owner's valuables (open or not, and per valuable waiting, open, claimed, declined or released; never amounts, accounts or notes), paying a small fee per answer over x402 from their agent wallet. The status is public on-chain anyway; what the paid answer adds is Balcon's reading of it, with each answer's hash recorded in its action log, for an agent that acts on it, such as a bank's agent checking that a handover is genuine before acting on an heir's letter. See [docs/a2a.md](docs/a2a.md); run 4 in `docs/testnet-run.md` records a paid call from a second registered agent (badge `JyP9UhVt9th1697QYLXzF`).
 
 ## Honest limits
 
@@ -128,7 +140,7 @@ Each phase starts when the one before it is done; the dates are targets.
 
 ## Fees: x402 on Concordium
 
-Pricing per owner account: a one-time setup fee of 1,000 CCD and a yearly fee of 500 CCD. The first payment is one transfer of both, 1,500 CCD (about $5 at the time of writing); renewals are the yearly fee only, and each adds one year from the later of today or the current end date. The CCD amounts are re-set as CCD moves; mainnet will charge in a stablecoin. The amounts are `BALCON_SETUP_FEE_MICROCCD` and `BALCON_YEARLY_FEE_MICROCCD` on the backend.
+Pricing per owner account: a one-time setup fee of 1,000 CCD and a yearly fee of 500 CCD. The first payment is one transfer of both, 1,500 CCD (about 3 euro at the CCD price used in `docs/go-live.md`); renewals are the yearly fee only, and each adds one year from the later of today or the current end date. The CCD amounts are re-set as CCD moves; mainnet will charge in a stablecoin. The amounts are `BALCON_SETUP_FEE_MICROCCD` and `BALCON_YEARLY_FEE_MICROCCD` on the backend.
 
 - **Setup fee, once:** the executor's setup and the on-chain fees it pays for your heirs' claims, attestations and releases.
 - **Yearly fee:** Balcon pays the fees for your edits and check-ins, and the executor watches your check-ins.

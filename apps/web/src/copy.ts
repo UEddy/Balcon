@@ -190,7 +190,7 @@ export const COPY = {
   idAppConnected: "Concordium ID app connected.",
   proveWithWallet: "Prove with Concordium Wallet",
   walletHint: "Use the Concordium Wallet app on your phone, set to testnet, with an account opened from your identity. What you receive is paid into that account.",
-  idAppNote: "The Concordium ID app proves who you are but names no account to receive into, so Balcon cannot pay out through it.",
+  idAppNote: "Why not the Concordium ID app? It proves who you are but names no account to receive into, so Balcon asks for the Concordium Wallet app.",
   walletConnected: "Concordium Wallet connected.",
   cwallet: {
     title: "Concordium Wallet (test)",
@@ -227,7 +227,7 @@ export const COPY = {
   ready: {
     button: "Check my ID works now",
     help: "Nothing happens to this valuable. You prove your ID once, so you know it will work if it is ever needed. Connect the Concordium Wallet app below first.",
-    ok: (account: string) => `Your ID matches. You're ready. If this valuable is ever handed over, it will be paid to ${account}, the account behind your proof.`,
+    ok: (account: string) => `Your ID matches. You're ready. If this valuable is ever handed over, it goes to ${account}, the account behind your proof.`,
   },
   decline: {
     button: "Decline",
@@ -474,7 +474,7 @@ export const COPY = {
   },
   withYourWill: {
     title: "Balcon and your will",
-    intro: "Balcon is not a will. Your will decides who legally inherits; Balcon makes sure the person you named learns what you left and where. Name the same people in both, and add this sentence to your will, or give it to whoever keeps it, so nobody is surprised.",
+    intro: "Balcon is not a will. Your will decides who legally inherits; Balcon makes sure the person you named learns what you left and where. Name the same people in both, and add this sentence to your will, or give it to whoever keeps it, so nobody is surprised. Changing an heir in the app comes next; until then, ask us.",
     sentence: (index: number) =>
       `I keep a record of some of my valuables, where they are and who should receive each one, in Balcon (Concordium testnet contract ${index}). This will decides who inherits. Where it and my Balcon record differ, this will prevails, and my Balcon record should be read only as a guide to where my valuables are.`,
     copy: "Copy the sentence",
@@ -622,7 +622,7 @@ export const COPY = {
       num: "08 Questions",
       title: "Questions people ask.",
       items: [
-        { q: "What if I forget to check in?", a: "Balcon warns you before the deadline. If you still miss it, claims open, then a waiting period starts. One check-in during that period cancels every open claim." },
+        { q: "What if I forget to check in?", a: "If you've turned on Telegram reminders, Balcon warns you before the deadline. If you still miss it, claims open, then a waiting period starts. One check-in during that period cancels every open claim." },
         { q: "Can Balcon take my money?", a: "No. The contract pays only the heir whose identity proof matched your record, and only after the waiting period. Balcon's fees are paid separately and never come from your valuables." },
         { q: "What does my heir need?", a: "The Concordium Wallet app with an account on their identity. They need no CCD and sign nothing." },
         { q: "What if my heir doesn't know they were named?", a: "You can let them know with a link. If you don't, they can still check with their Concordium ID once your check-ins have stopped." },
@@ -652,10 +652,21 @@ export const COPY = {
   judges: {
     title: "For judges",
     summary: [
-      "Balcon is an AI executor for your valuables on Concordium.",
+      "Balcon is an executor agent for your valuables on Concordium.",
       "It watches an owner's check-ins and, if they stop, releases each valuable only to the heir who proves their identity with Concordium ID.",
       "An heir without a claim number can prove their ID and Balcon looks for anything left to them. While the owner still checks in, the answer is always the same neutral line, so nobody can learn they were named.",
     ],
+    misbehaveTitle: "What if Balcon itself misbehaves?",
+    misbehaveLead: "Balcon checks the heir's ID and tells the contract who may be paid, so it is fair to ask what stops Balcon from paying the wrong person.",
+    misbehave: [
+      ["The owner can always stop it.", "One check-in cancels every open claim. Claims only open after the owner misses a check-in."],
+      ["Nothing is paid at once.", "Every claim waits out a waiting period the owner chose, and anyone can watch it on-chain."],
+      ["Every check leaves a public trace.", "Each proof check is recorded on Concordium, and the claim on the contract names that record."],
+      ["Balcon cannot pay itself or the owner.", "The contract refuses both."],
+      ["The AI never decides who is paid.", "It only times reminders and can delay opening claims, within a hard cap."],
+      ["Balcon can be replaced.", "A backup executor the owner names, such as a notary, takes over if Balcon goes quiet. Run 6 shows it on testnet."],
+      ["Still trusted today.", "Balcon's server holds the key that opens sealed notes. Moving it into separate custody comes before mainnet."],
+    ] as [string, string][],
     live: {
       title: "Check it live, with nothing to install",
       lead: "One button. Your browser reads Balcon's public action log, the Concordium testnet and the Agent Registry directly, and checks everything itself. It sends nothing and needs no wallet or account.",
@@ -786,6 +797,7 @@ export const COPY = {
       R41: "Run 12: the same heir claimed the valuable held elsewhere from the Wallet app; Balcon attested it",
       R42: "Run 12: released after the waiting period: the note and handover plan open to the heir, and the contract is settled",
       R43: "Run 12: the heir opened the handover plan on their phone; its first opening is logged on-chain",
+      R44: "Run 12: from a browser without the key, the heir proved their ID again and opened the plan for the valuable held elsewhere",
     },
     limitsTitle: "Honest limits",
     limits: [

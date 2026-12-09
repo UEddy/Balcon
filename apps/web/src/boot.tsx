@@ -7,7 +7,7 @@ import { Shell } from "./ui/Shell";
 import { COPY } from "./copy";
 
 const WalletRoutes = lazy(() => import("./walletRoutes"));
-const WALLET_PATHS = new Set(["/app", "/heir", "/idtest", "/agent"]);
+const WALLET_PATHS = new Set(["/app", "/heir", "/agent"]);
 
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
 // Every address under /app is the owner dashboard (one view each).

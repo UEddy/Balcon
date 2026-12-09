@@ -447,9 +447,6 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                 <p>
                   <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("cwallet")}>
                     {COPY.proveWithWallet}
-                  </button>{" "}
-                  <button className="secondary" disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
-                    {COPY.connectIdApp}
                   </button>
                 </p>
               )}

@@ -4,7 +4,6 @@
  */
 import { HeirPage } from "./heir/HeirPage";
 import { OwnerPage } from "./owner/OwnerPage";
-import { IdTestPage } from "./idtest/IdTestPage";
 import { AgentPage } from "./agent/AgentPage";
 import { TESTNET_GENESIS_HASH, realConnectorFactory } from "./wallet/connectors";
 import { WalletStore } from "./wallet/store";
@@ -14,7 +13,7 @@ const store = new WalletStore(
   TESTNET_GENESIS_HASH,
 );
 
-export const WALLET_PATHS = ["/app", "/heir", "/idtest", "/agent"] as const;
+export const WALLET_PATHS = ["/app", "/heir", "/agent"] as const;
 
 export default function WalletRoutes({ path }: { path: (typeof WALLET_PATHS)[number] }) {
   switch (path) {
@@ -22,8 +21,6 @@ export default function WalletRoutes({ path }: { path: (typeof WALLET_PATHS)[num
       return <OwnerPage wallet={store} />;
     case "/heir":
       return <HeirPage wallet={store} />;
-    case "/idtest":
-      return <IdTestPage wallet={store} />;
     case "/agent":
       return <AgentPage wallet={store} />;
   }

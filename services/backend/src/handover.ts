@@ -208,6 +208,7 @@ export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{
 
   const values = await localValues(deps, auth.v);
   const valuable = values["{{VALUABLE}}"];
+  const letterValues = { ...values, "{{NOTE}}": "[what the owner's note says about it, if you choose to share it]" };
 
   let actionLogTx = deps.logged(a.estate, a.itemId) ?? null;
   if (!actionLogTx) {
@@ -234,7 +235,8 @@ export async function handoverPlan(deps: HandoverDeps, token: string): Promise<{
     plan: {
       valuable,
       steps: out.steps.map((s) => fill(s, values)),
-      letter: { title: fill(out.letter_title, values), body: fill(out.letter_body, values) },
+      // The letter goes to someone else, so the owner's private note never goes into it, whatever the wording.
+      letter: { title: fill(out.letter_title, letterValues), body: fill(out.letter_body, letterValues) },
       wording,
       model: wording === "model" ? (deps.model?.name ?? null) : null,
       actionLogTx,

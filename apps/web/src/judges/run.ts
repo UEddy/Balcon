@@ -70,6 +70,7 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R41", tx: "f1e2d87aa303a594bc3f24dae736178c2fec025aff87949698abbd62bfb0dd62" },
   { ref: "R42", tx: "18ced11e36ca3448a1dd0699c52d5e682ca6ab7bb18b003694575eb90c0bff33" },
   { ref: "R43", tx: "e661de5d4d0391b79cc68d9d17fa37b533c51ae57fc407837ffcc8f1e829c35e" },
+  { ref: "R44", tx: "31ebbe352af9578a5910b44386e06dbb96c863c0cd7ee545c4fefe68c174a611" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */

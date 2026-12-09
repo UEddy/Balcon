@@ -93,9 +93,11 @@ describe("user-facing copy", () => {
 });
 
 describe("heir proof paths", () => {
-  it("offers the Concordium Wallet beside the ID app, for claim, decline and lookup alike", () => {
+  it("offers only the Concordium Wallet, which every heir path needs, and says why not the ID app", () => {
     const src = readFileSync(new URL("../src/heir/HeirPage.tsx", import.meta.url), "utf8");
-    expect(src).toContain('wallet.connect("idapp")');
+    // Claims, declines, lookups, ready checks and reopening all need an account credential, which the ID app does not give.
+    expect(src).not.toContain('wallet.connect("idapp")');
+    expect(src).toContain("COPY.idAppNote");
     expect(src).toContain('wallet.connect("cwallet")');
     expect(src).toContain("COPY.proveWithWallet");
     expect(src).toMatch(/state\.kind === "idapp" \|\| state\.kind === "cwallet"/);

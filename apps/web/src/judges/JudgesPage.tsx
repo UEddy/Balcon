@@ -38,6 +38,18 @@ export function JudgesPage() {
 
       <LiveCheck />
 
+      <section className="j-misbehave">
+        <h2>{J.misbehaveTitle}</h2>
+        <p>{J.misbehaveLead}</p>
+        <ul>
+          {J.misbehave.map(([b, t]) => (
+            <li key={b}>
+              <strong>{b}</strong> {t}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="j-contract">
         <h2>{J.contractTitle}</h2>
         <dl>
