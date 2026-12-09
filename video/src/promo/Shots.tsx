@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, Img, interpolate, OffthreadVideo, staticFile, useCurrentFrame } from "remotion";
 import { MONO, SANS } from "../theme";
 import { clamp, ease, Mark, T } from "./parts";
 import { Browser, Phone, Screen, type Edit, type Snap } from "./Screen";
@@ -147,6 +147,31 @@ export function Clock({ from, to, start, end, label, size = 120, style }: { from
 }
 
 /** A real phone screenshot (a Telegram chat) in the phone frame; null shows which one is missing. */
+/** A real phone recording or screenshot from the testnet runs, in the same phone frame. Stills drift slowly so they do not sit dead. */
+export function PhoneClip({ src, position = "top", drift = 0 }: { src: string; position?: string; drift?: number }) {
+  const f = useCurrentFrame();
+  const w = 412 * PHONE_K;
+  const h = 915 * PHONE_K;
+  const enter = interpolate(f, [0, 7], [0, 1], { ...clamp, easing: ease });
+  const style = { width: w, height: h, objectFit: "cover" as const, objectPosition: position, display: "block" };
+  const still = /\.(png|jpe?g)$/.test(src);
+  return (
+    <AbsoluteFill style={{ opacity: enter, scale: `${1.12 * (0.985 + 0.015 * enter)}` }}>
+      <div style={{ position: "absolute", left: C.x - w / 2 - BEZEL, top: C.y - h / 2 - BEZEL }}>
+        <Phone>
+          <div style={{ width: w, height: h, overflow: "hidden" }}>
+            {still ? (
+              <Img src={staticFile(src)} style={{ ...style, transformOrigin: "50% 20%", scale: `${1 + drift * (f / FPS)}` }} />
+            ) : (
+              <OffthreadVideo src={staticFile(src)} muted style={style} />
+            )}
+          </div>
+        </Phone>
+      </div>
+    </AbsoluteFill>
+  );
+}
+
 export function PhoneShot({ src, missing }: { src: string | null; missing: string }) {
   const f = useCurrentFrame();
   const w = 412 * PHONE_K;

@@ -2,7 +2,7 @@
  * The promo's timeline, in seconds, at 1920 by 1080 and 30 fps. One source
  * for the composition, the chapter bar and docs/video-script.md.
  *
- * Every cut sits on the voiceover, video/public/vo/balcon-vo.mp3 (124.5 s).
+ * Every cut sits on the voiceover, video/public/vo/balcon-vo-v2.mp3 (125.75 s).
  * The times below come from word timings of the recording (speech to text
  * with word timestamps, checked against the pauses in the audio).
  * To retime after a new take, change these numbers only.
@@ -10,8 +10,8 @@
 export const FPS = 30;
 export const s = (sec: number) => Math.round(sec * FPS);
 
-export const VO_FILE = "vo/balcon-vo.mp3";
-export const VO_LENGTH = 124.52;
+export const VO_FILE = "vo/balcon-vo-v2.mp3";
+export const VO_LENGTH = 125.75;
 /** The final mark holds this long after the voice ends. */
 export const HOLD = 1.5;
 export const TOTAL = VO_LENGTH + HOLD;
@@ -46,9 +46,9 @@ export const CUE = {
   tellsHeir: 49.95,
   nothingMoves: 52.35,
   comeBack: 55.0,
-  // Your heir opens the Concordium ID app...
+  // Your heir opens the Concordium Wallet app...
   proof: 59.55,
-  approves: 62.1,
+  approves: 61.95,
   compares: 64.55,
   differs: 67.95,
   // When the waiting period ends...
@@ -64,16 +64,16 @@ export const CUE = {
   // Concordium ID, Sponsored transactions, x402, Agent Registry.
   beatId: 92.45,
   idProof: 94.2,
-  beatSponsored: 98.85,
-  fees: 101.1,
-  beatX402: 106.3,
-  x402Fee: 108.15,
-  beatRegistry: 113.75,
-  listed: 115.7,
-  verified: 118.0,
+  beatSponsored: 100.15,
+  fees: 102.3,
+  beatX402: 107.7,
+  x402Fee: 109.85,
+  beatRegistry: 114.85,
+  listed: 116.8,
+  verified: 119.2,
   // Balcon. Everything you leave reaches the right person.
-  balcon: 120.5,
-  line: 121.8,
+  balcon: 121.8,
+  line: 122.85,
 } as const;
 
 export const CHAPTERS = [
@@ -89,9 +89,9 @@ export const VOICEOVER = [
   { at: CUE.starts, text: "Balcon starts with you. Add each valuable, the person it's for, and a note sealed in your browser. You name your heir by their ID document number and confirm it before you save." },
   { at: CUE.checkIn, text: "Then you check in. One tap, signed by a key that never leaves your phone. Balcon reminds you on Telegram before each deadline." },
   { at: CUE.stop, text: "If the check-ins stop, Balcon opens the claims on its own and tells your heir on Telegram. Nothing moves yet. The waiting period you chose gives you time to come back." },
-  { at: CUE.proof, text: "Your heir opens the Concordium ID app and approves one proof. Balcon compares the document number with your record. If it differs, nothing is handed over." },
+  { at: CUE.proof, text: "Your heir opens the Concordium Wallet app and approves one proof. Balcon compares the document number with your record. If it differs, nothing is handed over." },
   { at: CUE.waitEnds, text: "When the waiting period ends, the contract releases the valuable to your heir's own account. Then the handover plan opens, with your note and the steps to collect what's held elsewhere." },
   { at: CUE.records, text: "Each step leaves a record on the Concordium testnet, from the claim to the release. Anyone can look them up." },
-  { at: CUE.beatId, text: "Concordium ID. A zero-knowledge proof that shows Balcon only the document number. Sponsored transactions. Balcon pays the network fees, so you never need CCD to check in. x402. The setup and yearly fee, paid in CCD in one transfer. And the Agent Registry, where Balcon's executor is listed and marked verified." },
+  { at: CUE.beatId, text: "Concordium ID. A zero-knowledge proof that shows Balcon only the document number and the account to pay. Sponsored transactions. Balcon pays the network fees, so you never need CCD to check in. x402. The setup and yearly fee, paid in CCD in one transfer. And the Agent Registry, where Balcon's executor is listed and marked verified." },
   { at: CUE.balcon, text: "Balcon. Everything you leave reaches the right person." },
 ] as const;

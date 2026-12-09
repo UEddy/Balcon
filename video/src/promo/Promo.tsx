@@ -7,7 +7,7 @@ import { Drawer, Gold, Key, Locked, PhoneShape, Piece } from "./CutPaper";
 import { DOC_MASKED, RUN } from "./data";
 import { ChapterBar, clamp, ease, Kicker, Kinetic, Mark, Stage, T } from "./parts";
 import { typed, type Snap } from "./Screen";
-import { Clock, Desktop, Mobile, PhoneShot } from "./Shots";
+import { Clock, Desktop, Mobile, PhoneClip, PhoneShot } from "./Shots";
 import { TELEGRAM } from "./telegram";
 import { Caption, RealWallet } from "./Wallet";
 import { CUE, FPS, s, TOTAL, VO_FILE } from "./timeline";
@@ -21,12 +21,7 @@ import clockUrgent from "./screens/clock-urgent.json";
 import clockOverdue from "./screens/clock-overdue.json";
 import clockOpen from "./screens/clock-open.json";
 import heirOpen from "./screens/heir-open.json";
-import heirPair from "./screens/heir-pair.json";
-import heirWaiting from "./screens/heir-waiting.json";
-import heirClaimed from "./screens/heir-claimed.json";
-import heirNoMatch from "./screens/heir-nomatch.json";
 import heirReleased from "./screens/heir-released.json";
-import heirPlan from "./screens/heir-plan.json";
 
 const L = COPY.landing;
 const APP = "trybalcon.vercel.app/app";
@@ -286,35 +281,39 @@ function Waiting() {
   );
 }
 
+/** The heir's side, from the real testnet runs on a phone (document number masked). */
+function Real({ src, position, drift, label, line, at = 0.5 }: { src: string; position?: string; drift?: number; label: string; line: string; at?: number }) {
+  return (
+    <Stage>
+      <div style={{ position: "absolute", inset: 0, translate: "-420px 0" }}>
+        <PhoneClip src={src} position={position} drift={drift} />
+      </div>
+      <Caption at={at} label={label} style={{ left: 1010, top: 380 }}>
+        {line}
+      </Caption>
+    </Stage>
+  );
+}
+
 function Proof() {
   const c = CUE;
   const matched = c.compares + 1.9;
   return (
     <>
       <Shot name="proof" from={c.proof} to={c.approves}>
-        <Stage>
-          <Desktop snap={heirPair as Snap} url={HEIR} scroll={[{ t: 0, y: 700 }]} cam={[{ t: 0, s: 1.15, x: 520, y: 1150 }, { t: 2.2, s: 1.4, x: 420, y: 1150 }]} />
-        </Stage>
+        <Real src="rec/heir-claim.mp4" label="Heir, on a phone" line="Claim this valuable" />
       </Shot>
       <Shot name="approves" from={c.approves} to={c.compares}>
-        <Stage>
-          <Desktop snap={heirWaiting as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.3, x: 520, y: 1105 }, { t: 2.2, s: 1.45, x: 520, y: 1105 }]} />
-        </Stage>
+        <Real src="rec/heir-approve.mp4" position="center" label="Concordium Wallet" line="One proof: the document number" at={0.3} />
       </Shot>
       <Shot name="compares" from={c.compares} to={matched}>
-        <Stage>
-          <Desktop snap={heirWaiting as Snap} url={HEIR} cam={[{ t: 0, s: 1.35, x: 520, y: 262 }, { t: 1.8, s: 1.5, x: 520, y: 262 }]} />
-        </Stage>
+        <Real src="rec/heir-checking.mp4" label="Balcon" line="Checks it against your record" at={0.2} />
       </Shot>
       <Shot name="matched" from={matched} to={c.differs}>
-        <Stage>
-          <Desktop snap={heirClaimed as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.4, x: 600, y: 1110 }]} />
-        </Stage>
+        <Real src="rec/heir-confirmed.jpg" drift={0.02} label="It matches" line="Claim confirmed, on-chain" at={0.1} />
       </Shot>
       <Shot name="differs" from={c.differs} to={c.waitEnds}>
-        <Stage>
-          <Desktop snap={heirNoMatch as Snap} url={HEIR} scroll={[{ t: 0, y: 760 }]} cam={[{ t: 0, s: 1.3, x: 520, y: 1142 }, { t: 2.4, s: 1.6, x: 520, y: 1142 }]} />
-        </Stage>
+        <Real src="rec/heir-nomatch.mp4" label="If it differs" line="Nothing is handed over" at={0.6} />
       </Shot>
     </>
   );
@@ -323,7 +322,6 @@ function Proof() {
 function Handover() {
   const c = CUE;
   const note = c.planNote - c.plan;
-  const steps = c.planSteps - c.plan;
   return (
     <>
       <Shot name="waitEnds" from={c.waitEnds} to={c.release}>
@@ -337,21 +335,7 @@ function Handover() {
         </Stage>
       </Shot>
       <Shot name="plan" from={c.plan} to={c.records}>
-        <Stage>
-          <Desktop
-            snap={heirPlan as Snap}
-            url={HEIR}
-            scroll={[{ t: 0, y: 1080 }]}
-            cam={[
-              { t: 0, s: 1.2, x: 600, y: 1300 },
-              { t: note - 0.5, s: 1.2, x: 600, y: 1300 },
-              { t: note, s: 1.55, x: 520, y: 1232 },
-              { t: steps + 0.1, s: 1.5, x: 520, y: 1300 },
-              { t: steps + 2.2, s: 1.5, x: 520, y: 1300 },
-              { t: steps + 3.4, s: 1.3, x: 560, y: 1440 },
-            ]}
-          />
-        </Stage>
+        <Real src="rec/heir-plan.png" drift={0.025} label="Handover plan" line="Your note, then the steps" at={note} />
       </Shot>
     </>
   );
@@ -478,7 +462,7 @@ export function Promo() {
         <Records />
       </Shot>
       <Shot name="concordiumId" from={c.beatId} to={c.beatSponsored}>
-        <Component name="Concordium ID" what="A zero-knowledge proof" whatAt={c.idProof - c.beatId} detail={`Balcon sees only the document number ${DOC_MASKED}`} />
+        <Component name="Concordium ID" what="A zero-knowledge proof" whatAt={c.idProof - c.beatId} detail={`Balcon sees only the document number ${DOC_MASKED} and the account to pay`} />
       </Shot>
       <Shot name="sponsored" from={c.beatSponsored} to={c.beatX402}>
         <Component name="Sponsored transactions" what="Balcon pays the network fees" whatAt={c.fees - c.beatSponsored} detail="No CCD needed to check in" />
