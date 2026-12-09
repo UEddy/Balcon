@@ -27,7 +27,7 @@ import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
-import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen } from "./autoOpen.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
@@ -371,6 +371,18 @@ async function main(): Promise<void> {
         readEstate: (e) => chain.readEstate(e),
         executor: AccountAddress.toBase58(executor.address),
         ping: (e) => chain.executorPing(e),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+      // Run by an owner's backup executor with the estate's escrowed salts, this backend takes over once Balcon has gone quiet.
+      await takeOverWhenQuiet({
+        estates: () => store.knownEstates(),
+        isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
+        readEstate: (e) => chain.readEstate(e),
+        executor: AccountAddress.toBase58(executor.address),
+        takeOver: (e) => chain.takeOver(e),
+        watch: (e) => store.watch(e),
+        logAction: (e) => store.logAction(e),
         log: (line) => console.log(line),
         now: Date.now,
       });

@@ -226,7 +226,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         estate_index TEXT,
         estate_subindex TEXT,
         item_id INTEGER,
-        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status', 'liveness-decision')),
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status', 'liveness-decision', 'take-over')),
         output_hash TEXT NOT NULL,
         wording TEXT NOT NULL,
         model TEXT,
@@ -238,7 +238,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db.exec(`CREATE TABLE agent_log ${table};`);
       return;
     }
-    if (existing.includes("'liveness-decision'")) return;
+    if (existing.includes("'take-over'")) return;
     this.db.exec(`
       BEGIN;
       CREATE TABLE agent_log_next ${table};
@@ -273,6 +273,23 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       commitment: new Uint8Array(r.commitment),
       salt: new Uint8Array(r.salt),
     }));
+  }
+
+  /** Every salt held for one estate, for the backup's salt escrow. */
+  secretsOf(estate: EstateRef): { commitment: Uint8Array; salt: Uint8Array; attribute: CommittedAttribute }[] {
+    const rows = this.db
+      .prepare("SELECT commitment, salt, attribute FROM nominee_secret WHERE estate_index = ? AND estate_subindex = ?")
+      .all(String(estate.index), String(estate.subindex)) as { commitment: Uint8Array; salt: Uint8Array; attribute: string }[];
+    return rows
+      .filter((r) => (COMMITTED_ATTRIBUTES as readonly string[]).includes(r.attribute))
+      .map((r) => ({ commitment: new Uint8Array(r.commitment), salt: new Uint8Array(r.salt), attribute: r.attribute as CommittedAttribute }));
+  }
+
+  /** Stores an escrowed salt; one already held for that commitment is kept. */
+  putEscrowedSecret(estate: EstateRef, commitment: Uint8Array, secret: NomineeSecret): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO nominee_secret VALUES (?, ?, ?, ?, ?)")
+      .run(String(estate.index), String(estate.subindex), commitment, secret.salt, secret.attribute);
   }
 
   addPasskey(c: WebAuthnCredential & { account: string }): void {

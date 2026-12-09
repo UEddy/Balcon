@@ -109,3 +109,54 @@ export async function pingWhileOpen(d: PingDeps): Promise<{ estate: EstateRef; t
   }
   return sent;
 }
+
+/** The contract's rule: the backup may take over after this many waiting periods without a sign of life from the executor. */
+export const TAKEOVER_PERIODS = 4;
+
+export interface TakeOverDeps {
+  estates(): EstateRef[];
+  isBalconEstate(estate: EstateRef): Promise<boolean>;
+  readEstate(estate: EstateRef): Promise<EstateView>;
+  /** This backend's executor account, base58. */
+  executor: string;
+  /** Sends takeOver from this backend's account (fee reserved against the daily cap). */
+  takeOver(estate: EstateRef): Promise<string>;
+  /** Starts watching the estate so attested valuables are released on time. */
+  watch(estate: EstateRef): void;
+  logAction(e: ActionEntry): void;
+  log(line: string): void;
+  now(): number;
+}
+
+/** The SHA-256 the action log keeps for a takeover. */
+export function takeOverHash(estate: EstateRef, quietSince: number, txHash: string): string {
+  return createHash("sha256").update(JSON.stringify({ takeOver: name(estate), quietSince, tx: txHash })).digest("hex");
+}
+
+/**
+ * The other side of the ping: when this backend is run by an owner's backup
+ * executor (a notary, say) and holds the estate's escrowed salts, it takes
+ * the executor's place once the contract allows it, then checks heirs' proofs
+ * and confirms claims through the same pipeline Balcon uses.
+ */
+export async function takeOverWhenQuiet(d: TakeOverDeps): Promise<{ estate: EstateRef; txHash: string }[]> {
+  const taken: { estate: EstateRef; txHash: string }[] = [];
+  for (const estate of d.estates()) {
+    try {
+      if (!(await d.isBalconEstate(estate))) continue;
+      const view = await d.readEstate(estate);
+      if (view.status.kind !== "Challenge" || view.executorSeen === undefined || !view.backupExecutor) continue;
+      if (AccountAddress.toBase58(view.backupExecutor) !== d.executor) continue;
+      const quietSince = Math.max(view.status.since.getTime(), view.executorSeen.getTime());
+      if (d.now() <= quietSince + TAKEOVER_PERIODS * Number(view.challengePeriodMs) + OPEN_MARGIN_MS) continue;
+      const txHash = await d.takeOver(estate);
+      d.watch(estate);
+      d.logAction({ estate, action: "take-over", outputHash: takeOverHash(estate, quietSince, txHash), wording: "rule", model: null, at: d.now() });
+      d.log(`took over ${name(estate)} as backup executor after the executor went quiet: ${txHash}`);
+      taken.push({ estate, txHash });
+    } catch (e) {
+      d.log(`take-over on ${name(estate)} failed: ${(e as Error).message}`);
+    }
+  }
+  return taken;
+}
