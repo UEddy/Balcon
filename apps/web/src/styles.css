@@ -3532,3 +3532,21 @@ ol.draft-items button {
   opacity: 1;
   font-weight: 600;
 }
+
+.first-time {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.first-time summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.first-time ol {
+  margin: 8px 0 0;
+  padding-left: 1.25rem;
+}
+.first-time li {
+  margin: 6px 0;
+}

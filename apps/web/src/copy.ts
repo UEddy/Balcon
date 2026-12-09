@@ -206,6 +206,16 @@ export const COPY = {
     clear: "Clear log",
   },
   disconnect: "Disconnect",
+  firstTime: {
+    title: "First time? What you need, once",
+    lead: "You prove who you are with the Concordium Wallet app on your phone. Setting it up is a one-time job, best done now rather than on a hard day.",
+    steps: [
+      { text: "Install the Concordium Wallet app on your phone and open it.", link: "https://docs.concordium.com/en/mainnet/docs/guides/setup-concordium-wallet.html", linkText: "How to set it up" },
+      { text: "Create an identity: choose an identity provider in the app, which checks your ID document. Use the document whose number the person who named you knows. The provider's check is the slow part; on testnet it answers in minutes.", link: "https://docs.concordium.com/en/mainnet/docs/guides/create-identity.html", linkText: "How to create an identity" },
+      { text: "Create an account from that identity. Anything left to you is paid into it.", link: "https://docs.concordium.com/en/mainnet/docs/guides/create-account.html", linkText: "How to create an account" },
+      { text: "Come back to this page, connect the app below, and press Check my ID works now. If it matches, you are ready, and nothing more is needed until the day it is." },
+    ],
+  },
   ready: {
     button: "Check my ID works now",
     help: "Nothing happens to this valuable. You prove your ID once, so you know it will work if it is ever needed. Connect the Concordium Wallet app below first.",
