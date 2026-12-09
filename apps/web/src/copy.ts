@@ -227,7 +227,7 @@ export const COPY = {
   ready: {
     button: "Check my ID works now",
     help: "Nothing happens to this valuable. You prove your ID once, so you know it will work if it is ever needed. Connect the Concordium Wallet app below first.",
-    ok: (account: string) => `Your ID matches. You're ready. If this valuable is ever handed over, it will be paid to ${account}, the account behind your proof.`,
+    ok: (account: string) => `Your ID matches. You're ready. If this valuable is ever handed over, it goes to ${account}, the account behind your proof.`,
   },
   decline: {
     button: "Decline",

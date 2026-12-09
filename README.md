@@ -140,7 +140,7 @@ Each phase starts when the one before it is done; the dates are targets.
 
 ## Fees: x402 on Concordium
 
-Pricing per owner account: a one-time setup fee of 1,000 CCD and a yearly fee of 500 CCD. The first payment is one transfer of both, 1,500 CCD (about $5 at the time of writing); renewals are the yearly fee only, and each adds one year from the later of today or the current end date. The CCD amounts are re-set as CCD moves; mainnet will charge in a stablecoin. The amounts are `BALCON_SETUP_FEE_MICROCCD` and `BALCON_YEARLY_FEE_MICROCCD` on the backend.
+Pricing per owner account: a one-time setup fee of 1,000 CCD and a yearly fee of 500 CCD. The first payment is one transfer of both, 1,500 CCD (about 3 euro at the CCD price used in `docs/go-live.md`); renewals are the yearly fee only, and each adds one year from the later of today or the current end date. The CCD amounts are re-set as CCD moves; mainnet will charge in a stablecoin. The amounts are `BALCON_SETUP_FEE_MICROCCD` and `BALCON_YEARLY_FEE_MICROCCD` on the backend.
 
 - **Setup fee, once:** the executor's setup and the on-chain fees it pays for your heirs' claims, attestations and releases.
 - **Yearly fee:** Balcon pays the fees for your edits and check-ins, and the executor watches your check-ins.
