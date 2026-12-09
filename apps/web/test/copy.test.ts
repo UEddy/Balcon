@@ -105,9 +105,9 @@ describe("judges page evidence", () => {
     const names = COPY.judges.components.map(([name]) => name);
     const recorded = new Set(RUN.map((r) => r.ref));
     expect(COMPONENT_RUN[names.indexOf("Sponsored transactions")]).toEqual(["R4", "R5"]);
-    expect(COMPONENT_RUN[names.indexOf("register_data")]).toEqual(["R9a", "R9b"]);
+    expect(COMPONENT_RUN[names.indexOf("register_data")]).toEqual(["R9b"]);
     expect(COMPONENT_RUN[names.indexOf("x402 payments in CCD with a memo")]).toEqual(["R2", "R21"]);
     expect(COMPONENT_RUN[names.indexOf("Agent Registry (CIS-8004) and Agent Card")]).toEqual(["R19", "R20", "R21"]);
-    for (const refs of COMPONENT_RUN) for (const r of refs) if (r !== "R9a") expect(recorded.has(r)).toBe(true);
+    for (const refs of COMPONENT_RUN) for (const r of refs) expect(recorded.has(r)).toBe(true);
   });
 });

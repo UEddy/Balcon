@@ -65,11 +65,11 @@ The valuables contract of this run: [`<13345,0>`](https://testnet.ccdscan.io/?dc
 | 8 | 07:00:10 | The backup, now the executor, attested the heir (`attestClaim`) | Backup | `568397f7322e6a7864eb78769ccec065240de5e2871a0643e7803c26e9563665` |
 | 9 | 07:01:33 | After the waiting period, released: 5 CCD paid to the heir's account `4Hy22umgt8oedZuXvUABzBeJRvkj8X5mtrBJ4czqmqn3TSif78` | Heir | `2d12c88ad4530e7dfb1fc41ba896a79410760e74d3ced3c3562f1487e27afc76` |
 
-Not in this run: the salt escrow (`saltEscrow.js`) and the backup's own agent calling `takeOver`; both are tested in code (`services/backend/test/escrow.test.ts`, `autoOpen.test.ts`). An earlier attempt created contract 13344 and stopped on a bug in the script before any other transaction; it holds nothing.
+Not in this run: the salt escrow (`saltEscrow.js`), tested in code (`services/backend/test/escrow.test.ts`), and the backup's own agent calling `takeOver`, which run 6 shows with Balcon's live agent as the backup. An earlier attempt created contract 13344 and stopped on a bug in the script before any other transaction; it holds nothing.
 
 ## Run 4: another agent asks Balcon, and pays over x402
 
-9 Dec 2026, against the live site and backend. A throwaway testnet account registered a demo caller agent in the Agent Registry, with its own Agent Card ([`docs/a2a-caller/agent-card.json`](a2a-caller/agent-card.json), served from a pinned commit) and its own Verified by Concordium badge `JyP9UhVt9th1697QYLXzF` (agent 2091; `GET https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9UhVt9th1697QYLXzF` answers `badge_valid: true`). It then called Balcon's claim-status skill (docs/a2a.md) for contract 13329, the way `services/backend/src/a2aDemo.ts` does, through Concordium's testnet wallet-proxy instead of a gRPC node.
+9 Dec 2026, against the live site and backend. The caller is not an independent operator: its account `38d7gA2HSPsfZpvhyvi7HVY8aK9d8Sshjkk59apvDPMhHkEwzG` is the team's own testnet account, the one that deployed the current module. It registered a demo caller agent in the Agent Registry, with its own Agent Card ([`docs/a2a-caller/agent-card.json`](a2a-caller/agent-card.json), served from a pinned commit) and its own Verified by Concordium badge `JyP9UhVt9th1697QYLXzF` (agent 2091; `GET https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9UhVt9th1697QYLXzF` answers `badge_valid: true`). It then called Balcon's claim-status skill (docs/a2a.md) for contract 13329, the way `services/backend/src/a2aDemo.ts` does, through Concordium's testnet wallet-proxy instead of a gRPC node.
 
 | # | Time (UTC) | Step | Who | Transaction |
 | --- | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ With that payment Balcon answered `200`: claims `open`, valuable 0 `released`, v
 
 ## Run 5: the agent decides when to open claims
 
-9 Dec 2026, against the live site and backend, with Balcon's own executor and its language model (`openai/gpt-oss-120b` on Groq). The owner from run 2 created contract [`<13346,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13346&dcontractAddressSubIndex=0) with Balcon as executor, check-in every 8 minutes and a waiting period of 2 minutes, so the agent may allow at most 2 minutes of grace after the deadline. After saving a valuable the owner signed one ordinary transfer, which is not a check-in, and then missed the deadline. Times are when each transaction was read back finalized, or the log row's own time.
+9 Dec 2026, against the live site and backend, with Balcon's own executor and its language model (`openai/gpt-oss-120b` on Groq). Contract 13346 was created from the first module `ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f`, not the current one: the live backend still named that module when this run started. The open-or-grace decision is in the backend, not the contract, so it is the same on both. The owner from run 2 created contract [`<13346,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13346&dcontractAddressSubIndex=0) with Balcon as executor, check-in every 8 minutes and a waiting period of 2 minutes, so the agent may allow at most 2 minutes of grace after the deadline. After saving a valuable the owner signed one ordinary transfer, which is not a check-in, and then missed the deadline. Times are when each transaction was read back finalized, or the log row's own time.
 
 | # | Time (UTC) | Step | Who | Transaction or log row |
 | --- | --- | --- | --- | --- |
@@ -93,5 +93,30 @@ With that payment Balcon answered `200`: claims `open`, valuable 0 `released`, v
 | 6 | 07:32:55 | **Grace** again (1.38 minutes overdue, 0.62 left, third look) | Balcon's agent | log row 8 |
 | 7 | 07:33:53 | The most grace the code allows ran out: claims opened by rule (`openChallenge`) | Balcon's agent | `85eb0c2f430a80e8cd897c04031424ae4e06359d8e8454825eb16acc044d91c6`, log row 9 |
 | 8 | 07:34:31 | The owner checked in during the waiting period: every claim cancelled | Owner | `3f96f0cd6078352afdf84aada81ff315baacd2d165d2b580f7efc2ae9b3e312d` |
+| 9 | 07:42:49 | The owner then missed the next deadline with no sign of life since checking in. The model decided **open** at once, without waiting for the grace it could still give (0.21 minutes overdue, 1.79 left): "No on-chain activity and no telegram warning, so open claims." | Balcon's agent | log row 10 (`open-decision`) |
+| 10 | 07:42:53 | Claims opened (`openChallenge`) | Balcon's agent | `127c5744773a5dfbe84d60f831b166ea1a0573753abce6ddae9f5439550202d3`, log row 11 |
 
-Each decision's record (inputs, action, reason, model) is served with the log, `GET https://trybalcon.vercel.app/api/agent/log?from=6`, and hashes to the row's output hash. Log rows 5 to 9 are anchored on-chain with the next daily `register_data` anchor (`GET /api/agent/log/anchors`); the 9 Dec anchor covers rows up to 4.
+Each decision's record (inputs, action, reason, model) is served with the log, `GET https://trybalcon.vercel.app/api/agent/log?from=6`, and hashes to the row's output hash. Log rows 5 to 11 are anchored on-chain with the next daily `register_data` anchor (`GET /api/agent/log/anchors`); the 9 Dec anchor covers rows up to 4. In both decisions the model chose what the fixed rule would have chosen (grace only if the owner signed on-chain since checking in); the run shows the model deciding within its bounds, not the model overruling the rule.
+
+Log row 4 (`open-claims` on contract 13334) is from a contract set up on 8 Dec for an heir claim through the Concordium Wallet app: its deadline passed and Balcon's agent opened claims on 9 Dec. That wallet claim is not recorded yet.
+
+## Run 6: Balcon's own agent takes over as backup, checks a real proof and releases
+
+9 Dec 2026, on the current module `e26c71e7fadda0cc970b7df1b509921bd4c0ad3ccf444a9be5b0ec76c93a1acc`, against the live site and backend, which by then named that module (`GET /api/config`). Here Balcon plays the other side of run 3: the owner from run 2 made a stand-in account the executor and named Balcon's live executor `4rEDDR5GGbEbZu5x4PcW6ZYrHtK7rCB5mXLqRpaQeVHWHwQhSU` as the backup. Check-in every 2 minutes, waiting period 1 minute. The owner saved the valuable through Balcon's API with their passkey, so Balcon held the heir's salt from the start; the salt escrow between two backends (`saltEscrow.js`) is still tested only in code. No script sent Balcon's transactions: its agent loop did, on its own timer.
+
+| # | Time (UTC) | Step | Who | Transaction or log row |
+| --- | --- | --- | --- | --- |
+| 1 | 07:52:51 | Valuables contract created, number [13347](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13347&dcontractAddressSubIndex=0), from module `e26c71e7…`, executor the stand-in `4DksPUiU89uCwf9C7mxSwLkbKD2HAFeBcLRmC3sozCjtQi6Ldx` | Owner | `bff31685017fb0dfadddb039f38c8c00ce3584247a7e61f0e613e2df5462ddf0` |
+| 2 | 07:53 | Balcon named as backup executor (`setExecutors`) | Owner | `3f343657e2322a89afefde0cc11153b9114acf7a3905d02799337fa67b0e9ec9` |
+| 3 | 07:53 | 5 CCD saved for the heir, salt and sealed note through Balcon's API | Owner | `10579c65a4ef837876b614f37d6704c979d5be0136839d274da50014d3763b7a` |
+| 4 | 07:55:04 | Deadline passed: claims opened (`openChallenge`) | Stand-in executor | `468095c7bcf615f1dd1150c1e9effe62fec5ab431540878dd10673200d0ffefc` |
+| 5 | 07:55:22 | The stand-in's last sign of life (`executorPing`); after this it sends nothing | Stand-in executor | `13213b3596cb7bfb345173ab2e3acbdee4958df2dbeed7d30f6fd59b40a62d53` |
+| 6 | 07:59:53 | Four waiting periods of silence: Balcon's agent took over by itself (`takeOver`, `takeOverWhenQuiet`) | Balcon's agent | `aaa40c1fd47dad47a507433198932f275efc9766c6d7ef866777a4d2f3fb5b23`, log row 12 (`take-over`) |
+| 7 | 08:00:31 | The heir asked to claim; Balcon anchored the proof request (`register_data`) | Balcon | `2b6f42d129ca6fedc026c457791a28f21f1becd282d0177c7df6d3275c17fbb0` |
+| 8 | 08:00:39 | Balcon checked the heir's verifiable presentation V1 against the salted commitment and anchored the audit record | Balcon | `608c257865ade6204ae1ce6f7862e3104582d2d63913047e3155eee52f7f68c8` |
+| 9 | 08:00:45 | Balcon, now the executor, attested the heir (`attestClaim`) | Balcon | `a04d7271edc0880748e28ead198f9af32eaedbf303b1fc55c7dcd5e9c88eeb0b` |
+| 10 | 08:01:53 | After the waiting period Balcon released 5 CCD to the heir's account `4Hy22umgt8oedZuXvUABzBeJRvkj8X5mtrBJ4czqmqn3TSif78` | Balcon's agent | `39fa88d0d7b2146129ab4d174f8bcb635bf59da3d12592c97b87fd1629dca3ac` |
+
+The heir's presentation was built from the heir's testnet credential with `@concordium/web-sdk` by a script kept outside the repository, as in run 2, not by the Concordium Wallet app.
+
+One fault showed: six seconds after the release, Balcon's agent sent an `executorPing` that the contract refused with -6 (`WrongStatus`), because the release had just settled the contract (`8b31e87ce2e5c8eaf7fa1f2baf1934755d7fe5560433bdc485fe64920ca3245a`, a fee of 5.89 CCD). The ping loop had read the contract before the release finalized. The fix: the agent now simulates each `executorPing` and `takeOver` on the last finalized block first, in the same queue as its other transactions, and sends nothing the contract would refuse (`services/backend/src/node.ts`). The fix needs the backend redeployed to take effect live.
