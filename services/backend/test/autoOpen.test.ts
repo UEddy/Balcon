@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
 import { openOverdue, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
@@ -66,6 +67,11 @@ describe("the agent opens claims on its own", () => {
     expect(t.store.watched()).toEqual([ESTATE]);
     expect(t.store.openedClaims(ESTATE, lastCheckin + INTERVAL)).toBe("cc".repeat(32));
     expect(t.store.agentLog().map((r) => r.action)).toEqual(["open-claims"]);
+    // The row publishes what its output hash covers, so a reader can tie it to the transaction.
+    const [row] = t.store.agentLogEntries(1, 10);
+    const detail = JSON.parse(row!.detail!) as { tx: string; deadline: number };
+    expect(detail).toMatchObject({ tx: "cc".repeat(32), deadline: lastCheckin + INTERVAL });
+    expect(createHash("sha256").update(row!.detail!).digest("hex")).toBe((JSON.parse(row!.record) as { output: string }).output);
   });
 
   it("never opens before the deadline, nor within the margin after it", async () => {

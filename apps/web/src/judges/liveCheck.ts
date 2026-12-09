@@ -9,7 +9,18 @@
 export const WALLET_PROXY = "https://wallet-proxy.testnet.concordium.com";
 export const BADGE_CHECK = "https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9XQ1VyQ8dYhJ51Hg2x";
 /** The recorded runs' contracts, as in docs/testnet-run.md. */
-export const RUN_CONTRACTS = [13329, 13345, 13347, 13348, 13350] as const;
+export const RUN_CONTRACTS = [13329, 13345, 13346, 13347, 13348, 13349, 13350, 13334] as const;
+/** Which run each contract belongs to, for its label. */
+export const RUN_OF: Record<number, string> = {
+  13329: "run 2",
+  13345: "run 3",
+  13346: "run 5",
+  13347: "run 6",
+  13348: "runs 7 and 8",
+  13349: "run 9",
+  13350: "run 10",
+  13334: "run 11",
+};
 
 export interface LogEntry {
   seq: number;
@@ -113,6 +124,45 @@ export async function checkAnchors(fetchFn: Fetch, anchors: LogAnchor[]): Promis
     }
   }
   return { ok: failed.length === 0, checked: anchors.length, failed };
+}
+
+export interface AgentTx {
+  seq: number;
+  kind: "open-claims" | "take-over";
+  contract: number;
+  tx: string;
+}
+
+/** The agent's own contract calls whose log rows publish their record, newest first. */
+export function agentTxs(entries: LogEntry[]): AgentTx[] {
+  const out: AgentTx[] = [];
+  for (const e of entries) {
+    if (e.detail === null) continue;
+    const action = (JSON.parse(e.record) as { action: string }).action;
+    if (action !== "open-claims" && action !== "take-over") continue;
+    const d = JSON.parse(e.detail) as { openClaims?: string; takeOver?: string; tx: string };
+    const m = /^<(\d+),\d+>$/.exec(d.openClaims ?? d.takeOver ?? "");
+    if (m) out.push({ seq: e.seq, kind: action, contract: Number(m[1]), tx: d.tx });
+  }
+  return out.reverse();
+}
+
+/**
+ * Reads the transaction a log row names from testnet itself: it must be finalized, successful,
+ * sent by Balcon's executor, and call that entrypoint on that contract.
+ */
+export async function checkAgentTx(fetchFn: Fetch, t: AgentTx, executor: string): Promise<boolean> {
+  const s = await getJson<{ status?: string; outcome?: string; sender?: string; trace?: { type?: string; address?: { index?: number }; receiveName?: string }[] }>(
+    fetchFn,
+    `${WALLET_PROXY}/v0/submissionStatus/${t.tx}`,
+  );
+  const entrypoint = t.kind === "open-claims" ? "balcon_estate.openChallenge" : "balcon_estate.takeOver";
+  return (
+    s.status === "finalized" &&
+    s.outcome === "success" &&
+    s.sender === executor &&
+    (s.trace ?? []).some((u) => u.type === "updated" && u.address?.index === t.contract && u.receiveName === entrypoint)
+  );
 }
 
 export async function checkBadge(fetchFn: Fetch): Promise<{ ok: boolean; cardSha256?: string; issues: string[] }> {

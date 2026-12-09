@@ -53,7 +53,12 @@ const name = (e: EstateRef) => `<${e.index},${e.subindex}>`;
 
 /** The SHA-256 the action log keeps for an opening: of the estate, the missed deadline and the transaction. */
 export function openedHash(estate: EstateRef, deadline: number, txHash: string): string {
-  return createHash("sha256").update(JSON.stringify({ openClaims: name(estate), deadline, tx: txHash })).digest("hex");
+  return createHash("sha256").update(openedDetail(estate, deadline, txHash)).digest("hex");
+}
+
+/** The record openedHash hashes, published with the log row so anyone can tie the row to its transaction. */
+export function openedDetail(estate: EstateRef, deadline: number, txHash: string): string {
+  return JSON.stringify({ openClaims: name(estate), deadline, tx: txHash });
 }
 
 /** One pass over every estate; returns what it opened. Never throws. */
@@ -75,7 +80,7 @@ export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef;
       const txHash = await d.open(estate);
       d.record(estate, deadline, txHash);
       d.watch(estate);
-      d.logAction({ estate, action: "open-claims", outputHash: openedHash(estate, deadline, txHash), wording: "rule", model: null, at: d.now() });
+      d.logAction({ estate, action: "open-claims", outputHash: openedHash(estate, deadline, txHash), detail: openedDetail(estate, deadline, txHash), wording: "rule", model: null, at: d.now() });
       d.log(`claims opened on ${name(estate)} after the check-in deadline passed: ${txHash}`);
       opened.push({ estate, txHash });
     } catch (e) {
@@ -145,7 +150,12 @@ export interface TakeOverDeps {
 
 /** The SHA-256 the action log keeps for a takeover. */
 export function takeOverHash(estate: EstateRef, quietSince: number, txHash: string): string {
-  return createHash("sha256").update(JSON.stringify({ takeOver: name(estate), quietSince, tx: txHash })).digest("hex");
+  return createHash("sha256").update(takeOverDetail(estate, quietSince, txHash)).digest("hex");
+}
+
+/** The record takeOverHash hashes, published with the log row. */
+export function takeOverDetail(estate: EstateRef, quietSince: number, txHash: string): string {
+  return JSON.stringify({ takeOver: name(estate), quietSince, tx: txHash });
 }
 
 /**
@@ -166,7 +176,7 @@ export async function takeOverWhenQuiet(d: TakeOverDeps): Promise<{ estate: Esta
       if (d.now() <= quietSince + TAKEOVER_PERIODS * Number(view.challengePeriodMs) + OPEN_MARGIN_MS) continue;
       const txHash = await d.takeOver(estate);
       d.watch(estate);
-      d.logAction({ estate, action: "take-over", outputHash: takeOverHash(estate, quietSince, txHash), wording: "rule", model: null, at: d.now() });
+      d.logAction({ estate, action: "take-over", outputHash: takeOverHash(estate, quietSince, txHash), detail: takeOverDetail(estate, quietSince, txHash), wording: "rule", model: null, at: d.now() });
       d.log(`took over ${name(estate)} as backup executor after the executor went quiet: ${txHash}`);
       taken.push({ estate, txHash });
     } catch (e) {

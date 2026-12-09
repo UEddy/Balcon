@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
+import { agentTxs, checkAgentTx, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -63,3 +63,27 @@ describe("Check it live: the chain and the registry", () => {
     expect(await checkBadge(json({ badge_valid: true, issues: [], checks: { hash_matches_on_chain: false } }))).toMatchObject({ ok: false, issues: ["hash_matches_on_chain"] });
   });
 });
+
+describe("the agent's own contract calls", () => {
+  const EXEC = "4rEDDR5GGbEbZu5x4PcW6ZYrHtK7rCB5mXLqRpaQeVHWHwQhSU";
+  const tx = "3f".repeat(32);
+  const entries: LogEntry[] = [
+    { seq: 1, record: JSON.stringify({ action: "open-claims" }), recordHash: "", chainHash: "", detail: null },
+    { seq: 2, record: JSON.stringify({ action: "open-claims" }), recordHash: "", chainHash: "", detail: JSON.stringify({ openClaims: "<13350,0>", deadline: 1, tx }) },
+  ];
+  const answer = (body: object) => async () => new Response(JSON.stringify(body), { status: 200 });
+  const good = { status: "finalized", outcome: "success", sender: EXEC, trace: [{ type: "updated", address: { index: 13350, subindex: 0 }, receiveName: "balcon_estate.openChallenge" }] };
+
+  it("reads the transaction from rows that publish it, skipping older rows that do not", () => {
+    expect(agentTxs(entries)).toEqual([{ seq: 2, kind: "open-claims", contract: 13350, tx }]);
+  });
+
+  it("passes only a finalized call of that entrypoint on that contract by Balcon's executor", async () => {
+    const [t] = agentTxs(entries);
+    expect(await checkAgentTx(answer(good), t!, EXEC)).toBe(true);
+    expect(await checkAgentTx(answer({ ...good, sender: "someone else" }), t!, EXEC)).toBe(false);
+    expect(await checkAgentTx(answer({ ...good, trace: [{ ...good.trace[0], address: { index: 1 } }] }), t!, EXEC)).toBe(false);
+    expect(await checkAgentTx(answer({ ...good, outcome: "reject" }), t!, EXEC)).toBe(false);
+  });
+});
+

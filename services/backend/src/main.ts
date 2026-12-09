@@ -14,6 +14,7 @@ import { LookupService } from "./lookup.js";
 import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
+import { currentRelease } from "./release.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount, txOutcome } from "./node.js";
 import { RateLimiter, checkHeartbeat, isBalconModule, planSponsorship } from "./sponsor.js";
 import { SETTLE_EVERY_MS, SpendCap, settleReservations } from "./spendCap.js";
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
   console.log("Balcon backend starting", describeConfig(config));
 
   const grpc = connectNode(config);
+  const release = currentRelease();
   const executor = signingAccount(config.BALCON_EXECUTOR_ACCOUNT, config.BALCON_EXECUTOR_KEY);
   const sponsorAccount = signingAccount(config.BALCON_SPONSOR_ACCOUNT, config.BALCON_SPONSOR_KEY);
   const store = new Store(config.BALCON_DB_PATH);
@@ -275,6 +277,7 @@ async function main(): Promise<void> {
         yearlyFeeMicroCcd: config.BALCON_YEARLY_FEE_MICROCCD.toString(),
         notesPublicKeyHex,
         telegramBot: bot ? (config.BALCON_TELEGRAM_BOT_USERNAME ?? null) : null,
+        release,
       }),
       estate: async (estate) => {
         if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return undefined;

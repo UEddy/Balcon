@@ -55,7 +55,7 @@ export interface AppDeps {
     submit(req: HeartbeatRequest): Promise<string>;
   };
   reads: {
-    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string; telegramBot?: string | null };
+    config(): { network: "testnet"; executor: string; moduleRef: string; setupFeeMicroCcd: string; yearlyFeeMicroCcd: string; notesPublicKeyHex: string; telegramBot?: string | null; release?: string | null };
     estate(estate: { index: bigint; subindex: bigint }): Promise<EstateJson | undefined>;
     tx(hashHex: string): Promise<TxJson>;
   };

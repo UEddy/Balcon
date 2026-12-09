@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { COPY } from "../copy";
-import { RUN_CONTRACTS, checkAnchors, checkBadge, checkLog, contractState, decisions, fetchLog, type ContractState, type Decision } from "./liveCheck";
+import { RUN_CONTRACTS, RUN_OF, agentTxs, checkAgentTx, checkAnchors, checkBadge, checkLog, contractState, decisions, fetchLog, type ContractState, type Decision } from "./liveCheck";
 
 const L = COPY.judges.live;
 
@@ -10,6 +10,8 @@ interface Result {
   log: Row;
   anchors: Row;
   badge: Row;
+  backend: Row;
+  agentTx?: Row;
   contracts: (ContractState | { index: number; error: true })[];
   decisions: Decision[];
 }
@@ -38,10 +40,12 @@ export function LiveCheck() {
 
   async function run() {
     setRunning(true);
-    const r: Result = { log: { state: "wait" }, anchors: { state: "wait" }, badge: { state: "wait" }, contracts: [], decisions: [] };
+    const r: Result = { log: { state: "wait" }, anchors: { state: "wait" }, badge: { state: "wait" }, backend: { state: "wait" }, contracts: [], decisions: [] };
     setResult({ ...r });
+    let txs: ReturnType<typeof agentTxs> = [];
     try {
       const { entries, anchors, genesis } = await fetchLog(fetchFn);
+      txs = agentTxs(entries).slice(0, 3);
       const c = await checkLog(entries, anchors, genesis);
       r.log = c.ok ? { state: "ok", text: L.logOk(c.rows, c.decisions) } : { state: "bad", text: L.logBad(c.seq, c.problem) };
       r.decisions = decisions(entries).slice(0, 4);
@@ -63,6 +67,22 @@ export function LiveCheck() {
       r.badge = { state: "bad", text: L.failed };
     }
     setResult({ ...r });
+    let executor = "";
+    try {
+      const c = (await (await fetchFn("/api/config")).json()) as { release?: string | null; executor?: string };
+      executor = c.executor ?? "";
+      r.backend = c.release ? { state: "ok", text: L.backendOk(c.release) } : { state: "bad", text: L.backendUnknown };
+    } catch {
+      r.backend = { state: "bad", text: L.failed };
+    }
+    if (txs.length > 0) {
+      r.agentTx = { state: "wait" };
+      setResult({ ...r });
+      const ok = await Promise.all(txs.map((t) => checkAgentTx(fetchFn, t, executor).catch(() => false)));
+      const bad = txs.filter((_, i) => !ok[i]).map((t) => t.seq);
+      r.agentTx = bad.length === 0 ? { state: "ok", text: L.agentTxOk(txs.length, txs.map((t) => `${t.contract} (row ${t.seq})`).join(", ")) } : { state: "bad", text: L.agentTxBad(bad.join(", ")) };
+    }
+    setResult({ ...r });
     r.contracts = await Promise.all(RUN_CONTRACTS.map((i) => contractState(fetchFn, i).catch(() => ({ index: i, error: true as const }))));
     setResult({ ...r });
     setRunning(false);
@@ -81,6 +101,8 @@ export function LiveCheck() {
             <Status title={L.logTitle} row={result.log} />
             <Status title={L.anchorsTitle} row={result.anchors} />
             <Status title={L.badgeTitle} row={result.badge} />
+            <Status title={L.backendTitle} row={result.backend} />
+            {result.agentTx && <Status title={L.agentTxTitle} row={result.agentTx} />}
           </ul>
           {result.decisions.length > 0 && (
             <div className="live-block">
@@ -104,7 +126,7 @@ export function LiveCheck() {
               <h3>{L.contractsTitle}</h3>
               <ul>
                 {result.contracts.map((c) => (
-                  <li key={c.index}>{"error" in c ? `${c.index}: ${L.failed}` : L.contract(c.index, c.status, c.released, c.items)}</li>
+                  <li key={c.index}>{"error" in c ? `${c.index} (${RUN_OF[c.index] ?? ""}): ${L.failed}` : L.contract(c.index, RUN_OF[c.index] ?? "", c.status, c.released, c.items)}</li>
                 ))}
               </ul>
             </div>
