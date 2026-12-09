@@ -656,6 +656,17 @@ export const COPY = {
       "It watches an owner's check-ins and, if they stop, releases each valuable only to the heir who proves their identity with Concordium ID.",
       "An heir without a claim number can prove their ID and Balcon looks for anything left to them. While the owner still checks in, the answer is always the same neutral line, so nobody can learn they were named.",
     ],
+    misbehaveTitle: "What if Balcon itself misbehaves?",
+    misbehaveLead: "Balcon checks the heir's ID and tells the contract who may be paid, so it is fair to ask what stops Balcon from paying the wrong person.",
+    misbehave: [
+      ["The owner can always stop it.", "One check-in cancels every open claim. Claims only open after the owner misses a check-in."],
+      ["Nothing is paid at once.", "Every claim waits out a waiting period the owner chose, and anyone can watch it on-chain."],
+      ["Every check leaves a public trace.", "Each proof check is recorded on Concordium, and the claim on the contract names that record."],
+      ["Balcon cannot pay itself or the owner.", "The contract refuses both."],
+      ["The AI never decides who is paid.", "It only times reminders and can delay opening claims, within a hard cap."],
+      ["Balcon can be replaced.", "A backup executor the owner names, such as a notary, takes over if Balcon goes quiet. Run 6 shows it on testnet."],
+      ["Still trusted today.", "Balcon's server holds the key that opens sealed notes. Moving it into separate custody comes before mainnet."],
+    ] as [string, string][],
     live: {
       title: "Check it live, with nothing to install",
       lead: "One button. Your browser reads Balcon's public action log, the Concordium testnet and the Agent Registry directly, and checks everything itself. It sends nothing and needs no wallet or account.",

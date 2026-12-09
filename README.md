@@ -6,10 +6,22 @@ Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/j
 
 **Checking it in 60 seconds:**
 
-1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser recomputes the agent's hash-chained action log, reads its anchors, the agent's own contract calls and the owner transactions behind its decisions from Concordium testnet, rebuilds the run contracts from their own events, runs the Agent Registry badge check, and shows which backend release is running. Nothing to install, no wallet.
-2. Read the agent's latest decisions there, each with the numbers it saw and its reason. Run 10 (`docs/testnet-run.md`) is the model giving a habitually late owner grace the fixed rule would not, within a hard cap.
-3. Run 11 is an heir claiming from the Concordium Wallet app on a phone: proof request, proof check, attestation and the 10 CCD release, each a testnet transaction listed with its hash.
-4. `docs/example-held-elsewhere.md` shows what that heir receives for a bank account abroad: the note, the plan and the letters, from run 12's real handover.
+1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser, not Balcon, checks the agent's record against Concordium testnet. No wallet needed.
+2. Read the agent's latest decisions there. Each shows what it saw, what it chose, and what the fixed rule would have chosen.
+3. Read run 11 in `docs/testnet-run.md`: an heir claims on a phone with the Concordium Wallet app and receives 10 CCD. Every step is a testnet transaction you can look up.
+4. Read `docs/example-held-elsewhere.md`: what that heir receives for a bank account abroad, from run 12.
+
+### What if Balcon itself misbehaves?
+
+Balcon checks the heir's ID and tells the contract who may be paid, so it is fair to ask what stops Balcon from paying the wrong person.
+
+- **The owner can always stop it.** One check-in cancels every open claim. Claims only open after the owner misses a check-in.
+- **Nothing is paid at once.** Every claim waits out a waiting period the owner chose before anything moves, and anyone can watch it on-chain.
+- **Every check leaves a public trace.** Each proof check is recorded on Concordium, and the claim on the contract names that record, so anyone can see which check a payout rests on.
+- **Balcon cannot pay itself or the owner.** The contract refuses both.
+- **The AI never decides who is paid.** It only times reminders and can delay opening claims, within a hard cap. Who is paid comes from the ID proof and the contract.
+- **Balcon can be replaced.** The owner can name a backup executor, such as a notary, who takes over if Balcon goes quiet (run 6 shows it on testnet).
+- **Still trusted today:** Balcon's server holds the key that opens sealed notes. Moving it into separate custody comes before mainnet (`docs/go-live.md`, which also has a threat table).
 
 The rest of this README is the reference: what each part does and the file it lives in.
 
