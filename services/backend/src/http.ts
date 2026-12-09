@@ -183,6 +183,18 @@ export function createApp(deps: AppDeps) {
     res.set("Cache-Control", "no-store").json(await deps.claims.completeReady(body.claimId, body.presentation));
   });
 
+  // Opening a claimed valuable from another browser: the heir proves their ID again and gets a new handover key.
+  app.post("/api/reopen/start", async (req, res) => {
+    const body = parse(StartClaimBody, req.body);
+    const r = await deps.claims.startClaim(body.estate, body.itemId, body.connectionId, "reopen");
+    res.set("Cache-Control", "no-store").json(wire({ claimId: r.claimId, request: r.request, anchorTx: r.anchorTx }));
+  });
+
+  app.post("/api/reopen/complete", async (req, res) => {
+    const body = parse(CompleteClaimBody, req.body);
+    res.set("Cache-Control", "no-store").json(await deps.claims.completeReopen(body.claimId, body.presentation));
+  });
+
   // Declining: the same ID proof as a claim, under its own request, so a claim's proof cannot decline.
   app.post("/api/declines/start", async (req, res) => {
     const body = parse(StartClaimBody, req.body);

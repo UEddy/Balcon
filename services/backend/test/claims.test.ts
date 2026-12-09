@@ -329,6 +329,37 @@ describe("ready check", () => {
   });
 });
 
+describe("reopen from another browser", () => {
+  const claimed = (heir = HEIR, released = true) =>
+    view({ status: { kind: "Settled" }, items: [item({ released, attestation: { heir, proofAnchor: new Uint8Array(32), at: new Date(NOW) } })] });
+
+  it("gives the attested heir a new handover key after the same proof, and changes nothing on-chain", async () => {
+    const { chain, calls } = fakeChain({ views: [claimed()] });
+    const issued: string[] = [];
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, (_e, id, heir) => (issued.push(`${id}:${heir}`), "ab".repeat(32)));
+    const started = await svc.startClaim(ESTATE, 0, "t", "reopen");
+    expect(calls.requests[0]).toMatchObject({ contextString: expect.stringContaining("Balcon reopen") });
+    expect(await svc.completeReopen(started.claimId, {})).toEqual({ reopened: true, account: AccountAddress.toBase58(HEIR), accessToken: "ab".repeat(32), requestAnchorTx: "11".repeat(32) });
+    expect(issued).toEqual([`0:${AccountAddress.toBase58(HEIR)}`]);
+    expect(calls.attest).toEqual([]);
+    expect(calls.audit).toBe(0);
+  });
+
+  it("gives no key when the proof's account is not the one the contract attested", async () => {
+    const { chain } = fakeChain({ views: [claimed(addr(9))] });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, () => "ab".repeat(32));
+    expect(await refusal(svc.completeReopen((await svc.startClaim(ESTATE, 0, "t", "reopen")).claimId, {}))).toBe("not-your-item");
+  });
+
+  it("refuses a valuable nobody has claimed, and a claim's proof cannot reopen", async () => {
+    const { chain } = fakeChain({ views: [view({ status: { kind: "Challenge" } })] });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, () => "ab".repeat(32));
+    expect(await refusal(svc.startClaim(ESTATE, 0, "t", "reopen"))).toBe("not-claimed");
+    const real = await svc.startClaim(ESTATE, 0, "t");
+    expect(await refusal(svc.completeReopen(real.claimId, {}))).toBe("unknown-claim");
+  });
+});
+
 describe("release", () => {
   const attested = (id: number, at: number, released = false) =>
     item({ id, released, attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(at) } });

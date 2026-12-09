@@ -251,6 +251,10 @@ export const COPY = {
   releaseAfterWait: "Balcon hands it over after the waiting period, unless the owner checks in first.",
   keepThisBrowser: "Keep using this browser: it holds your key to the handover plan for this valuable.",
   openPlan: "Open handover plan",
+  reopen: {
+    button: "Open with my ID",
+    help: "Claimed in another browser? Prove your ID again with the Concordium Wallet app connected below, and this browser gets the key to the plan. It works only for the account this valuable went to.",
+  },
   planTitle: (valuable: string) => `Handover plan: ${valuable}`,
   planLetter: "Letter draft",
   planWordingModel: (model: string) =>
@@ -808,6 +812,7 @@ const ERRORS: Record<string, string> = {
   "token-expired": "Your key to this handover plan has expired.",
   "not-released": "This valuable has not been handed over yet. Check again after the waiting period.",
   "not-your-item": "This valuable was claimed by a different account.",
+  "not-claimed": "Nobody has claimed this valuable yet.",
   "note-missing": "The owner's note could not be found.",
   "note-altered": "The owner's note does not match its on-chain record, so it was not opened.",
   "check-in-not-missed": "The check-in deadline has only just passed. Try again in a few seconds.",

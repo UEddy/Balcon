@@ -527,3 +527,26 @@ export async function readyCheck(
   return ok(await api.post("/api/ready/complete", { claimId, presentation }));
 }
 
+
+export interface ReopenResult {
+  reopened: true;
+  account: string;
+  accessToken: string;
+  requestAnchorTx: string;
+}
+
+/** A claimed valuable, opened from another browser: the heir proves their ID again and this browser gets the handover key. */
+export async function reopenItem(
+  api: Api,
+  idApp: { connectionId(): string; requestPresentationV1(request: unknown): Promise<unknown> },
+  estate: EstateRef,
+  itemId: number,
+  onStep: (step: "anchoring" | "waiting-for-app" | "checking") => void,
+): Promise<ReopenResult> {
+  onStep("anchoring");
+  const { claimId, request } = ok<{ claimId: string; request: unknown }>(await api.post("/api/reopen/start", { estate, itemId, connectionId: idApp.connectionId() }));
+  onStep("waiting-for-app");
+  const presentation = await idApp.requestPresentationV1(request);
+  onStep("checking");
+  return ok(await api.post("/api/reopen/complete", { claimId, presentation }));
+}

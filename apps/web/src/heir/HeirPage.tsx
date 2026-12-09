@@ -7,6 +7,7 @@ import {
   QUESTION_MAX,
   askHeirGuide,
   claimItem,
+  reopenItem,
   declineItem,
   readyCheck,
   lookupWithId,
@@ -156,6 +157,22 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       if (r.accessToken) saveHandoverToken(localStorage, estate, itemId, r.accessToken);
       setResult(r);
       await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setStep(undefined);
+    }
+  };
+
+  const reopen = async (itemId: number, released: boolean) => {
+    if (!estate) return;
+    setError("");
+    try {
+      const r = await reopenItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep);
+      saveHandoverToken(localStorage, estate, itemId, r.accessToken);
+      setStep(undefined);
+      if (released) await openPlan(r.accessToken);
+      else await load();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -327,6 +344,14 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                     <button disabled={planLoading} onClick={() => void openPlan(handoverToken(localStorage, estate, i.id)!)}>
                       {COPY.openPlan}
                     </button>
+                  )}
+                  {estate && i.attestation && !handoverToken(localStorage, estate, i.id) && (
+                    <div className="ready-check">
+                      <button disabled={!connected || !!step || planLoading} onClick={() => void reopen(i.id, i.released)}>
+                        {COPY.reopen.button}
+                      </button>
+                      <p className="muted">{COPY.reopen.help}</p>
+                    </div>
                   )}
                   {view.status.kind === "Active" && link.itemId === i.id && !i.attestation && !i.released && !i.declined && (
                     <div className="ready-check">
