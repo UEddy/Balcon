@@ -55,6 +55,10 @@ describe("user-facing copy", () => {
     expect(errorText(new Error("wallet closed"))).toBe("wallet closed");
   });
 
+  it("never shows the server's one-word error codes as they are", () => {
+    for (const code of ["internal", "unexpected-answer"]) expect(errorText(new Error(code))).not.toBe(code);
+  });
+
   it("explains a refused heir proof and never shows a bare code", () => {
     expect(errorText(new Error("identity-credential"))).toBe(
       "The Concordium ID app proves your identity but not an account to receive into. Use Prove with Concordium Wallet, with an account opened from the same identity.",

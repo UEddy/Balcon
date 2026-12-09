@@ -787,6 +787,8 @@ const ERRORS: Record<string, string> = {
   "document-not-for-this-valuable": "That draft does not fit this valuable.",
   "daily-cap": "Balcon has reached today's limit for paying fees. Please try again tomorrow.",
   "no-match": "Your proof does not match the owner's record for this valuable.",
+  internal: "Something went wrong on Balcon's side and nothing was recorded for you. Please try again in a minute.",
+  "unexpected-answer": "Balcon gave an answer this page did not expect. Please try again in a minute.",
   "attribute-missing": "Your proof did not reveal your ID document number. Start again and approve the request as it is.",
   "heir-is-owner-or-executor": "That account cannot receive this valuable. Prove with an account of your own.",
   "no-secret": "Balcon has no record for this valuable's heir. The owner needs to confirm the heir's number again.",
