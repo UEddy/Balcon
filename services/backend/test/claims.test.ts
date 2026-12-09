@@ -352,7 +352,7 @@ describe("reopen from another browser", () => {
   });
 
   it("refuses a valuable nobody has claimed, and a claim's proof cannot reopen", async () => {
-    const { chain } = fakeChain({ views: [view({ status: { kind: "Challenge" } })] });
+    const { chain } = fakeChain({ views: [view({ status: { kind: "Challenge", since: new Date(NOW - 60_000) } })] });
     const svc = new ClaimService(chain, secrets(), "r", () => NOW, () => {}, () => "ab".repeat(32));
     expect(await refusal(svc.startClaim(ESTATE, 0, "t", "reopen"))).toBe("not-claimed");
     const real = await svc.startClaim(ESTATE, 0, "t");
