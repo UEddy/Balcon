@@ -37,6 +37,14 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R16", tx: "581bcda9065e5a930025eaffc8d052521fe6ccaf455a06ab3e881d43832cc5a4" },
   { ref: "R17", tx: "568397f7322e6a7864eb78769ccec065240de5e2871a0643e7803c26e9563665" },
   { ref: "R18", tx: "2d12c88ad4530e7dfb1fc41ba896a79410760e74d3ced3c3562f1487e27afc76" },
+  // Run 4: another agent, with its own badge, asks Balcon the status of contract 13329 and pays over x402.
+  { ref: "R19", tx: "5bd907c29f6059e602543ae56b82f4b49fa2e131486e935033d1db94c9c75d87" },
+  { ref: "R20", tx: "b28544143da197e536411efd75282e2e8fcb0e4803aeebc68f3c17e0d978c120" },
+  { ref: "R21", tx: "4fa3a26fe44d9abac9cc439b234a7c82498003ee445007e276f45b49066d419e" },
+  // Run 5, on contract <13346,0>: the agent's open-or-grace decisions (log rows 6 to 9), then the owner checks in.
+  { ref: "R22", tx: "e38bd174766d85f8c4e89806f81b3be6c8a4c9c9a8378dbb38b86448fd91cbbb" },
+  { ref: "R23", tx: "85eb0c2f430a80e8cd897c04031424ae4e06359d8e8454825eb16acc044d91c6" },
+  { ref: "R24", tx: "3f96f0cd6078352afdf84aada81ff315baacd2d165d2b580f7efc2ae9b3e312d" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
@@ -46,9 +54,9 @@ export const COMPONENT_RUN: RunRef[][] = [
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
-  [], // account nonces: read only, nothing sent
+  ["R22", "R23"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening
   ["R9a", "R9b"], // register_data
-  ["R2"], // x402 payments
+  ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
   ["R4"], // wallets
-  [], // Agent Registry: the registry transactions are in docs/testnet-run.md
+  ["R19", "R20", "R21"], // Agent Registry: a second agent's badge, checked by Balcon before it answers
 ];

@@ -66,3 +66,32 @@ The valuables contract of this run: [`<13345,0>`](https://testnet.ccdscan.io/?dc
 | 9 | 07:01:33 | After the waiting period, released: 5 CCD paid to the heir's account `4Hy22umgt8oedZuXvUABzBeJRvkj8X5mtrBJ4czqmqn3TSif78` | Heir | `2d12c88ad4530e7dfb1fc41ba896a79410760e74d3ced3c3562f1487e27afc76` |
 
 Not in this run: the salt escrow (`saltEscrow.js`) and the backup's own agent calling `takeOver`; both are tested in code (`services/backend/test/escrow.test.ts`, `autoOpen.test.ts`). An earlier attempt created contract 13344 and stopped on a bug in the script before any other transaction; it holds nothing.
+
+## Run 4: another agent asks Balcon, and pays over x402
+
+9 Dec 2026, against the live site and backend. A throwaway testnet account registered a demo caller agent in the Agent Registry, with its own Agent Card ([`docs/a2a-caller/agent-card.json`](a2a-caller/agent-card.json), served from a pinned commit) and its own Verified by Concordium badge `JyP9UhVt9th1697QYLXzF` (agent 2091; `GET https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9UhVt9th1697QYLXzF` answers `badge_valid: true`). It then called Balcon's claim-status skill (docs/a2a.md) for contract 13329, the way `services/backend/src/a2aDemo.ts` does, through Concordium's testnet wallet-proxy instead of a gRPC node.
+
+| # | Time (UTC) | Step | Who | Transaction |
+| --- | --- | --- | --- | --- |
+| 1 | 07:21:11 | Demo caller registered as agent 2091 (`CIS-8004.register`) | Caller's owner | `5bd907c29f6059e602543ae56b82f4b49fa2e131486e935033d1db94c9c75d87` |
+| 2 | 07:21 | Its card, now carrying its badge, pinned on-chain (`CIS-8004.setAgentURI`, hash `b1c369f550fade04c0d776a1d4a1db5fb56bc4ca514626a87bb3133b9d54c09b`) | Caller's owner | `b28544143da197e536411efd75282e2e8fcb0e4803aeebc68f3c17e0d978c120` |
+| 3 | 07:22 | Balcon answered `402` with its terms (1 CCD to the executor, memo `balcon-a2a:JyP9UhVt9th1697QYLXzF:13329.0`); the caller's wallet paid them | Caller's wallet | `4fa3a26fe44d9abac9cc439b234a7c82498003ee445007e276f45b49066d419e` |
+
+With that payment Balcon answered `200`: claims `open`, valuable 0 `released`, valuable 1 `open`, and `paymentTx` the hash above. The same payment shown again was refused with `402 already-used`. The answer is row 5 (`a2a-status`) of the agent's public log, `GET /api/agent/log`. The first try, made a minute after registration and before the card carried its badge, was refused with `403 badge-not-verified`, as it should be.
+
+## Run 5: the agent decides when to open claims
+
+9 Dec 2026, against the live site and backend, with Balcon's own executor and its language model (`openai/gpt-oss-120b` on Groq). The owner from run 2 created contract [`<13346,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13346&dcontractAddressSubIndex=0) with Balcon as executor, check-in every 8 minutes and a waiting period of 2 minutes, so the agent may allow at most 2 minutes of grace after the deadline. After saving a valuable the owner signed one ordinary transfer, which is not a check-in, and then missed the deadline. Times are when each transaction was read back finalized, or the log row's own time.
+
+| # | Time (UTC) | Step | Who | Transaction or log row |
+| --- | --- | --- | --- | --- |
+| 1 | 07:23:23 | Valuables contract created, number 13346, executor Balcon | Owner | `295b6714854133bf556a7730dee14377591002e7d53562cf87c18b122403af17` |
+| 2 | 07:23:46 | 1 CCD saved for the heir, with a sealed note, after the salt and note went through Balcon's API with the owner's passkey | Owner | `783e1b0bf167ca1c202c27d7249af6b61d403ac0196477339bf1d001b7a09891` |
+| 3 | 07:25:12 | The owner signed an ordinary transfer: a sign of life that is not a check-in | Owner | `e38bd174766d85f8c4e89806f81b3be6c8a4c9c9a8378dbb38b86448fd91cbbb` |
+| 4 | 07:31:54 | Deadline passed. The model decided **grace**: "Owner signed on-chain recently, so a short grace period is reasonable." Inputs: 0.34 minutes overdue, 1.66 left, owner signed on-chain since checking in | Balcon's agent | log row 6 (`open-decision`) |
+| 5 | 07:32:25 | **Grace** again (0.84 minutes overdue, 1.16 left, second look) | Balcon's agent | log row 7 |
+| 6 | 07:32:55 | **Grace** again (1.38 minutes overdue, 0.62 left, third look) | Balcon's agent | log row 8 |
+| 7 | 07:33:53 | The most grace the code allows ran out: claims opened by rule (`openChallenge`) | Balcon's agent | `85eb0c2f430a80e8cd897c04031424ae4e06359d8e8454825eb16acc044d91c6`, log row 9 |
+| 8 | 07:34:31 | The owner checked in during the waiting period: every claim cancelled | Owner | `3f96f0cd6078352afdf84aada81ff315baacd2d165d2b580f7efc2ae9b3e312d` |
+
+Each decision's record (inputs, action, reason, model) is served with the log, `GET https://trybalcon.vercel.app/api/agent/log?from=6`, and hashes to the row's output hash. Log rows 5 to 9 are anchored on-chain with the next daily `register_data` anchor (`GET /api/agent/log/anchors`); the 9 Dec anchor covers rows up to 4.

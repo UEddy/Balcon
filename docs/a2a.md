@@ -40,6 +40,10 @@ The payment both pays and proves the caller controls the badge's wallet. A payme
 
 Fees go to the executor, like the owners' fees, and count towards the earnings that top up the sponsor.
 
+## Recorded
+
+Run 4 in `docs/testnet-run.md`: a demo caller with its own badge (agent 2091) paid 1 CCD in transaction `4fa3a26fe44d9abac9cc439b234a7c82498003ee445007e276f45b49066d419e` and got the status of contract 13329; the same payment shown again was refused with `already-used`.
+
 ## Settings
 
 | Variable | Default | |

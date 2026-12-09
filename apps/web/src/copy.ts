@@ -657,7 +657,7 @@ export const COPY = {
     ],
     timingsTitle: "Demo timings",
     timings: "Check-in every 3 minutes, waiting period 2 minutes, two one-tap check-ins before the wallet is needed. A full run takes about 15 minutes.",
-    runTitle: "Recorded testnet run",
+    runTitle: "Recorded testnet runs",
     runHead: ["Step", "Transaction"],
     runSteps: {
       R1: "First module deployed",
@@ -685,6 +685,12 @@ export const COPY = {
       R16: "Run 3: four waiting periods without a sign of life, the backup took over",
       R17: "Run 3: the backup attested the heir",
       R18: "Run 3: released, 5 CCD paid to the heir",
+      R19: "Run 4: another agent registered, with its own badge",
+      R20: "Run 4: its card with the badge pinned on-chain",
+      R21: "Run 4: it paid Balcon 1 CCD over x402 and got the claim status",
+      R22: "Run 5: the owner signed a transfer, not a check-in, then missed the deadline",
+      R23: "Run 5: the model allowed grace three times (log rows 6 to 8), then claims opened when the cap ran out",
+      R24: "Run 5: the owner checked in and every claim was cancelled",
     },
     limitsTitle: "Honest limits",
     limits: [
