@@ -45,17 +45,24 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R22", tx: "e38bd174766d85f8c4e89806f81b3be6c8a4c9c9a8378dbb38b86448fd91cbbb" },
   { ref: "R23", tx: "85eb0c2f430a80e8cd897c04031424ae4e06359d8e8454825eb16acc044d91c6" },
   { ref: "R24", tx: "3f96f0cd6078352afdf84aada81ff315baacd2d165d2b580f7efc2ae9b3e312d" },
+  { ref: "R25", tx: "127c5744773a5dfbe84d60f831b166ea1a0573753abce6ddae9f5439550202d3" },
+  // Run 6, on contract <13347,0> of the current module: Balcon's live agent is the backup and takes over by itself.
+  { ref: "R26", tx: "3f343657e2322a89afefde0cc11153b9114acf7a3905d02799337fa67b0e9ec9" },
+  { ref: "R27", tx: "13213b3596cb7bfb345173ab2e3acbdee4958df2dbeed7d30f6fd59b40a62d53" },
+  { ref: "R28", tx: "aaa40c1fd47dad47a507433198932f275efc9766c6d7ef866777a4d2f3fb5b23" },
+  { ref: "R29", tx: "a04d7271edc0880748e28ead198f9af32eaedbf303b1fc55c7dcd5e9c88eeb0b" },
+  { ref: "R30", tx: "39fa88d0d7b2146129ab4d174f8bcb635bf59da3d12592c97b87fd1629dca3ac" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
 export const COMPONENT_RUN: RunRef[][] = [
-  ["R1", "R3", "R12", "R13", "R14", "R15", "R16"], // smart contract, with executor recovery in run 3
-  ["R7b", "R7c", "R7d"], // Concordium ID proofs
+  ["R1", "R3", "R12", "R13", "R14", "R15", "R16", "R26", "R27", "R28", "R30"], // smart contract, with executor recovery in runs 3 and 6
+  ["R7b", "R7c", "R7d", "R29"], // Concordium ID proofs
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
-  ["R22", "R23"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening
-  ["R9a", "R9b"], // register_data
+  ["R22", "R23", "R25"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign, it opened at once
+  ["R9b"], // register_data
   ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
   ["R4"], // wallets
   ["R19", "R20", "R21"], // Agent Registry: a second agent's badge, checked by Balcon before it answers

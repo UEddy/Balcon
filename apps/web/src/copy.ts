@@ -691,6 +691,12 @@ export const COPY = {
       R22: "Run 5: the owner signed a transfer, not a check-in, then missed the deadline",
       R23: "Run 5: the model allowed grace three times (log rows 6 to 8), then claims opened when the cap ran out",
       R24: "Run 5: the owner checked in and every claim was cancelled",
+      R25: "Run 5: next deadline missed with no sign of the owner, the model opened claims at once",
+      R26: "Run 6: Balcon named as the backup executor of a new contract",
+      R27: "Run 6: the stand-in executor's last sign of life, then silence",
+      R28: "Run 6: Balcon's agent took over by itself after four quiet waiting periods",
+      R29: "Run 6: Balcon checked the heir's ID proof and attested the claim",
+      R30: "Run 6: Balcon released 5 CCD to the heir",
     },
     limitsTitle: "Honest limits",
     limits: [

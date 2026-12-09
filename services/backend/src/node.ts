@@ -172,8 +172,27 @@ export class NodeChain implements ClaimChain, ChainReader {
     return TransactionHash.toHexString(hash);
   }
 
-  private update(estate: EstateRef, entrypoint: string, parameter: Parameter.Type, reserve?: (maxFeeMicroCcd: bigint, tx: { sender: string; nonce: bigint; expiresAt: number }) => Spend | void): Promise<string> {
+  private update(
+    estate: EstateRef,
+    entrypoint: string,
+    parameter: Parameter.Type,
+    reserve?: (maxFeeMicroCcd: bigint, tx: { sender: string; nonce: bigint; expiresAt: number }) => Spend | void,
+    dryRunFirst = false,
+  ): Promise<string> {
     return this.queue.run(async () => {
+      // Calls the agent makes on its own timer run first as a free simulation on the last finalized
+      // block, inside the queue so any earlier call (a release, say) has finalized: if the contract
+      // would refuse it, nothing is sent and no fee is paid.
+      if (dryRunFirst) {
+        const sim = await this.grpc.invokeContract({
+          invoker: this.executor.address,
+          contract: ContractAddress.create(estate.index, estate.subindex),
+          method: ReceiveName.create(CONTRACT_NAME, EntrypointName.fromString(entrypoint)),
+          parameter,
+          energy: UPDATE_ENERGY,
+        });
+        if (sim.tag !== "success") throw new Error(`${entrypoint} would be refused by the contract, not sent`);
+      }
       const { nonce } = await this.grpc.getNextAccountNonce(this.executor.address);
       const signable = Transaction.updateContract(
         {
@@ -264,13 +283,13 @@ export class NodeChain implements ClaimChain, ChainReader {
   /** The executor's sign of life while claims are open, so a backup executor cannot take over from a working one. Fee reserved against the daily cap. */
   executorPing(estate: EstateRef) {
     const reserve = this.reserve;
-    return this.update(estate, "executorPing", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "executorPing", tx)));
+    return this.update(estate, "executorPing", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "executorPing", tx)), true);
   }
 
   /** As the owner's backup executor: takes the executor's place once the contract allows it. Fee reserved against the daily cap. */
   takeOver(estate: EstateRef) {
     const reserve = this.reserve;
-    return this.update(estate, "takeOver", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "takeOver", tx)));
+    return this.update(estate, "takeOver", Parameter.empty(), reserve && ((fee, tx) => reserve(fee, "takeOver", tx)), true);
   }
 
   private txMeta(nonce: bigint) {
