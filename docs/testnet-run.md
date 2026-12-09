@@ -120,3 +120,17 @@ Log row 4 (`open-claims` on contract 13334) is from a contract set up on 8 Dec f
 The heir's presentation was built from the heir's testnet credential with `@concordium/web-sdk` by a script kept outside the repository, as in run 2, not by the Concordium Wallet app.
 
 One fault showed: six seconds after the release, Balcon's agent sent an `executorPing` that the contract refused with -6 (`WrongStatus`), because the release had just settled the contract (`8b31e87ce2e5c8eaf7fa1f2baf1934755d7fe5560433bdc485fe64920ca3245a`, a fee of 5.89 CCD). The ping loop had read the contract before the release finalized. The fix: the agent now simulates each `executorPing` and `takeOver` on the last finalized block first, in the same queue as its other transactions, and sends nothing the contract would refuse (`services/backend/src/node.ts`). The fix needs the backend redeployed to take effect live.
+
+## Run 7: a longer grace window
+
+9 Dec 2026, live, on the current module. The owner created contract [13348](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13348&dcontractAddressSubIndex=0) (`f82e8a2f35839cdd57555769984dabff6ea62e394557c638d2aaf65a5e9fe8b8`) with Balcon as executor, check-in every 20 minutes and a waiting period of 5 minutes, so up to 5 minutes of grace and a look every minute. They saved 1 CCD for the heir (`784933a1e139139d14951a4ce0f92ee2aec1dd54680d2f77cec751203d6cb9ec`), signed one ordinary transfer (`591b331b824d42fd3bbdb6223a96e45c777eb9e4564d22e360fae843136380f0`), then missed the deadline (08:16:47).
+
+| # | Time (UTC) | Decision | Inputs | Log row |
+| --- | --- | --- | --- | --- |
+| 1 | 08:16:50 | **Grace**: "Owner signed on-chain recently and is only a few seconds overdue, so a short grace period is reasonable." | 0.04 minutes overdue, 4.96 left | 13 |
+| 2 | 08:18:20 | **Grace**: "Owner signed on-chain recently, so give more time." | 1.54 overdue, 3.46 left, one look so far | 14 |
+| 3 | 08:19:20 | **Grace** | 2.54 overdue, 2.46 left, two looks | 15 |
+| 4 | 08:20:20 | **Grace**: "Owner signed on-chain after check-in and still has grace minutes left, so give more time." | 3.54 overdue, 1.46 left, three looks | 16 |
+| 5 | 08:21:53 | The cap ran out: claims opened by rule (`openChallenge`) | | `cb1f094cd5df5597e3daa1f9f8cfa86284bdabf4bfc36a938789e4a986822604`, row 17 |
+
+Across runs 5 and 7 the model made nine decisions and each matched the fixed rule: grace while the owner had signed on-chain, open at once when they had not. The prompt also asks it to weigh how long it has already waited; with a sign of life it used all the grace allowed. So far the logs show a model that reasons within bounds and agrees with the rule, not one that overrules it.
