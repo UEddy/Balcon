@@ -447,6 +447,7 @@ async function main(): Promise<void> {
     now: Date.now,
     loadMemory: (e) => store.livenessMemory(e),
     saveMemory: (e, m) => store.setLivenessMemory(e, m),
+    sharedBaseline: (e, checkinAt) => openDecider.baseline(e, checkinAt),
   });
   const notifyLoop = bot
     ? setInterval(async () => {

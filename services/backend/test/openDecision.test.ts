@@ -49,7 +49,7 @@ function harness(o: { nonce?: () => bigint; model?: (i: OpenClaimsInput) => Prom
 
 describe("the agent decides when to open claims, within a bounded grace", () => {
   it("rule: grace only when the owner signed on-chain since checking in and grace is left", () => {
-    const base = { task: "open-claims" as const, intervalMinutes: 40, minutesOverdue: 1, graceMinutesLeft: 9, ownerWarnedOnTelegram: true, graceLooksSoFar: 0 };
+    const base = { task: "open-claims" as const, intervalMinutes: 40, minutesOverdue: 1, graceMinutesLeft: 9, ownerWarnedOnTelegram: true, graceLooksSoFar: 0, pastCheckinFractions: [] };
     expect(ruleOpenDecision({ ...base, ownerSignedOnChainSinceCheckin: true }).action).toBe("grace");
     expect(ruleOpenDecision({ ...base, ownerSignedOnChainSinceCheckin: false }).action).toBe("open");
     expect(ruleOpenDecision({ ...base, ownerSignedOnChainSinceCheckin: null }).action).toBe("open");
@@ -63,7 +63,7 @@ describe("the agent decides when to open claims, within a bounded grace", () => 
     nonce = 7n; // the owner signed two transactions since
     h.at(DEADLINE + 60_000);
     expect(await h.decider.decide(E, view(), DEADLINE)).toBe("grace");
-    expect(h.inputs[0]).toEqual({ task: "open-claims", intervalMinutes: 40, minutesOverdue: 1, graceMinutesLeft: 9, ownerSignedOnChainSinceCheckin: true, ownerWarnedOnTelegram: true, graceLooksSoFar: 0 });
+    expect(h.inputs[0]).toEqual({ task: "open-claims", intervalMinutes: 40, minutesOverdue: 1, graceMinutesLeft: 9, ownerSignedOnChainSinceCheckin: true, ownerWarnedOnTelegram: true, graceLooksSoFar: 0, pastCheckinFractions: [] });
     const a = h.actions[0]!;
     expect(a.action).toBe("open-decision");
     expect(a.wording).toBe("model");
@@ -102,7 +102,7 @@ describe("the agent decides when to open claims, within a bounded grace", () => 
   });
 
   it("sends the model numbers and booleans only", () => {
-    const body = requestBody({ task: "open-claims", intervalMinutes: 40, minutesOverdue: 1, graceMinutesLeft: 9, ownerSignedOnChainSinceCheckin: true, ownerWarnedOnTelegram: false, graceLooksSoFar: 0 });
+    const body = requestBody({ task: "open-claims", intervalMinutes: 40, minutesOverdue: 1, graceMinutesLeft: 9, ownerSignedOnChainSinceCheckin: true, ownerWarnedOnTelegram: false, graceLooksSoFar: 0, pastCheckinFractions: [] });
     const user = JSON.parse(JSON.parse(body).messages[1].content);
     expect(Object.values(user).every((v) => typeof v !== "string" || v === "open-claims")).toBe(true);
     expect(() => OpenClaimsInput.parse({ ...user, owner: "x" })).toThrow();
@@ -130,5 +130,36 @@ describe("the agent decides when to open claims, within a bounded grace", () => 
     decision = "open";
     await openOverdue(deps);
     expect(opened).toEqual([E]);
+  });
+});
+
+describe("the open-or-grace baseline, shared with the liveness watch", () => {
+  it("is the owner's nonce first seen after this check-in, and none for another check-in", async () => {
+    const h = harness({ nonce: () => 7n });
+    expect(h.decider.baseline(E, CHECKIN)).toBeUndefined();
+    await h.decider.observe(E, view());
+    expect(h.decider.baseline(E, CHECKIN)).toBe(7n);
+    expect(h.decider.baseline(E, CHECKIN + 1)).toBeUndefined();
+  });
+});
+
+describe("the open decision sees how late this owner usually checks in", () => {
+  it("keeps how far into each earlier period the owner checked in, and the rule ignores it", async () => {
+    const h = harness({ model: async () => ({ action: "grace", reason: "Often cuts it close." }) });
+    const v = (checkin: number): EstateView => ({ ...view(), lastCheckin: new Date(checkin) });
+    // Three periods, each check-in at 90% of the interval, then a missed deadline.
+    let c = CHECKIN;
+    for (let i = 0; i < 3; i++) {
+      h.at(c + 60_000);
+      await h.decider.observe(E, v(c));
+      c += 0.9 * INTERVAL;
+    }
+    h.at(c + 60_000);
+    await h.decider.observe(E, v(c));
+    h.at(c + INTERVAL + 2 * 60_000);
+    expect(await h.decider.decide(E, v(c), c + INTERVAL)).toBe("grace");
+    expect(h.inputs[0]!.pastCheckinFractions).toEqual([0.9, 0.9, 0.9]);
+    expect(h.inputs[0]!.ownerSignedOnChainSinceCheckin).toBe(false);
+    expect(ruleOpenDecision(h.inputs[0]!).action).toBe("open");
   });
 });

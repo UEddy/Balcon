@@ -17,7 +17,7 @@
  *  - without a model, or if the model fails or answers out of shape, a fixed
  *    rule decides instead;
  *  - every decision, remind or wait, goes into the hash-chained action log,
- *    whose head is anchored on-chain daily; its record (inputs, action,
+ *    whose head is anchored on-chain every six hours at most; its record (inputs, action,
  *    reason) is published with the log at GET /api/agent/log, so anyone can
  *    hash it and check it against the chain.
  *  - what it remembers per estate is kept in the store across restarts.
@@ -39,6 +39,8 @@ export interface LivenessDeps {
   /** Where the watch keeps what it remembers about each estate, so a restart loses nothing. */
   loadMemory?(estate: EstateRef): string | undefined;
   saveMemory?(estate: EstateRef, memory: string): void;
+  /** The baseline the open-or-grace decision noted for this check-in, if it has one, so both agents measure from the same point. */
+  sharedBaseline?(estate: EstateRef, checkinAt: number): bigint | undefined;
 }
 
 export interface LivenessDecision {
@@ -121,7 +123,7 @@ export class LivenessWatch {
     }
     if (m.baselineNonce === undefined) {
       try {
-        m.baselineNonce = await this.d.ownerNonce(view.owner);
+        m.baselineNonce = this.d.sharedBaseline?.(estate, checkinAt) ?? (await this.d.ownerNonce(view.owner));
       } catch {
         return undefined;
       }

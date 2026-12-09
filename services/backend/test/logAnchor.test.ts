@@ -30,8 +30,8 @@ function setup(capMicroCcd = 1_000_000n) {
   return { store, deps, sent, logs, entry, ledger, setNow: (t: number) => (now = t) };
 }
 
-describe("daily anchor of the agent log head", () => {
-  it("anchors the head once a day, only when it changed", async () => {
+describe("anchor of the agent log head", () => {
+  it("anchors the head at most once a six-hour slot, only when it changed", async () => {
     const t = setup();
     expect(await anchorLogHead(t.deps)).toBe("empty");
     const head = t.entry();
@@ -41,9 +41,10 @@ describe("daily anchor of the agent log head", () => {
     expect(await anchorLogHead(t.deps)).toBe("unchanged");
     t.entry();
     expect(await anchorLogHead(t.deps)).toBe("done-today");
-    t.setNow(DAY + 86_400_000);
+    t.setNow(DAY + 6 * 3_600_000);
     expect(await anchorLogHead(t.deps)).toBe("anchored");
     expect(t.sent).toHaveLength(2);
+    expect(t.store.logAnchors().map((a) => a.day)).toHaveLength(2);
   });
 
   it("counts against the sponsor daily cap and sends nothing once it is spent", async () => {
