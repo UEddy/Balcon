@@ -4,6 +4,14 @@ Balcon keeps a sealed record of your valuables and who receives each one, and wa
 
 Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges · Demo video: https://youtu.be/rdZ_BRHLrzw
 
+**Checking it in 60 seconds:**
+
+1. Open https://trybalcon.vercel.app/judges and press **Check everything now**. Your browser recomputes the agent's hash-chained action log, reads its anchors, the agent's own contract calls and the run contracts from Concordium testnet, runs the Agent Registry badge check, and shows which backend release is running. Nothing to install, no wallet.
+2. Read the agent's latest decisions there, each with the numbers it saw and its reason. Run 10 (`docs/testnet-run.md`) is the model giving a habitually late owner grace the fixed rule would not, within a hard cap.
+3. Run 11 is an heir claiming from the Concordium Wallet app on a phone: proof request, proof check, attestation and the 10 CCD release, each a testnet transaction listed with its hash.
+
+The rest of this README is the reference: what each part does and the file it lives in.
+
 ## The problem
 
 What a family owns often lives in one person's head: which bank, which drawer, which app, which password. When that person dies, the knowledge goes with them.

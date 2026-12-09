@@ -31,6 +31,25 @@ Today one droplet holds the executor key, the key that opens sealed notes, and t
 
 The custodian in the pilot is the partner notary, who is also every owner's default backup executor; in phase 4 each professional executor holds its own keys the same way.
 
+**The stack phase 1 uses.** These are the choices, not options still to pick:
+
+- **Executor key: AWS KMS, key spec `ECC_NIST_EDWARDS25519`, signing algorithm `ED25519_SHA_512` with `MessageType: RAW`.** AWS KMS has signed Ed25519 since November 2025 ([announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-kms-edwards-curve-digital-signature-algorithm), [key spec reference](https://docs.aws.amazon.com/kms/latest/developerguide/symm-asymm-choose-key-spec.html)). Concordium's SDK signs a transaction by computing its 32-byte sign digest and signing those bytes with plain Ed25519 (`signHelpers.js` in `@concordium/web-sdk`), so the backend's signer becomes one that sends the digest to KMS `Sign` and returns the signature. The key never leaves KMS. The IAM policy lets only the backend's role call `Sign`, and only on that key. The daily fee cap and the queue in `node.ts` stay in front of it. Google Cloud KMS `EC_SIGN_ED25519` ([algorithms](https://docs.cloud.google.com/kms/docs/algorithms)) is the second region's fallback, holding a second executor key named as the backup executor, not a copy of the first.
+- **Notes: sealed twice, with the custodian's release rule in code.** The browser seals each note to Balcon's P-256 key as today, then seals that result to the custodian's P-256 key with the same format (`apps/web/src/notes/seal.ts`). The custodian runs a small service that holds its key, reads the contract from its own Concordium node, and removes its layer only for a valuable that the contract shows released to an attested heir. Balcon then removes the inner layer and serves the note to that heir's access token. Neither side can read a note alone, and the custodian needs no trust in Balcon's database: the contract is the record it checks.
+- **Heir salts:** encrypted at rest under a KMS data key from a separate key from the executor's (AWS KMS envelope encryption). The escrowed copy for the backup executor is already built (`escrow.ts`, `saltEscrow.js`).
+
+## Effort and slip
+
+Phase 1 is work Balcon controls plus one wait it does not: the reviewer's queue. The estimate below is for one full-time engineer, with the reviewer booked as soon as phase 0 closes.
+
+| Phase | Engineering | Waiting on others | Target | If it slips |
+| --- | --- | --- | --- | --- |
+| 1. Harden | About 6 weeks: KMS signer and its tests (1), double-sealed notes and the custodian service (2), second region and a rehearsed restore (1), fixes from the review (2) | The security review: typically 2 to 6 weeks of queue, then 2 to 3 weeks of review | Jan to Feb 2027 | Review queue at its long end: phase 1 ends in late March, mainnet beta moves to April |
+| 2. Mainnet beta | About 2 weeks: mainnet deploy, registry entry, stablecoin fees, the first family's run | Stablecoin held in contracts and the payout account from the ID app are Concordium's (below); the beta runs without them, with CCD and the Concordium Wallet | Mar 2027 | One month after phase 1 ends |
+| 3. Pilot | About 4 weeks over the quarter: reminders over the partner's channels, support, fixes | Signing the partner | Apr to Jun 2027 | Without a partner by April, the pilot starts with families recruited directly and the partner joins in phase 4 |
+| 4. Professional executors | About 6 weeks: packaging the backend for an executor to run, licence billing | A second practice willing to run its own executor | H2 2027 | Moves with the pilot |
+
+Each phase's end condition stays as in the table above. A slip moves the dates after it but never the conditions.
+
 ## Money
 
 - **Fees:** testnet charges 1,000 CCD once and 500 CCD a year, paid over x402. On mainnet the same two fees are charged in a protocol-level stablecoin, a plain account-to-account transfer that x402 already handles. Protocol-level tokens have been on mainnet since protocol 9 ([Concordium proposals: Protocol Update 9](https://proposals.concordium.com/updates/P9.html)).
