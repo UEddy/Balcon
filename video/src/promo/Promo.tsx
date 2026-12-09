@@ -8,7 +8,7 @@ import { DOC_MASKED, RUN } from "./data";
 import { ChapterBar, clamp, ease, Kicker, Kinetic, Mark, Stage, T } from "./parts";
 import { typed, type Snap } from "./Screen";
 import { Clock, Desktop, Mobile, PhoneClip } from "./Shots";
-import { BOT } from "./telegram";
+import { TELEGRAM } from "./telegram";
 import { Caption, RealWallet } from "./Wallet";
 import { CUE, FPS, s, TOTAL, VO_FILE } from "./timeline";
 import valuablesEmpty from "./screens/owner-valuables-empty.json";
@@ -193,7 +193,9 @@ function CheckIn() {
       </Shot>
       <Shot name="reminder" from={c.reminder} to={c.stop}>
         <Stage>
-          <BotQuote text={BOT.warnFifth} style={{ left: 900, top: 330, width: 820 }} />
+          <div style={{ position: "absolute", inset: 0, translate: "300px 0" }}>
+            <PhoneClip src={TELEGRAM.owner} position="bottom" drift={0.015} />
+          </div>
           <Caption at={0.3} label="Telegram" style={{ left: 200, top: 380 }}>
             A reminder before each deadline
           </Caption>
@@ -228,7 +230,9 @@ function Stops() {
       </Shot>
       <Shot name="tellsHeir" from={c.tellsHeir} to={c.nothingMoves}>
         <Stage>
-          <BotQuote text={BOT.leftToYou} style={{ left: 900, top: 330, width: 820 }} />
+          <div style={{ position: "absolute", inset: 0, translate: "300px 0" }}>
+            <PhoneClip src={TELEGRAM.heir} position="bottom" drift={0.015} />
+          </div>
           <Caption at={0.3} label="Telegram" style={{ left: 200, top: 380 }}>
             The heir hears from Balcon
           </Caption>
@@ -262,7 +266,9 @@ function Waiting() {
       </Shot>
       <Shot name="comeBack" from={c.comeBack} to={c.proof}>
         <Stage>
-          <BotQuote text={BOT.warnOpen} style={{ left: 150, top: 330, width: 760 }} />
+          <div style={{ position: "absolute", inset: 0, translate: "-420px 0" }}>
+            <PhoneClip src={TELEGRAM.owner} position="bottom" drift={0.015} />
+          </div>
           <div style={{ position: "absolute", left: 1010, top: 330 }}>
             <Clock from={RUN.claimsOpened} to={RUN.ownerCheckedIn} start={0.4} end={1.8} size={96} label="The owner checks in" />
           </div>
@@ -286,22 +292,6 @@ function Real({ src, position, drift, label, line, at = 0.5 }: { src: string; po
         {line}
       </Caption>
     </Stage>
-  );
-}
-
-/** The bot's own words, quoted from services/backend/src/telegram.ts: no drawn chat. */
-function BotQuote({ text, style }: { text: string; style: React.CSSProperties }) {
-  const f = useCurrentFrame();
-  const p = interpolate(f, [4, 16], [0, 1], { ...clamp, easing: ease });
-  return (
-    <div style={{ position: "absolute", opacity: p, translate: `0 ${(1 - p) * 20}px`, ...style }}>
-      <Kicker>Telegram, @trybalconbot</Kicker>
-      <div style={{ fontFamily: SERIF, fontSize: 54, lineHeight: 1.12, marginTop: 16, color: T.ink, borderLeft: `4px solid ${T.brass}`, paddingLeft: 28 }}>
-        {"\u201c"}
-        {text}
-        {"\u201d"}
-      </div>
-    </div>
   );
 }
 
