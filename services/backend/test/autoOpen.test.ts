@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountAddress } from "@concordium/web-sdk";
-import { openOverdue, openedDetail, openedHash, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
+import { openOverdue, openedDetail, openedHash, servedBy, pingWhileOpen, takeOverHash, takeOverWhenQuiet, TAKEOVER_PERIODS, type AutoOpenDeps } from "../src/autoOpen.js";
 import { OPEN_MARGIN_MS, type EstateRef } from "../src/claims.js";
 import type { EstateView } from "../src/contract.js";
 import { RateLimiter } from "../src/sponsor.js";
@@ -72,6 +72,18 @@ describe("the agent opens claims on its own", () => {
     const detail = JSON.parse(row!.detail!) as { tx: string; deadline: number };
     expect(detail).toMatchObject({ tx: "cc".repeat(32), deadline: lastCheckin + INTERVAL });
     expect(createHash("sha256").update(row!.detail!).digest("hex")).toBe((JSON.parse(row!.record) as { output: string }).output);
+  });
+
+  it("leaves alone an estate whose owner moved the executor away from Balcon, unless Balcon is its backup", async () => {
+    const BALCON = AccountAddress.toBase58(addr(2));
+    const lastCheckin = new Date(NOW - INTERVAL - OPEN_MARGIN_MS - 1);
+    const moved = setup({ views: new Map([[`${ESTATE.index}`, view({ executor: addr(7), lastCheckin })]]) });
+    expect(await openOverdue({ ...moved.deps, executor: BALCON })).toEqual([]);
+    expect(moved.store.agentLog()).toEqual([]);
+    const backup = setup({ views: new Map([[`${ESTATE.index}`, view({ executor: addr(7), backupExecutor: addr(2), lastCheckin })]]) });
+    expect(await openOverdue({ ...backup.deps, executor: BALCON })).toHaveLength(1);
+    expect(servedBy(view(), BALCON)).toBe(true);
+    expect(servedBy(view({ executor: addr(7), backupExecutor: null }), BALCON)).toBe(false);
   });
 
   it("publishes the record behind older open-claims rows that hash to it, and nothing else", () => {

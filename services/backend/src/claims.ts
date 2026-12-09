@@ -169,8 +169,26 @@ export function credentialValidInMonth(validFrom: string, validTo: string, now: 
   return Number(validFrom) <= current && current <= Number(validTo);
 }
 
+/** Keeps pending proof requests across a restart. Each is JSON with its expiry; the request serialises with its toJSON. */
+export interface PendingStore {
+  put(id: string, json: string, expiresAt: number): void;
+  get(id: string): string | undefined;
+  drop(id: string): void;
+}
+
+function encodePending(c: PendingClaim): string {
+  return JSON.stringify({ ...c, claimant: Buffer.from(c.claimant).toString("hex"), estate: { index: String(c.estate.index), subindex: String(c.estate.subindex) } });
+}
+
+function decodePending(json: string): PendingClaim {
+  const j = JSON.parse(json) as Omit<PendingClaim, "claimant" | "estate"> & { claimant: string; estate: { index: string; subindex: string } };
+  return { ...j, claimant: new Uint8Array(Buffer.from(j.claimant, "hex")), estate: { index: BigInt(j.estate.index), subindex: BigInt(j.estate.subindex) } };
+}
+
 export class ClaimService {
   private readonly pending = new Map<string, PendingClaim>();
+  /** Set after construction where there is a database (main.ts); tests run without one. */
+  pendingStore?: PendingStore;
 
   constructor(
     private readonly chain: ClaimChain,
@@ -219,7 +237,9 @@ export class ClaimService {
       contextString: `Balcon ${purpose}: estate <${estate.index},${estate.subindex}> item ${itemId}`,
       attribute: secret.attribute,
     });
-    this.pending.set(claimId, { purpose, claimant, estate, itemId, attribute: secret.attribute, request, anchorTx, expiresAt: this.now() + CLAIM_TTL_MS, used: false });
+    const pending: PendingClaim = { purpose, claimant, estate, itemId, attribute: secret.attribute, request, anchorTx, expiresAt: this.now() + CLAIM_TTL_MS, used: false };
+    this.pending.set(claimId, pending);
+    this.pendingStore?.put(claimId, encodePending(pending), pending.expiresAt);
     return { claimId, request, anchorTx };
   }
 
@@ -245,7 +265,15 @@ export class ClaimService {
   }
 
   private async complete(claimId: string, presentation: unknown, purpose: ClaimPurpose): Promise<ClaimResult | DeclineResult | ReadyResult> {
-    const claim = this.pending.get(claimId);
+    let claim = this.pending.get(claimId);
+    if (!claim) {
+      // Started before a restart: the anchored request is kept in the database until used or expired.
+      const saved = this.pendingStore?.get(claimId);
+      if (saved) {
+        claim = decodePending(saved);
+        this.pending.set(claimId, claim);
+      }
+    }
     // A claim's proof cannot complete a decline, nor the other way round.
     if (!claim || claim.purpose !== purpose) throw new ClaimRefused("unknown-claim");
     if (claim.used) throw new ClaimRefused("claim-used");
@@ -253,6 +281,7 @@ export class ClaimService {
     // One presentation per request, whatever the outcome: a refused proof
     // cannot be retried against the same anchored request.
     claim.used = true;
+    this.pendingStore?.drop(claimId);
 
     const check = await this.chain.checkPresentation(claimId, claim.request, presentation);
     if (!check.ok) throw new ClaimRefused(proofRefusal(check.error), safeDetail(check.error));

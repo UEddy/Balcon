@@ -208,6 +208,11 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         amount_micro_ccd TEXT NOT NULL,
         at INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS pending_claim (
+        id TEXT PRIMARY KEY,
+        body TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS opened_claims (
         estate_index TEXT NOT NULL,
         estate_subindex TEXT NOT NULL,
@@ -733,6 +738,18 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
   knownEstates(): EstateRef[] {
     const rows = this.db.prepare("SELECT DISTINCT estate_index, estate_subindex FROM nominee_secret").all() as { estate_index: string; estate_subindex: string }[];
     return rows.map((r) => ({ index: BigInt(r.estate_index), subindex: BigInt(r.estate_subindex) }));
+  }
+
+  /** Pending proof requests, kept across a restart until used or expired (claims.ts). */
+  pendingClaims(now: () => number = Date.now) {
+    return {
+      put: (id: string, json: string, expiresAt: number) => {
+        this.db.prepare("DELETE FROM pending_claim WHERE expires_at < ?").run(now());
+        this.db.prepare("INSERT OR REPLACE INTO pending_claim VALUES (?, ?, ?)").run(id, json, expiresAt);
+      },
+      get: (id: string) => (this.db.prepare("SELECT body FROM pending_claim WHERE id = ? AND expires_at >= ?").get(id, now()) as { body: string } | undefined)?.body,
+      drop: (id: string) => void this.db.prepare("DELETE FROM pending_claim WHERE id = ?").run(id),
+    };
   }
 
   /** The transaction that opened claims on an estate for one missed deadline, if the agent sent it. */

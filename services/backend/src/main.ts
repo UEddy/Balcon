@@ -30,7 +30,7 @@ import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
 import { keyProofMessage } from "./escrow.js";
-import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet, openedDetail } from "./autoOpen.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, servedBy, takeOverWhenQuiet, openedDetail } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
@@ -88,6 +88,7 @@ async function main(): Promise<void> {
     },
     (key) => claimLimiter.take(key),
   );
+  claims.pendingStore = store.pendingClaims();
   // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
   const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
   const lookup = new LookupService({
@@ -384,6 +385,7 @@ async function main(): Promise<void> {
         isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
         readEstate: (e) => chain.readEstate(e),
         limit: (e) => openLimiter.take(`${e.index},${e.subindex}`),
+        executor: AccountAddress.toBase58(executor.address),
         opened: (e, deadline) => store.openedClaims(e, deadline),
         open: (e) => chain.openChallenge(e),
         record: (e, deadline, tx) => store.setOpenedClaims(e, deadline, tx),
@@ -471,7 +473,8 @@ async function main(): Promise<void> {
             unmark: (key) => store.unmarkTelegramSent(key),
             log: (line) => console.log(line),
             now: Date.now,
-            liveness: (e, view) => liveness.look(e, view),
+            // Reminders are timed only for estates Balcon still serves, as for opening claims.
+            liveness: (e, view) => (servedBy(view, AccountAddress.toBase58(executor.address)) ? liveness.look(e, view) : Promise.resolve(undefined)),
           });
         } finally {
           notifying = false;

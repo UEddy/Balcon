@@ -264,6 +264,30 @@ describe("heir claim", () => {
   });
 });
 
+describe("pending claims across a restart", () => {
+  it("completes a claim started before a restart, once, and not after it expires", async () => {
+    const { Store } = await import("../src/store.js");
+    const store = new Store(":memory:");
+    let now = NOW;
+    const a = fakeChain();
+    const before = new ClaimService(a.chain, secrets(), "r", () => now);
+    before.pendingStore = store.pendingClaims(() => now);
+    const started = await before.startClaim(ESTATE, 0, "t");
+    // A new process: same database, empty memory.
+    const after = new ClaimService(a.chain, secrets(), "r", () => now);
+    after.pendingStore = store.pendingClaims(() => now);
+    expect((await after.completeClaim(started.claimId, {})).heir).toBe(AccountAddress.toBase58(HEIR));
+    const again = new ClaimService(a.chain, secrets(), "r", () => now);
+    again.pendingStore = store.pendingClaims(() => now);
+    expect(await refusal(again.completeClaim(started.claimId, {}))).toBe("unknown-claim");
+    const late = await before.startClaim(ESTATE, 0, "t");
+    now += 16 * 60_000;
+    const restarted = new ClaimService(a.chain, secrets(), "r", () => now);
+    restarted.pendingStore = store.pendingClaims(() => now);
+    expect(await refusal(restarted.completeClaim(late.claimId, {}))).toBe("unknown-claim");
+  });
+});
+
 describe("ready check", () => {
   const active = view({ status: { kind: "Active" } });
 

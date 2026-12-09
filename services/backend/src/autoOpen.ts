@@ -26,6 +26,12 @@ export interface AutoOpenDeps {
   readEstate(estate: EstateRef): Promise<EstateView>;
   /** The rate limit the heir's button uses, per estate. */
   limit(estate: EstateRef): boolean;
+  /**
+   * Balcon's executor account. When given, the agent decides and opens claims only for estates
+   * it serves, as executor or as the named backup: once an owner moves the executor elsewhere,
+   * Balcon stops spending fees on that estate and leaves its heirs to the new executor.
+   */
+  executor?: string;
   /** The agent's own openChallenge for this deadline, if it sent one. */
   opened(estate: EstateRef, deadline: number): string | undefined;
   /** Sends openChallenge from the executor (fee reserved against the daily cap) and waits for it to finalize. */
@@ -61,6 +67,12 @@ export function openedDetail(estate: EstateRef, deadline: number, txHash: string
   return JSON.stringify({ openClaims: name(estate), deadline, tx: txHash });
 }
 
+/** True when this account is the estate's executor or its named backup executor. */
+export function servedBy(view: EstateView, account: string): boolean {
+  if (AccountAddress.toBase58(view.executor) === account) return true;
+  return !!view.backupExecutor && AccountAddress.toBase58(view.backupExecutor) === account;
+}
+
 /** One pass over every estate; returns what it opened. Never throws. */
 export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef; txHash: string }[]> {
   const opened: { estate: EstateRef; txHash: string }[] = [];
@@ -69,6 +81,7 @@ export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef;
       if (!(await d.isBalconEstate(estate))) continue;
       const view = await d.readEstate(estate);
       if (view.status.kind !== "Active") continue;
+      if (d.executor && !servedBy(view, d.executor)) continue;
       const deadline = view.lastCheckin.getTime() + Number(view.checkinIntervalMs);
       if (d.now() <= deadline + OPEN_MARGIN_MS) {
         await d.decider?.observe(estate, view);
