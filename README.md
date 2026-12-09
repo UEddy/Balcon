@@ -2,7 +2,7 @@
 
 Balcon keeps a sealed record of your valuables and who receives each one, and watches for your check-ins. If they stop, the one person you named proves who they are with Concordium ID, and Balcon's executor agent hands them what you left: CCD held by the contract, and for everything else, your note, a handover plan and letters ready to send. Concordium testnet only.
 
-Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges · Demo video: https://youtu.be/rdZ_BRHLrzw
+Live: https://trybalcon.vercel.app · For judges: https://trybalcon.vercel.app/judges · Demo video: https://youtu.be/Bi6rrxHIaQk
 
 **Checking it in 60 seconds:**
 
