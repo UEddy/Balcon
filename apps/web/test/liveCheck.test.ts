@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { agentTxs, checkAgentTx, ruleAction, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
+import { CCDSCAN_API, contractState, stateFromEvents, agentTxs, checkAgentTx, ruleAction, checkAnchors, checkBadge, checkLog, decisions, type LogAnchor, type LogEntry } from "../src/judges/liveCheck";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -103,3 +103,34 @@ describe("what the fixed rule would have done", () => {
   });
 });
 
+
+describe("contract state from the chain", () => {
+  it("follows the contract's rules: a check-in voids unreleased attestations, a release keeps its own", () => {
+    const s = stateFromEvents(1, [
+      { ItemAdded: { id: 0 } },
+      { ItemAdded: { id: 1 } },
+      { ChallengeOpened: {} },
+      { ClaimAttested: { id: 0 } },
+      { Released: { id: 0 } },
+      { ClaimAttested: { id: 1 } },
+      { CheckedIn: {} },
+    ]);
+    expect(s).toEqual({ index: 1, status: "Active", items: 2, released: 1, attested: 1 });
+  });
+
+  it("reads every page oldest first and says whether Balcon's API agrees", async () => {
+    const page = (nodes: string[][], total: number) => ({ data: { contract: { contractEvents: { totalCount: total, items: nodes.map((n) => ({ event: { events: { nodes: n } } })) } } } });
+    const ev = (o: object) => JSON.stringify(o);
+    const fetchFn = async (url: string, init?: { body?: string }) => {
+      if (url === CCDSCAN_API) {
+        const skip = Number(/skip: (\d+)/.exec(init!.body!)![1]);
+        // Newest first, as CCDScan lists them.
+        const json = skip === 0 ? page([[ev({ Settled: {} })], [ev({ Released: { id: 0 } })]], 101) : page([[ev({ ItemAdded: { id: 0 } }), ev({ ChallengeOpened: {} })]], 101);
+        return { ok: true, status: 200, json: async () => json };
+      }
+      return { ok: true, status: 200, json: async () => ({ status: { kind: "Settled" }, items: [{ released: true, attestation: null }] }) };
+    };
+    const s = await contractState(fetchFn, 7);
+    expect(s).toEqual({ index: 7, status: "Settled", items: 1, released: 1, attested: 0, balconAgrees: true });
+  });
+});

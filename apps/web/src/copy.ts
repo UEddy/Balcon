@@ -657,8 +657,9 @@ export const COPY = {
       backendTitle: "The backend running now",
       backendOk: (release: string) => `${release}: built by CI from commit ${release.replace("backend-", "")} of github.com/UEddy/Balcon, whose release holds the exact tarball and its checksum.`,
       backendUnknown: "The backend does not say which release it runs.",
-      contractsTitle: "The recorded runs' contracts, read now",
-      contract: (index: number, run: string, status: string, released: number, items: number) => `${index} (${run}): ${status}, ${released} of ${items} valuables released`,
+      contractsTitle: "The recorded runs' contracts, rebuilt now from their own events on CCDScan, then compared with Balcon's API",
+      contract: (index: number, run: string, status: string, released: number, items: number, agrees: boolean | null | undefined) =>
+        `${index} (${run}): ${status}, ${released} of ${items} valuables released. ${agrees === true ? "Balcon's API agrees." : agrees === false ? "Balcon's API differs from the chain." : "Balcon's API could not be read."}`,
       decisionsTitle: "The agent's decisions, and what the fixed rule would have done",
       ruleSummary: (n: number, differing: number, rows: string) =>
         differing === 0

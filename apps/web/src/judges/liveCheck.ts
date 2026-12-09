@@ -3,7 +3,8 @@
  * nothing. It rebuilds Balcon's public action log hash by hash (the same
  * checks as services/backend/src/verifyLog.ts), reads each anchor's
  * register_data transaction from Concordium's testnet wallet-proxy, runs the
- * Agent Registry's badge check, and reads the recorded contracts' live state.
+ * Agent Registry's badge check, and rebuilds the recorded contracts' state
+ * from their own events on CCDScan, then compares Balcon's API with it.
  */
 
 export const WALLET_PROXY = "https://wallet-proxy.testnet.concordium.com";
@@ -61,7 +62,7 @@ export function ruleAction(kind: Decision["kind"], input: Record<string, unknown
   return input.ownerSignedOnChainSinceCheckin === true && input.graceMinutesLeft > 0 ? "grace" : "open";
 }
 
-type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 const toHex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 const fromHex = (h: string) => new Uint8Array((h.match(/../g) ?? []).map((x) => parseInt(x, 16)));
@@ -194,21 +195,80 @@ export async function checkBadge(fetchFn: Fetch): Promise<{ ok: boolean; cardSha
   return { ok: b.badge_valid === true && issues.length === 0, ...(b.card_sha256 ? { cardSha256: b.card_sha256 } : {}), issues };
 }
 
+export const CCDSCAN_API = "https://api-ccdscan.testnet.concordium.com/api/graphql";
+
 export interface ContractState {
   index: number;
   status: string;
   items: number;
   released: number;
   attested: number;
+  /** Whether Balcon's own API shows the same; null when it could not be read. */
+  balconAgrees?: boolean | null;
 }
 
+/** One logged event of the contract, as CCDScan decodes it with the module's embedded schema. */
+type ChainEvent = Record<string, { id?: number }>;
+
+/**
+ * Rebuilds a contract's state from its own logged events, oldest first, by the
+ * contract's rules (contracts/balcon_estate/src/lib.rs): ItemAdded adds a
+ * valuable; ChallengeOpened opens claims; ClaimAttested and AttestationRevoked
+ * set and clear an attestation; CheckedIn returns it to Active and voids every
+ * unreleased attestation; Released hands a valuable over; Settled ends it.
+ */
+export function stateFromEvents(index: number, events: ChainEvent[]): ContractState {
+  let status = "Active";
+  const items = new Set<number>();
+  const attested = new Set<number>();
+  const released = new Set<number>();
+  for (const e of events) {
+    const [kind, body] = Object.entries(e)[0] ?? [];
+    const id = body?.id;
+    if (kind === "ItemAdded" && id !== undefined) items.add(id);
+    else if (kind === "ChallengeOpened") status = "Challenge";
+    else if (kind === "ClaimAttested" && id !== undefined) attested.add(id);
+    else if (kind === "AttestationRevoked" && id !== undefined) attested.delete(id);
+    else if (kind === "CheckedIn") {
+      status = "Active";
+      for (const a of [...attested]) if (!released.has(a)) attested.delete(a);
+    } else if (kind === "Released" && id !== undefined) released.add(id);
+    else if (kind === "Settled") status = "Settled";
+  }
+  return { index, status, items: items.size, released: released.size, attested: attested.size };
+}
+
+/** Every logged event of a contract, oldest first, from CCDScan (Concordium's explorer), not from Balcon. */
+export async function chainEvents(fetchFn: Fetch, index: number): Promise<ChainEvent[]> {
+  const out: ChainEvent[][] = [];
+  const take = 100;
+  for (let skip = 0; skip < 5_000; skip += take) {
+    const query = `{ contract(contractAddressIndex: ${index}, contractAddressSubIndex: 0) { contractEvents(skip: ${skip}, take: ${take}) { totalCount items { event { __typename ... on ContractUpdated { events { nodes } } } } } } }`;
+    const res = await fetchFn(CCDSCAN_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query }) });
+    if (!res.ok) throw new Error(`${CCDSCAN_API} answered ${res.status}`);
+    const page = (await res.json()) as { data?: { contract?: { contractEvents: { totalCount: number; items: { event: { events?: { nodes: string[] } } }[] } } } };
+    const ce = page.data?.contract?.contractEvents;
+    if (!ce) throw new Error(`contract ${index} not found`);
+    // CCDScan lists newest first; within one transaction its events are in order.
+    out.push(...ce.items.map((i) => (i.event.events?.nodes ?? []).map((n) => JSON.parse(n) as ChainEvent)));
+    if (skip + take >= ce.totalCount) break;
+  }
+  return out.reverse().flat();
+}
+
+/** The contract's state rebuilt from the chain, and whether Balcon's API agrees with it. */
 export async function contractState(fetchFn: Fetch, index: number, base = ""): Promise<ContractState> {
-  const v = await getJson<{ status: { kind: string }; items: { released: boolean; attestation: unknown }[] }>(fetchFn, `${base}/api/estates/${index}/0`);
-  return {
-    index,
-    status: v.status.kind,
-    items: v.items.length,
-    released: v.items.filter((i) => i.released).length,
-    attested: v.items.filter((i) => i.attestation !== null && i.attestation !== undefined).length,
-  };
+  const chain = stateFromEvents(index, await chainEvents(fetchFn, index));
+  let balconAgrees: boolean | null = null;
+  try {
+    const v = await getJson<{ status: { kind: string }; items: { released: boolean; attestation: unknown }[] }>(fetchFn, `${base}/api/estates/${index}/0`);
+    balconAgrees =
+      v.status.kind === chain.status &&
+      v.items.length === chain.items &&
+      v.items.filter((i) => i.released).length === chain.released &&
+      v.items.filter((i) => i.attestation !== null && i.attestation !== undefined).length === chain.attested;
+  } catch {
+    balconAgrees = null;
+  }
+  return { ...chain, balconAgrees };
 }

@@ -149,7 +149,7 @@ export function LiveCheck() {
               <h3>{L.contractsTitle}</h3>
               <ul>
                 {result.contracts.map((c) => (
-                  <li key={c.index}>{"error" in c ? `${c.index} (${RUN_OF[c.index] ?? ""}): ${L.failed}` : L.contract(c.index, RUN_OF[c.index] ?? "", c.status, c.released, c.items)}</li>
+                  <li key={c.index}>{"error" in c ? `${c.index} (${RUN_OF[c.index] ?? ""}): ${L.failed}` : L.contract(c.index, RUN_OF[c.index] ?? "", c.status, c.released, c.items, c.balconAgrees)}</li>
                 ))}
               </ul>
             </div>
