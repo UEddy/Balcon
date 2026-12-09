@@ -190,7 +190,7 @@ export const COPY = {
   idAppConnected: "Concordium ID app connected.",
   proveWithWallet: "Prove with Concordium Wallet",
   walletHint: "Use the Concordium Wallet app on your phone, set to testnet, with an account opened from your identity. What you receive is paid into that account.",
-  idAppNote: "The Concordium ID app proves who you are but names no account to receive into, so Balcon cannot pay out through it.",
+  idAppNote: "Why not the Concordium ID app? It proves who you are but names no account to receive into, so Balcon asks for the Concordium Wallet app.",
   walletConnected: "Concordium Wallet connected.",
   cwallet: {
     title: "Concordium Wallet (test)",
@@ -474,7 +474,7 @@ export const COPY = {
   },
   withYourWill: {
     title: "Balcon and your will",
-    intro: "Balcon is not a will. Your will decides who legally inherits; Balcon makes sure the person you named learns what you left and where. Name the same people in both, and add this sentence to your will, or give it to whoever keeps it, so nobody is surprised.",
+    intro: "Balcon is not a will. Your will decides who legally inherits; Balcon makes sure the person you named learns what you left and where. Name the same people in both, and add this sentence to your will, or give it to whoever keeps it, so nobody is surprised. Changing an heir in the app comes next; until then, ask us.",
     sentence: (index: number) =>
       `I keep a record of some of my valuables, where they are and who should receive each one, in Balcon (Concordium testnet contract ${index}). This will decides who inherits. Where it and my Balcon record differ, this will prevails, and my Balcon record should be read only as a guide to where my valuables are.`,
     copy: "Copy the sentence",
@@ -622,7 +622,7 @@ export const COPY = {
       num: "08 Questions",
       title: "Questions people ask.",
       items: [
-        { q: "What if I forget to check in?", a: "Balcon warns you before the deadline. If you still miss it, claims open, then a waiting period starts. One check-in during that period cancels every open claim." },
+        { q: "What if I forget to check in?", a: "If you've turned on Telegram reminders, Balcon warns you before the deadline. If you still miss it, claims open, then a waiting period starts. One check-in during that period cancels every open claim." },
         { q: "Can Balcon take my money?", a: "No. The contract pays only the heir whose identity proof matched your record, and only after the waiting period. Balcon's fees are paid separately and never come from your valuables." },
         { q: "What does my heir need?", a: "The Concordium Wallet app with an account on their identity. They need no CCD and sign nothing." },
         { q: "What if my heir doesn't know they were named?", a: "You can let them know with a link. If you don't, they can still check with their Concordium ID once your check-ins have stopped." },
@@ -652,7 +652,7 @@ export const COPY = {
   judges: {
     title: "For judges",
     summary: [
-      "Balcon is an AI executor for your valuables on Concordium.",
+      "Balcon is an executor agent for your valuables on Concordium.",
       "It watches an owner's check-ins and, if they stop, releases each valuable only to the heir who proves their identity with Concordium ID.",
       "An heir without a claim number can prove their ID and Balcon looks for anything left to them. While the owner still checks in, the answer is always the same neutral line, so nobody can learn they were named.",
     ],
