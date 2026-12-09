@@ -1,6 +1,7 @@
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { AccountAddress, buildBasicAccountSigner, signMessage, type AccountInfo } from "@concordium/web-sdk";
 import { describe, expect, it } from "vitest";
-import { EscrowFile, importEscrow, openSalt, sealEstate, sealSalt, type ImportDeps } from "../src/escrow.js";
+import { checkKeyProof, EscrowFile, importEscrow, KeyProof, keyProofMessage, openSalt, sealEstate, sealSalt, type ImportDeps } from "../src/escrow.js";
 import { loadNotesKey } from "../src/notes.js";
 import { Store } from "../src/store.js";
 
@@ -89,5 +90,53 @@ describe("salt escrow for the backup executor", () => {
     const moved = { ...file, entries: [file.entries[0]!, { ...file.entries[1]!, commitment: Buffer.from(commitment(9)).toString("hex") }] };
     expect(await importEscrow(deps, moved)).toEqual({ ok: false, reason: "bad-sealed-salt" });
     expect(stored).toEqual([]);
+  });
+});
+
+describe("the backup's key proof, checked before any salt is sealed", () => {
+  function accountKey() {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const priv = privateKey.export({ format: "der", type: "pkcs8" }).subarray(-32).toString("hex");
+    const pub = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
+    return { signer: buildBasicAccountSigner(priv), verifyKey: pub };
+  }
+  const info = (address: string, verifyKey: string) =>
+    ({
+      accountAddress: AccountAddress.fromBase58(address),
+      accountThreshold: 1,
+      accountCredentials: { 0: { value: { contents: { credentialPublicKeys: { threshold: 1, keys: { 0: { schemeId: "Ed25519", verifyKey } } } } } } },
+    }) as unknown as Pick<AccountInfo, "accountThreshold" | "accountCredentials" | "accountAddress">;
+
+  async function proofFor(address: string, signer: ReturnType<typeof accountKey>["signer"], notesHex: string, nonce: string, network = NET) {
+    const signature = await signMessage(AccountAddress.fromBase58(address), keyProofMessage(network, notesHex, nonce), signer);
+    return KeyProof.parse(JSON.parse(JSON.stringify({ executor: address, notesPublicKeyHex: notesHex, signature })));
+  }
+
+  it("accepts a proof signed with the backup account's key over this nonce and returns its notes key", async () => {
+    const k = accountKey();
+    const notes = Buffer.from((await notesKey()).publicRaw).toString("hex");
+    const nonce = randomBytes(32).toString("hex");
+    const key = await checkKeyProof(await proofFor(BACKUP, k.signer, notes, nonce), NET, nonce, info(BACKUP, k.verifyKey));
+    expect(Buffer.from(key).toString("hex")).toEqual(notes);
+  });
+
+  it("refuses a server that only claims to be the backup, an old nonce, a swapped notes key or another account", async () => {
+    const k = accountKey();
+    const impostor = accountKey();
+    const notes = Buffer.from((await notesKey()).publicRaw).toString("hex");
+    const otherNotes = Buffer.from((await notesKey()).publicRaw).toString("hex");
+    const nonce = randomBytes(32).toString("hex");
+    const backup = info(BACKUP, k.verifyKey);
+    // Says it is the backup, signs with a key that is not the backup's.
+    await expect(checkKeyProof(await proofFor(BACKUP, impostor.signer, notes, nonce), NET, nonce, backup)).rejects.toThrow(/not signed/);
+    // A real proof replayed for a new nonce.
+    await expect(checkKeyProof(await proofFor(BACKUP, k.signer, notes, nonce), NET, randomBytes(32).toString("hex"), backup)).rejects.toThrow(/not signed/);
+    // A real proof with the notes key swapped for an attacker's.
+    const real = await proofFor(BACKUP, k.signer, notes, nonce);
+    await expect(checkKeyProof({ ...real, notesPublicKeyHex: otherNotes }, NET, nonce, backup)).rejects.toThrow(/not signed/);
+    // Signed for another network.
+    await expect(checkKeyProof(await proofFor(BACKUP, k.signer, notes, nonce, "ccd:other"), NET, nonce, backup)).rejects.toThrow(/not signed/);
+    // Signed by some other account.
+    await expect(checkKeyProof(await proofFor(BALCON, k.signer, notes, nonce), NET, nonce, backup)).rejects.toThrow(/does not sign as/);
   });
 });

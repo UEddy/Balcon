@@ -3,7 +3,7 @@
  * listening on 127.0.0.1 only.
  * All settings, including both signing keys, come from environment variables.
  */
-import { AccountAddress, ModuleReference, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
+import { AccountAddress, ModuleReference, signMessage, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
 import * as webauthn from "@simplewebauthn/server";
 import { AuthService } from "./auth.js";
 import { ClaimService } from "./claims.js";
@@ -27,6 +27,7 @@ import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
+import { keyProofMessage } from "./escrow.js";
 import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
@@ -94,6 +95,8 @@ async function main(): Promise<void> {
     log: (line) => console.log(line),
   });
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
+  // A backup's salt-escrow key proof is asked for rarely, by an operator.
+  const escrowProofLimiter = new RateLimiter(30, 30, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
   const openLimiter = new RateLimiter(1, 60, 60_000);
   let registrySchema: Promise<string | undefined> | undefined;
@@ -212,6 +215,12 @@ async function main(): Promise<void> {
           role,
           commitmentHex,
         ),
+    },
+    escrowKeyProof: async (nonce) => {
+      if (!escrowProofLimiter.take("escrow-key-proof")) return { ok: false, reason: "rate-limited" };
+      const message = keyProofMessage(CONCORDIUM_TESTNET_CAIP2, notesPublicKeyHex, nonce);
+      const signature = await signMessage(executor.address, message, executor.signer);
+      return { ok: true, proof: { executor: AccountAddress.toBase58(executor.address), notesPublicKeyHex, signature } };
     },
     agentLog: {
       entries: (from, limit) => store.agentLogEntries(from, limit),

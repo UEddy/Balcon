@@ -14,6 +14,7 @@
  * ephemeral key, HKDF-SHA-256, AES-256-GCM.
  */
 import { webcrypto } from "node:crypto";
+import { AccountAddress, verifyMessageSignature, type AccountInfo, type AccountTransactionSignature } from "@concordium/web-sdk";
 import { z } from "zod";
 import type { EstateRef } from "./claims.js";
 import { COMMITTED_ATTRIBUTES, type CommittedAttribute } from "./commitment.js";
@@ -78,6 +79,43 @@ export async function openSalt(key: NotesKey, sealed: Uint8Array, ctx: SaltConte
   const shared = await subtle.deriveBits({ name: "ECDH", public: ephemeral }, key.privateKey, 256);
   const aes = await aesKey(shared, ephemeralRaw, key.publicRaw, "decrypt");
   return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: b.subarray(73, 85), additionalData: saltAad(ctx) }, aes, b.subarray(85)));
+}
+
+/**
+ * What the backup's backend signs with its account key to prove, before any
+ * salt is sealed to it, that it holds the key of the account named as backup
+ * on-chain and that the notes key it gives is its own. The nonce is fresh per
+ * request, so an old answer cannot be replayed.
+ */
+export function keyProofMessage(network: string, notesPublicKeyHex: string, nonceHex: string): string {
+  return `balcon-salt-escrow:v1:${network}:${notesPublicKeyHex}:${nonceHex}`;
+}
+
+export const KeyProof = z
+  .object({
+    executor: z.string().min(1).max(64),
+    notesPublicKeyHex: z.string().regex(/^04[0-9a-f]{128}$/),
+    signature: z.record(z.string(), z.record(z.string(), z.string().regex(/^[0-9a-f]{128}$/))),
+  })
+  .strict();
+export type KeyProof = z.infer<typeof KeyProof>;
+
+/**
+ * Checks a key proof against the on-chain keys of the estate's backup
+ * executor: the backend that answered holds that account's key and vouches
+ * for the notes key the salts will be sealed to. Returns that notes key.
+ */
+export async function checkKeyProof(
+  proof: KeyProof,
+  network: string,
+  nonceHex: string,
+  backup: Pick<AccountInfo, "accountThreshold" | "accountCredentials" | "accountAddress">,
+): Promise<Uint8Array> {
+  if (proof.executor !== AccountAddress.toBase58(backup.accountAddress)) throw new Error("that backend does not sign as this estate's backup executor");
+  const message = keyProofMessage(network, proof.notesPublicKeyHex, nonceHex);
+  const ok = await verifyMessageSignature(message, proof.signature as unknown as AccountTransactionSignature, backup).catch(() => false);
+  if (!ok) throw new Error("the key proof is not signed by the backup executor's account key");
+  return new Uint8Array(Buffer.from(proof.notesPublicKeyHex, "hex"));
 }
 
 export const EscrowFile = z

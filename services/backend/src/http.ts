@@ -85,6 +85,8 @@ export interface AppDeps {
   /** Paid status answers for other agents with a Verified by Concordium badge. Optional so tests can leave it out. */
   a2a?: (estate: { index: bigint; subindex: bigint }, badge: string | undefined, payment: string | undefined) => Promise<A2aOutcome>;
   /** The agent's public action log and its on-chain anchors. Optional so tests can leave it out. */
+  /** Signs a salt-escrow key proof (escrow.ts) for this backend; rate-limited. Optional so tests can leave it out. */
+  escrowKeyProof?(nonceHex: string): Promise<{ ok: true; proof: unknown } | { ok: false; reason: "rate-limited" }>;
   agentLog?: {
     entries(fromSeq: number, limit: number): { seq: number; record: string; recordHash: string; chainHash: string; detail: string | null }[];
     anchors(): { day: string; seq: number; chainHash: string; txHash: string }[];
@@ -232,6 +234,13 @@ export function createApp(deps: AppDeps) {
     const q = parse(z.object({ from: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1), limit: z.coerce.number().int().min(1).max(AGENT_LOG_PAGE).default(AGENT_LOG_PAGE) }).strict(), req.query);
     const entries = deps.agentLog.entries(q.from, q.limit);
     res.set("Cache-Control", "no-store").json({ genesis: "00".repeat(32), entries, next: entries.length === q.limit ? entries.at(-1)!.seq + 1 : null });
+  });
+  app.get("/api/escrow/key-proof", async (req, res) => {
+    if (!deps.escrowKeyProof) throw new HttpError(404, "not-found");
+    const q = parse(z.object({ nonce: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), req.query);
+    const r = await deps.escrowKeyProof(q.nonce);
+    if (!r.ok) throw new HttpError(429, r.reason);
+    res.set("Cache-Control", "no-store").json(r.proof);
   });
   app.get("/api/agent/log/anchors", (_req, res) => {
     if (!deps.agentLog) throw new HttpError(404, "not-found");

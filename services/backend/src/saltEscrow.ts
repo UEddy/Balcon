@@ -7,9 +7,10 @@
  *
  *   saltEscrow.js seal <index> <subindex> <backup backend URL> > escrow.json
  *
- * It reads the backup's /api/config, refuses unless the account that backend
- * signs with is the estate's backup executor on-chain, and seals every salt
- * to that backend's public notes key. The output holds no salt in the clear.
+ * It sends the backup's backend a fresh nonce; that backend signs it, with its
+ * notes key, using its account key (GET /api/escrow/key-proof). The tool
+ * checks the signature against the on-chain keys of the estate's backup
+ * executor and only then seals every salt to that notes key. The output holds no salt in the clear.
  *
  * On the backup's backend, store them:
  *
@@ -19,10 +20,11 @@
  * executor on-chain and every salt opens. From then on its agent loop takes
  * over once Balcon has gone quiet (autoOpen.ts) and checks heirs' proofs.
  */
+import { randomBytes } from "node:crypto";
 import { AccountAddress } from "@concordium/web-sdk";
 import { loadConfig } from "./config.js";
 import { isBalconModule } from "./sponsor.js";
-import { EscrowFile, importEscrow, sealEstate } from "./escrow.js";
+import { checkKeyProof, EscrowFile, importEscrow, KeyProof, sealEstate } from "./escrow.js";
 import { connectNode, NodeChain, SponsorNode, signingAccount } from "./node.js";
 import { loadNotesKey } from "./notes.js";
 import { SpendCap } from "./spendCap.js";
@@ -52,16 +54,16 @@ async function main(): Promise<void> {
       if (!(await isBalconEstate(estate))) throw new Error("not a Balcon estate");
       const view = await chain.readEstate(estate);
       if (!view.backupExecutor) throw new Error("the owner has named no backup for this estate");
-      const r = await fetch(`${a2.replace(/\/$/, "")}/api/config`);
+      const nonce = randomBytes(32).toString("hex");
+      const r = await fetch(`${a2.replace(/\/$/, "")}/api/escrow/key-proof?nonce=${nonce}`);
       if (!r.ok) throw new Error(`the backup's backend answered ${r.status}`);
-      const remote = (await r.json()) as { executor?: string; notesPublicKeyHex?: string };
-      if (remote.executor !== AccountAddress.toBase58(view.backupExecutor)) throw new Error("that backend does not sign as this estate's backup executor");
-      if (!remote.notesPublicKeyHex || !/^04[0-9a-f]{128}$/.test(remote.notesPublicKeyHex)) throw new Error("that backend gave no notes key");
+      const proof = KeyProof.parse(await r.json());
+      const recipient = await checkKeyProof(proof, CONCORDIUM_TESTNET_CAIP2, nonce, await grpc.getAccountInfo(view.backupExecutor));
       const secrets = store.secretsOf(estate);
       if (secrets.length === 0) throw new Error("this backend holds no salts for that estate");
-      const file = await sealEstate(secrets, estate, CONCORDIUM_TESTNET_CAIP2, new Uint8Array(Buffer.from(remote.notesPublicKeyHex, "hex")));
+      const file = await sealEstate(secrets, estate, CONCORDIUM_TESTNET_CAIP2, recipient);
       process.stdout.write(`${JSON.stringify(file, null, 2)}\n`);
-      console.error(`sealed ${secrets.length} salts of <${estate.index},${estate.subindex}> for ${remote.executor}`);
+      console.error(`sealed ${secrets.length} salts of <${estate.index},${estate.subindex}> for ${proof.executor}`);
     } else if (cmd === "open" && args.length === 0) {
       const file = EscrowFile.parse(JSON.parse(await stdinText()));
       const key = await loadNotesKey(config.BALCON_NOTES_KEY);

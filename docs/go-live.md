@@ -29,7 +29,17 @@ Today one droplet holds the executor key, the key that opens sealed notes, and t
 
 - **Fees:** testnet charges 1,000 CCD once and 500 CCD a year, paid over x402. On mainnet the same two fees are charged in a protocol-level stablecoin, a plain account-to-account transfer that x402 already handles. Protocol-level tokens have been on mainnet since protocol 9 ([Concordium proposals: Protocol Update 9](https://proposals.concordium.com/updates/P9.html)).
 - **Costs the fees cover:** the executor pays every on-chain fee for claims, attestations, releases and records, and sponsors the owner's edits and check-ins, all within a daily cap.
-- **What one owner costs a year:** about a dozen check-ins and a few edits that Balcon sponsors, a share of one `register_data` anchor a day for the action log, and for each heir who claims, a proof request anchor, an audit record anchor, an attestation and a release. These are a few dozen account transactions per owner per year, each a small fraction of a CCD on Concordium, plus server and model calls shared across all owners. The mainnet fee is set from fees measured on testnet before the beta, so that the yearly fee covers these with margin; the testnet amounts above are placeholders.
+- **What one owner costs a year:** measured from the recorded testnet runs (`docs/testnet-run.md`, each fee read back from wallet-proxy's `submissionStatus`). Concordium prices energy in euros, and testnet and mainnet use the same rates today (`euroPerEnergy` 1/50,000 and about 530 CCD per euro on both, read from each network's wallet-proxy `/v0/chainParameters` on 9 Dec 2026), so the CCD figures carry over to mainnet:
+
+  | Transaction | Measured fee | Per owner per year | CCD a year |
+  |---|---|---|---|
+  | Check-in (`checkIn` or `heartbeatCheckIn`, sponsored) | 11.0 to 11.2 CCD | 12 | about 135 |
+  | Edit valuables (`editItems`, sponsored) | 11.4 to 11.6 CCD | 3 | about 35 |
+  | Agent log anchor (`register_data`, one a day for all owners) | 5.5 CCD | 365 shared | about 2,000 in all, a few CCD per owner at a few hundred owners |
+  | Per heir who claims: proof request and audit record anchors, attestation, release | 5.5 + 5.5 + 13.0 + 15.3 CCD | once, at the end | about 40 per heir |
+  | Opening claims (`openChallenge`, by the agent) | 8.5 to 8.9 CCD | once, at the end | about 9 |
+
+  An owner who checks in monthly costs about 170 CCD a year (about 0.32 euro), and in the year claims open about 9 CCD to open them plus about 40 CCD per heir who claims. Server, backups and model calls are shared across all owners; on testnet the model runs on a free tier. The yearly fee (500 CCD on testnet, a stablecoin amount on mainnet) leaves a wide margin over chain fees; what it really has to cover is the audit, custody and support, so the mainnet fee is set in phase 2 from the audit quote and the pilot's support hours, not from chain fees.
 - **Legal standing:** Balcon is not a will and does not replace one. It hands over what the owner put in it to the person they named, and records each step on-chain. In the pilot, the partner notary checks that what an owner sets up in Balcon agrees with their will, and the go-live review asks a lawyer in each pilot country how a Balcon handover sits next to probate and inheritance tax. Until then Balcon tells owners to keep their will current and to mention Balcon in it.
 - **Valuables in the contract:** CCD only. Smart contracts cannot hold protocol-level tokens today, so stablecoin valuables wait until they can. Valuables held elsewhere (bank savings, gold, property, crypto on other chains) never pass through Balcon: the heir receives the owner's note and a plan to collect them, which needs no on-chain funding at all.
 
