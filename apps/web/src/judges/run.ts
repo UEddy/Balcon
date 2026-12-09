@@ -62,18 +62,22 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   // Run 10, on contract <13350,0>: a habitually late owner; the model gave grace where the rule would have opened, then opened itself.
   { ref: "R36", tx: "202acddcdb8da3685be5fc69038e7f4c3c4ebc407846a73c328adfb3c767f987" },
   { ref: "R37", tx: "3f2ac5b764e752880734ece26afc5d662da09e3f499279a2d3e6da8479933f38" },
+  // Run 11, on contract <13334,0>: an heir claims with the Concordium Wallet app on a phone, and Balcon releases.
+  { ref: "R38", tx: "ba4e1c36f16bf32e2b422ae0e4dfb5c396747e6458bb165de420e91311eccdfe" },
+  { ref: "R39", tx: "a1eaad8c98c5d5c97d58a37ea41907b7c060118c380e5393f23d06711e4729b1" },
+  { ref: "R40", tx: "ea65baa269a0839e0fc73e7e41bd7ec3b6aedc777429e09733cfd530f92ae631" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
 export const COMPONENT_RUN: RunRef[][] = [
-  ["R1", "R3", "R12", "R13", "R14", "R15", "R16", "R26", "R27", "R28", "R30"], // smart contract, with executor recovery in runs 3 and 6
-  ["R7b", "R7c", "R7d", "R29", "R33"], // Concordium ID proofs
+  ["R1", "R3", "R12", "R13", "R14", "R15", "R16", "R26", "R27", "R28", "R30", "R40"], // smart contract, with executor recovery in runs 3 and 6
+  ["R7b", "R7c", "R7d", "R29", "R33", "R38", "R39"], // Concordium ID proofs, run 11 from the Concordium Wallet app on a phone
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
   ["R22", "R23", "R25", "R35", "R36", "R37"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign it opened at once, unless the owner is habitually late
   ["R9b", "R31", "R32"], // register_data
   ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
-  ["R4"], // wallets
+  ["R4", "R38"], // wallets: the browser wallet, and the Concordium Wallet app in run 11
   ["R19", "R20", "R21"], // Agent Registry: a second agent's badge, checked by Balcon before it answers
 ];
