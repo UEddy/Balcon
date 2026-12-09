@@ -40,12 +40,13 @@ The custodian in the pilot is the partner notary, who is also every owner's defa
   | Transaction | Measured fee | Per owner per year | CCD a year |
   |---|---|---|---|
   | Check-in (`checkIn` or `heartbeatCheckIn`, sponsored) | 11.0 to 11.2 CCD | 12 | about 135 |
-  | Edit valuables (`editItems`, sponsored) | 11.4 to 11.6 CCD | 3 | about 35 |
-  | Agent log anchor (`register_data`, at most every six hours when the log changed, for all owners) | 5.5 CCD | up to 1,460 shared | up to about 8,000 in all, a few tens of CCD per owner at a few hundred owners |
-  | Per heir who claims: proof request and audit record anchors, attestation, release | 5.5 + 5.5 + 13.0 + 15.3 CCD | once, at the end | about 40 per heir |
-  | Opening claims (`openChallenge`, by the agent) | 8.5 to 8.9 CCD | once, at the end | about 9 |
+  | Edit valuables (`editItems`, sponsored or paid by the owner) | 10.7 to 11.6 CCD | 3 | about 33 |
+  | Agent log anchor (`register_data`, at most every six hours when the log changed, for all owners) | 5.0 to 5.5 CCD | up to 1,460 shared | up to about 8,000 in all, a few tens of CCD per owner at a few hundred owners |
+  | Per heir who claims: proof request and audit record anchors, attestation, release | 5.0 to 5.5, twice, + 11.8 to 13.0 + 13.9 to 15.3 CCD | once, at the end | 36 to 40 per heir |
+  | Opening claims (`openChallenge`, by the agent) | 7.6 to 8.9 CCD | once, at the end | about 8 |
+  | A backup executor taking over (`takeOver`) | 8.5 CCD | only if the executor stops | about 8 |
 
-  An owner who checks in monthly costs about 170 CCD a year (about 0.32 euro), and in the year claims open about 9 CCD to open them plus about 40 CCD per heir who claims. Server, backups and model calls are shared across all owners; on testnet the model runs on a free tier. The yearly fee (500 CCD on testnet, a stablecoin amount on mainnet) leaves a wide margin over chain fees; what it really has to cover is the audit, custody and support, so the mainnet fee is set in phase 2 from the audit quote and the pilot's support hours, not from chain fees.
+  Fees read back on 8 and 9 Dec differ by up to a tenth between runs, because the CCD price of energy follows the CCD to euro rate; the higher figures are used. An owner who checks in monthly costs about 170 CCD a year (about 0.32 euro), and in the year claims open about 8 CCD to open them plus up to 40 CCD per heir who claims. Server, backups and model calls are shared across all owners; on testnet the model runs on a free tier. The yearly fee (500 CCD on testnet, a stablecoin amount on mainnet) leaves a wide margin over chain fees; what it really has to cover is the audit, custody and support, so the mainnet fee is set in phase 2 from the audit quote and the pilot's support hours, not from chain fees.
 - **Legal standing:** Balcon is not a will and does not replace one. It hands over what the owner put in it to the person they named, and records each step on-chain. In the pilot, the partner notary checks that what an owner sets up in Balcon agrees with their will, and the go-live review asks a lawyer in each pilot country how a Balcon handover sits next to probate and inheritance tax. Until then Balcon tells owners to keep their will current and to mention Balcon in it.
 - **Valuables in the contract:** CCD only. Smart contracts cannot hold protocol-level tokens today, so stablecoin valuables wait until they can. Valuables held elsewhere (bank savings, gold, property, crypto on other chains) never pass through Balcon: the heir receives the owner's note and a plan to collect them, which needs no on-chain funding at all.
 
@@ -77,7 +78,7 @@ Today the owner checks in on a fixed interval, and the first step is already run
 - **The agent decides when to ask, never whether someone is alive.** Signals only delay or bring forward a reminder. The agent never checks in for the owner and never opens claims because of a signal; the owner's own check-in and the contract's deadline stay the only rule, so a hacked or automated account that keeps posting cannot lock heirs out.
 - **Owners on social media** connect the accounts they choose, once, by consent. The agent reads only whether there was activity and when, never content. Recent activity means no reminder is needed yet; a long silence means it asks sooner, then escalates: Telegram, then a trusted contact, then the deadline.
 - **Owners without social media** get signals from what they already do: any transaction signed by their own Concordium account (read from the chain, with no new permission), a reply to a monthly message on the channel they use, or a trusted contact who confirms they saw them.
-- **Accountable:** each decision to ask or to wait is logged in the agent's hash-chained action log, whose head is anchored on-chain daily with `register_data`, so the agent's judgement can be checked afterwards.
+- **Accountable:** each decision to ask or to wait is logged in the agent's hash-chained action log, whose head is anchored on-chain with `register_data` at most every six hours, so the agent's judgement can be checked afterwards.
 - **Limits we state:** platforms restrict reading activity (X and Meta in particular), scheduled posts look like activity, and the owner can revoke any connection at any time.
 
 ## What we need from Concordium

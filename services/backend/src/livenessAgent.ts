@@ -17,7 +17,7 @@
  *  - without a model, or if the model fails or answers out of shape, a fixed
  *    rule decides instead;
  *  - every decision, remind or wait, goes into the hash-chained action log,
- *    whose head is anchored on-chain daily; its record (inputs, action,
+ *    whose head is anchored on-chain every six hours at most; its record (inputs, action,
  *    reason) is published with the log at GET /api/agent/log, so anyone can
  *    hash it and check it against the chain.
  *  - what it remembers per estate is kept in the store across restarts.
