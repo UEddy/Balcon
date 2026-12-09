@@ -22,6 +22,7 @@ import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
 import { LivenessWatch } from "./livenessAgent.js";
+import { OpenDecider } from "./openDecision.js";
 import { handoverPlan, issueAccess } from "./handover.js";
 import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
@@ -355,6 +356,17 @@ async function main(): Promise<void> {
   }, SETTLE_EVERY_MS);
   const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
 
+  // Once a deadline has passed the agent decides, within a bounded grace, when to open claims itself (openDecision.ts).
+  const openDecider = new OpenDecider({
+    ownerNonce: async (owner) => (await grpc.getNextAccountNonce(owner)).nonce.value,
+    ownerOnTelegram: (e) => store.telegramChats({ role: "owner", estate: e }).length > 0,
+    ...(model ? { model } : {}),
+    logAction: (e) => store.logAction(e),
+    log: (line) => console.log(line),
+    now: Date.now,
+    loadMemory: (e) => store.openMemory(e),
+    saveMemory: (e, m) => store.setOpenMemory(e, m),
+  });
   // The agent opens claims itself once a check-in deadline has passed; the heir's button stays as a fallback.
   let opening = false;
   const autoOpenLoop = setInterval(async () => {
@@ -362,6 +374,7 @@ async function main(): Promise<void> {
     opening = true;
     try {
       await openOverdue({
+        decider: openDecider,
         estates: () => store.knownEstates(),
         isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
         readEstate: (e) => chain.readEstate(e),

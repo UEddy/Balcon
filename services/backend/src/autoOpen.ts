@@ -36,6 +36,15 @@ export interface AutoOpenDeps {
   logAction(e: ActionEntry): void;
   log(line: string): void;
   now(): number;
+  /**
+   * The open-claims decision (openDecision.ts). observe runs on each Active
+   * estate that is not overdue; decide runs once an estate is overdue and
+   * may allow a bounded grace. Without it claims open by rule at once.
+   */
+  decider?: {
+    observe(estate: EstateRef, view: EstateView): Promise<void>;
+    decide(estate: EstateRef, view: EstateView, deadline: number): Promise<"open" | "grace">;
+  };
 }
 
 export const AUTO_OPEN_EVERY_MS = 30_000;
@@ -56,8 +65,12 @@ export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef;
       const view = await d.readEstate(estate);
       if (view.status.kind !== "Active") continue;
       const deadline = view.lastCheckin.getTime() + Number(view.checkinIntervalMs);
-      if (d.now() <= deadline + OPEN_MARGIN_MS) continue;
+      if (d.now() <= deadline + OPEN_MARGIN_MS) {
+        await d.decider?.observe(estate, view);
+        continue;
+      }
       if (d.opened(estate, deadline)) continue;
+      if (d.decider && (await d.decider.decide(estate, view, deadline + OPEN_MARGIN_MS)) === "grace") continue;
       if (!d.limit(estate)) continue;
       const txHash = await d.open(estate);
       d.record(estate, deadline, txHash);

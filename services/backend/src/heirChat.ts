@@ -29,7 +29,7 @@ export interface ActionEntry {
   /** The estate and valuable the action is about; none for a sponsor top-up. */
   estate?: { index: bigint; subindex: bigint };
   itemId?: number;
-  action: "heir-chat" | "paperwork" | "sponsor-top-up" | "open-claims" | "decline" | "a2a-status" | "liveness-decision" | "take-over";
+  action: "heir-chat" | "paperwork" | "sponsor-top-up" | "open-claims" | "decline" | "a2a-status" | "liveness-decision" | "take-over" | "open-decision";
   /** SHA-256 hex of the answer or draft as shown, or of the action's record (amount, transaction). */
   outputHash: string;
   /** "rule" for actions the agent takes by fixed rules, with no wording at all. */

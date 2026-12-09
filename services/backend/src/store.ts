@@ -143,6 +143,12 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         memory TEXT NOT NULL,
         PRIMARY KEY (estate_index, estate_subindex)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS open_memory (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        memory TEXT NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS agent_log_anchor (
         day TEXT PRIMARY KEY,
         seq INTEGER NOT NULL,
@@ -226,7 +232,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         estate_index TEXT,
         estate_subindex TEXT,
         item_id INTEGER,
-        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status', 'liveness-decision', 'take-over')),
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status', 'liveness-decision', 'take-over', 'open-decision')),
         output_hash TEXT NOT NULL,
         wording TEXT NOT NULL,
         model TEXT,
@@ -238,7 +244,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db.exec(`CREATE TABLE agent_log ${table};`);
       return;
     }
-    if (existing.includes("'take-over'")) return;
+    if (existing.includes("'open-decision'")) return;
     this.db.exec(`
       BEGIN;
       CREATE TABLE agent_log_next ${table};
@@ -571,6 +577,15 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
 
   setLivenessMemory(estate: EstateRef, memory: string): void {
     this.db.prepare("INSERT OR REPLACE INTO liveness_memory VALUES (?, ?, ?)").run(String(estate.index), String(estate.subindex), memory);
+  }
+
+  /** What the open-claims decision remembers about one estate's current deadline, kept across restarts. */
+  openMemory(estate: EstateRef): string | undefined {
+    return (this.db.prepare("SELECT memory FROM open_memory WHERE estate_index = ? AND estate_subindex = ?").get(String(estate.index), String(estate.subindex)) as { memory: string } | undefined)?.memory;
+  }
+
+  setOpenMemory(estate: EstateRef, memory: string): void {
+    this.db.prepare("INSERT OR REPLACE INTO open_memory VALUES (?, ?, ?)").run(String(estate.index), String(estate.subindex), memory);
   }
 
   agentLog(): { seq: number; action: string; outputHash: string; recordHash: string; chainHash: string }[] {

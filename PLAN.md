@@ -91,7 +91,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 | Handover plan | After on-chain release | Steps and a letter draft for each released item. The model (openai/gpt-oss-120b on Groq, Zero Data Retention on) gets only the item's kind and whether a note exists, and writes with placeholders; the droplet fills in the decrypted note, amount, payout account and release transaction locally. The first opening of each plan is logged with register_data |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
-| Opens claims | When a check-in deadline passes | Sends openChallenge itself once the deadline and a 10 second margin have passed, with the heir's button as a fallback; once per missed deadline, logged |
+| Opens claims | When a check-in deadline passes | Decides at each look whether to send openChallenge now or allow a short grace to an owner still active on-chain (at most a quarter of the interval, three days at most), then opens; the heir's button stays as a fallback; once per missed deadline; every decision logged |
 | Pays its own way | Throughout | Earns fees over x402 and pays its own costs, including sponsoring: the attestClaim, release and anchor fees, and sponsor top-ups from its fee earnings when the sponsor runs below a set balance, within the daily cap and logged; never estate funds |
 
 **Hard limits on the agent**
