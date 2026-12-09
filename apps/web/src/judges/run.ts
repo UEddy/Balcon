@@ -52,17 +52,22 @@ export const RUN: { ref: RunRef; tx: string }[] = [
   { ref: "R28", tx: "aaa40c1fd47dad47a507433198932f275efc9766c6d7ef866777a4d2f3fb5b23" },
   { ref: "R29", tx: "a04d7271edc0880748e28ead198f9af32eaedbf303b1fc55c7dcd5e9c88eeb0b" },
   { ref: "R30", tx: "39fa88d0d7b2146129ab4d174f8bcb635bf59da3d12592c97b87fd1629dca3ac" },
+  // Run 8, on contract <13348,0>: the heir declines and the owner's backup heir receives.
+  { ref: "R31", tx: "0339110c61456e24b323dba9aa6718eb61bde2057bfdcbe83908aaf2cb1f4e18" },
+  { ref: "R32", tx: "2d6da42b6fb71fa1f7f9803684a0c1174fcc99787d4e12ba70408cedbb2c1a76" },
+  { ref: "R33", tx: "f49a0d8e96db238c2335697cf1278e03e7c35f618cd74494283f69d7628a8484" },
+  { ref: "R34", tx: "54eb0eb45fccf94e31fa108fccccf0de258ff371fb1950e7b210cb70a62ffc62" },
 ];
 
 /** For each component in COPY.judges.components, the recorded run's steps that use it. */
 export const COMPONENT_RUN: RunRef[][] = [
   ["R1", "R3", "R12", "R13", "R14", "R15", "R16", "R26", "R27", "R28", "R30"], // smart contract, with executor recovery in runs 3 and 6
-  ["R7b", "R7c", "R7d", "R29"], // Concordium ID proofs
+  ["R7b", "R7c", "R7d", "R29", "R33"], // Concordium ID proofs
   ["R7b", "R7c"], // audit records
   ["R4", "R5"], // sponsored transactions: editItems paid by the sponsor, the one-tap check-in
   ["R5"], // Ed25519 check-ins
   ["R22", "R23", "R25"], // account nonces: the owner's transfer moved its nonce, and the agent allowed grace before opening; with no sign, it opened at once
-  ["R9b"], // register_data
+  ["R9b", "R31", "R32"], // register_data
   ["R2", "R21"], // x402 payments: an owner's fee, another agent's fee
   ["R4"], // wallets
   ["R19", "R20", "R21"], // Agent Registry: a second agent's badge, checked by Balcon before it answers

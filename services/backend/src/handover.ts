@@ -79,7 +79,10 @@ export function templatePlan(input: ModelInput): ModelOutput {
 
 /** Fills the known placeholders; any other {{...}} the model invented becomes a blank for the heir. */
 export function fill(text: string, values: Record<(typeof PLACEHOLDERS)[number], string>): string {
-  return text.replace(/\{\{[A-Z_]{1,32}\}\}/g, (p) => (p in values ? values[p as keyof typeof values] : "[...]"));
+  // The amount already carries its unit, so a model that writes "{{AMOUNT_CCD}} CCD" does not print "CCD CCD".
+  return text
+    .replace(/\{\{AMOUNT_CCD\}\}(\s*CCD\b)?/g, "{{AMOUNT_CCD}}")
+    .replace(/\{\{[A-Z_]{1,32}\}\}/g, (p) => (p in values ? values[p as keyof typeof values] : "[...]"));
 }
 
 export interface HandoverDeps {

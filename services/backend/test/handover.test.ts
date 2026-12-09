@@ -391,3 +391,10 @@ describe("heir chat (agent task c)", () => {
     expect(() => ChatInput.parse({ task: "heir-chat", valuableKind: "held-elsewhere", question: `doc ${DOC}`, language: "en" })).toThrow();
   });
 });
+
+describe("fill: the amount's unit", () => {
+  const values = { "{{NOTE}}": "n", "{{VALUABLE}}": "v", "{{AMOUNT_CCD}}": "5 CCD", "{{PAYOUT_ACCOUNT}}": "a", "{{RELEASE_TX}}": "t" };
+  it("does not repeat CCD when the model writes the unit after the placeholder", () => {
+    expect(fill("received {{AMOUNT_CCD}} CCD and {{AMOUNT_CCD}}.", values)).toBe("received 5 CCD and 5 CCD.");
+  });
+});

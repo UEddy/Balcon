@@ -134,3 +134,20 @@ One fault showed: six seconds after the release, Balcon's agent sent an `executo
 | 5 | 08:21:53 | The cap ran out: claims opened by rule (`openChallenge`) | | `cb1f094cd5df5597e3daa1f9f8cfa86284bdabf4bfc36a938789e4a986822604`, row 17 |
 
 Across runs 5 and 7 the model made nine decisions and each matched the fixed rule: grace while the owner had signed on-chain, open at once when they had not. The prompt also asks it to weigh how long it has already waited; with a sign of life it used all the grace allowed. So far the logs show a model that reasons within bounds and agrees with the rule, not one that overrules it.
+
+## Run 8: the heir declines, the backup heir receives
+
+9 Dec 2026, live, on contract 13348 from run 7, whose claims Balcon's agent had opened. The owner named, for its one valuable, a backup heir (the fourth testnet account, `4DksPUiU89uCwf9C7mxSwLkbKD2HAFeBcLRmC3sozCjtQi6Ldx`, by a salted commitment to their testnet document number) through Balcon's API with their passkey. In real use the owner sets this at setup; here it was set after claims opened, which the backend allows while the owner's paid year runs. Both proofs are verifiable presentations V1 built from each person's testnet credential by a script kept outside the repository.
+
+| # | Time (UTC) | Step | Who | Transaction or log row |
+| --- | --- | --- | --- | --- |
+| 1 | 08:26:27 | The owner's "if they decline" record (backup heir, by commitment) anchored (`register_data`) | Balcon | `0339110c61456e24b323dba9aa6718eb61bde2057bfdcbe83908aaf2cb1f4e18` |
+| 2 | 08:26:33 | The heir asked to decline; Balcon anchored a decline proof request | Balcon | `2ae77b11032f135e3c13c6ba99853e382d745249e6ab92e2620872233496ae73` |
+| 3 | 08:26:41 | Balcon checked the heir's proof and anchored the audit record | Balcon | `e96a51efa58777db15225a0dbacde77be89062705e1511b2430270b3de2bbdfb` |
+| 4 | 08:26:47 | The decline anchored, naming the fallback record it follows | Balcon | `2d6da42b6fb71fa1f7f9803684a0c1174fcc99787d4e12ba70408cedbb2c1a76`, log row 18 (`decline`) |
+| 5 | 08:27:11 | The backup heir proved their ID against the fallback commitment; Balcon attested them (`attestClaim`) | Balcon | request `02ec4d5d20a9bb958d2739d18ab5bf454f253f32c35260719628b18b6bea72cc`, audit `eae18edb571786ba96598596b363ebfb9e1aa0acd79d0f9b75340c23259f3e7b`, attest `f49a0d8e96db238c2335697cf1278e03e7c35f618cd74494283f69d7628a8484` |
+| 6 | 08:32:23 | After the 5-minute waiting period Balcon released 1 CCD to the backup heir | Balcon's agent | `54eb0eb45fccf94e31fa108fccccf0de258ff371fb1950e7b210cb70a62ffc62` |
+
+Six seconds later the live backend repeated run 6's fault, an `executorPing` refused with -6 (`170b34af558b88fe42695d2dd7532f7256c8af1d1947cde12a54df817bac1a06`); the fix is in this branch and not yet deployed.
+
+The same morning the heir from run 6 opened their handover on contract 13347: the handover plan, a completion notice (log row 19, `paperwork`) and one heir chat answer (log row 20, `heir-chat`), each from the model with its output's SHA-256 in the public log. The completion notice printed "5 CCD CCD" because the model wrote the unit after the amount's placeholder; `fill` now drops a repeated unit (`services/backend/src/handover.ts`, test in `handover.test.ts`).

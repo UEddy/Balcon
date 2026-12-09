@@ -697,6 +697,10 @@ export const COPY = {
       R28: "Run 6: Balcon's agent took over by itself after four quiet waiting periods",
       R29: "Run 6: Balcon checked the heir's ID proof and attested the claim",
       R30: "Run 6: Balcon released 5 CCD to the heir",
+      R31: "Run 8: the owner's backup heir choice anchored",
+      R32: "Run 8: the heir proved their ID and declined",
+      R33: "Run 8: the backup heir proved their ID and was attested",
+      R34: "Run 8: Balcon released 1 CCD to the backup heir",
     },
     limitsTitle: "Honest limits",
     limits: [
