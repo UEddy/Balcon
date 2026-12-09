@@ -41,7 +41,7 @@ The custodian in the pilot is the partner notary, who is also every owner's defa
   |---|---|---|---|
   | Check-in (`checkIn` or `heartbeatCheckIn`, sponsored) | 11.0 to 11.2 CCD | 12 | about 135 |
   | Edit valuables (`editItems`, sponsored) | 11.4 to 11.6 CCD | 3 | about 35 |
-  | Agent log anchor (`register_data`, one a day for all owners) | 5.5 CCD | 365 shared | about 2,000 in all, a few CCD per owner at a few hundred owners |
+  | Agent log anchor (`register_data`, at most every six hours when the log changed, for all owners) | 5.5 CCD | up to 1,460 shared | up to about 8,000 in all, a few tens of CCD per owner at a few hundred owners |
   | Per heir who claims: proof request and audit record anchors, attestation, release | 5.5 + 5.5 + 13.0 + 15.3 CCD | once, at the end | about 40 per heir |
   | Opening claims (`openChallenge`, by the agent) | 8.5 to 8.9 CCD | once, at the end | about 9 |
 
