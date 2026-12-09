@@ -1,6 +1,6 @@
 # Agent to agent: claim status
 
-Other agents can ask Balcon the public status of one estate's claims. Each answer costs a small fee, paid over x402 on Concordium testnet.
+Other agents can ask Balcon the public status of claims on one owner's valuables. Each answer costs a small fee, paid over x402 on Concordium testnet.
 
 ## Who can ask
 
@@ -59,4 +59,4 @@ A2A_BADGE=<badge> A2A_ACCOUNT=<agent wallet> A2A_KEY=<key> BALCON_URL=https://tr
 
 ## The Agent Card
 
-Adding this skill to Balcon's Agent Card changes the card's SHA-256, which the registry holds as `metadata_hash`. The live card is unchanged (`7fc391aa...`). The proposed card is `docs/agent-card.proposed.json` (SHA-256 `e87adadcb8c8b54b5842a058b2b52a42974c69cd30c67d3b746bb50fa9b13498`). To adopt it: copy it over `apps/web/public/.well-known/agent-card.json`, update `apps/web/agent-card.sha256`, deploy, then send `setAgentURI` with the new hash (docs/agent-registration.md).
+The registered Agent Card (`apps/web/public/.well-known/agent-card.json`, hash anchored on-chain with `setAgentURI`) does not list this skill yet. Adding it as skill `claim-status`, with its terms under `balcon.a2a`, changes the card's hash, so it needs a new `setAgentURI` (docs/agent-registration.md, step 6) to keep the badge check passing.

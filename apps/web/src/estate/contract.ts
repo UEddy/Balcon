@@ -72,6 +72,27 @@ export function editItemsParameterHex(items: NewItem[]): string {
   return toHex(p.buffer);
 }
 
+/** withdraw(WithdrawParams { id, amount }): CCD back from one valuable to the owner. Owner only, while Active. */
+export function withdrawParameterHex(itemId: number, amountMicroCcd: bigint): string {
+  if (!Number.isInteger(itemId) || itemId < 0 || amountMicroCcd <= 0n) throw new Error("withdraw needs an item and a positive amount");
+  const p = serializeUpdateContractParameters(CONTRACT_NAME, EntrypointName.fromString("withdraw"), { id: itemId, amount: amountMicroCcd.toString() }, SCHEMA);
+  return toHex(p.buffer);
+}
+
+/**
+ * setExecutors(ExecutorsParams { executor, backup_executor }): keeps or replaces
+ * the executor and names (or, with null, removes) a backup executor who may take
+ * over if the executor stops acting while claims are open. Owner only, while Active.
+ */
+export function setExecutorsParameterHex(executor: string, backupExecutor: string | null): string {
+  const value = {
+    executor: AccountAddress.toBase58(AccountAddress.fromBase58(executor)),
+    backup_executor: backupExecutor === null ? { None: [] } : { Some: [AccountAddress.toBase58(AccountAddress.fromBase58(backupExecutor))] },
+  };
+  const p = serializeUpdateContractParameters(CONTRACT_NAME, EntrypointName.fromString("setExecutors"), value, SCHEMA);
+  return toHex(p.buffer);
+}
+
 /** checkIn takes no parameter. */
 export const CHECK_IN_PARAMETER_HEX = "";
 

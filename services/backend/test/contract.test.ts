@@ -58,6 +58,18 @@ describe("contract encoding", () => {
     expect(v).toMatchObject({ heartbeatKey: undefined, heartbeatNonce: 4n, heartbeatStreak: 1, maxHeartbeatStreak: 2 });
   });
 
+  it("reads the backup executor from the current module's view, and views of the first module without it", () => {
+    expect(decodeView(viewBytes()).backupExecutor).toBeUndefined();
+    expect(decodeView(viewBytes()).executorSeen).toBeUndefined();
+    const none = decodeView(new Uint8Array(Buffer.concat([viewBytes(), Buffer.from([0]), u64(1_765_000_500_000n)])));
+    expect(none.backupExecutor).toBeNull();
+    expect(none.executorSeen).toEqual(new Date(1_765_000_500_000));
+    expect(none.heartbeatNonce).toBe(4n);
+    const some = decodeView(new Uint8Array(Buffer.concat([viewBytes(), Buffer.from([1]), Buffer.alloc(32, 6), u64(1_765_000_500_000n)])));
+    expect(some.backupExecutor && AccountAddress.equals(some.backupExecutor, AccountAddress.fromBuffer(new Uint8Array(32).fill(6).buffer))).toBe(true);
+    expect(some.items).toHaveLength(2);
+  });
+
   it("parses schema durations", () => {
     expect(parseDurationMs("1d 1h 1m 1s 5ms")).toBe(90_061_005n);
     expect(() => parseDurationMs("1 week")).toThrow();

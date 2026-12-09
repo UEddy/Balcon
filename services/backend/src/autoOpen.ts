@@ -13,6 +13,7 @@
  * miss is a new deadline.
  */
 import { createHash } from "node:crypto";
+import { AccountAddress } from "@concordium/web-sdk";
 import { OPEN_MARGIN_MS, type EstateRef } from "./claims.js";
 import type { EstateView } from "./contract.js";
 import type { ActionEntry } from "./heirChat.js";
@@ -35,6 +36,15 @@ export interface AutoOpenDeps {
   logAction(e: ActionEntry): void;
   log(line: string): void;
   now(): number;
+  /**
+   * The open-claims decision (openDecision.ts). observe runs on each Active
+   * estate that is not overdue; decide runs once an estate is overdue and
+   * may allow a bounded grace. Without it claims open by rule at once.
+   */
+  decider?: {
+    observe(estate: EstateRef, view: EstateView): Promise<void>;
+    decide(estate: EstateRef, view: EstateView, deadline: number): Promise<"open" | "grace">;
+  };
 }
 
 export const AUTO_OPEN_EVERY_MS = 30_000;
@@ -55,8 +65,12 @@ export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef;
       const view = await d.readEstate(estate);
       if (view.status.kind !== "Active") continue;
       const deadline = view.lastCheckin.getTime() + Number(view.checkinIntervalMs);
-      if (d.now() <= deadline + OPEN_MARGIN_MS) continue;
+      if (d.now() <= deadline + OPEN_MARGIN_MS) {
+        await d.decider?.observe(estate, view);
+        continue;
+      }
       if (d.opened(estate, deadline)) continue;
+      if (d.decider && (await d.decider.decide(estate, view, deadline + OPEN_MARGIN_MS)) === "grace") continue;
       if (!d.limit(estate)) continue;
       const txHash = await d.open(estate);
       d.record(estate, deadline, txHash);
@@ -69,4 +83,93 @@ export async function openOverdue(d: AutoOpenDeps): Promise<{ estate: EstateRef;
     }
   }
   return opened;
+}
+
+export interface PingDeps {
+  estates(): EstateRef[];
+  isBalconEstate(estate: EstateRef): Promise<boolean>;
+  readEstate(estate: EstateRef): Promise<EstateView>;
+  /** This backend's executor account, base58. */
+  executor: string;
+  /** Sends executorPing from the executor (fee reserved against the daily cap). */
+  ping(estate: EstateRef): Promise<string>;
+  log(line: string): void;
+  now(): number;
+}
+
+/**
+ * While claims are open on an estate it executes, the agent shows the contract
+ * it is alive once every waiting period, so the owner's backup executor can
+ * take over only if Balcon really stops (the contract allows it after four
+ * waiting periods without a sign). Estates of the first module have no ping.
+ */
+export async function pingWhileOpen(d: PingDeps): Promise<{ estate: EstateRef; txHash: string }[]> {
+  const sent: { estate: EstateRef; txHash: string }[] = [];
+  for (const estate of d.estates()) {
+    try {
+      if (!(await d.isBalconEstate(estate))) continue;
+      const view = await d.readEstate(estate);
+      if (view.status.kind !== "Challenge" || view.executorSeen === undefined) continue;
+      if (AccountAddress.toBase58(view.executor) !== d.executor) continue;
+      const last = Math.max(view.status.since.getTime(), view.executorSeen.getTime());
+      if (d.now() - last < Number(view.challengePeriodMs)) continue;
+      const txHash = await d.ping(estate);
+      d.log(`executor ping on ${name(estate)}: ${txHash}`);
+      sent.push({ estate, txHash });
+    } catch (e) {
+      d.log(`executor ping on ${name(estate)} failed: ${(e as Error).message}`);
+    }
+  }
+  return sent;
+}
+
+/** The contract's rule: the backup may take over after this many waiting periods without a sign of life from the executor. */
+export const TAKEOVER_PERIODS = 4;
+
+export interface TakeOverDeps {
+  estates(): EstateRef[];
+  isBalconEstate(estate: EstateRef): Promise<boolean>;
+  readEstate(estate: EstateRef): Promise<EstateView>;
+  /** This backend's executor account, base58. */
+  executor: string;
+  /** Sends takeOver from this backend's account (fee reserved against the daily cap). */
+  takeOver(estate: EstateRef): Promise<string>;
+  /** Starts watching the estate so attested valuables are released on time. */
+  watch(estate: EstateRef): void;
+  logAction(e: ActionEntry): void;
+  log(line: string): void;
+  now(): number;
+}
+
+/** The SHA-256 the action log keeps for a takeover. */
+export function takeOverHash(estate: EstateRef, quietSince: number, txHash: string): string {
+  return createHash("sha256").update(JSON.stringify({ takeOver: name(estate), quietSince, tx: txHash })).digest("hex");
+}
+
+/**
+ * The other side of the ping: when this backend is run by an owner's backup
+ * executor (a notary, say) and holds the estate's escrowed salts, it takes
+ * the executor's place once the contract allows it, then checks heirs' proofs
+ * and confirms claims through the same pipeline Balcon uses.
+ */
+export async function takeOverWhenQuiet(d: TakeOverDeps): Promise<{ estate: EstateRef; txHash: string }[]> {
+  const taken: { estate: EstateRef; txHash: string }[] = [];
+  for (const estate of d.estates()) {
+    try {
+      if (!(await d.isBalconEstate(estate))) continue;
+      const view = await d.readEstate(estate);
+      if (view.status.kind !== "Challenge" || view.executorSeen === undefined || !view.backupExecutor) continue;
+      if (AccountAddress.toBase58(view.backupExecutor) !== d.executor) continue;
+      const quietSince = Math.max(view.status.since.getTime(), view.executorSeen.getTime());
+      if (d.now() <= quietSince + TAKEOVER_PERIODS * Number(view.challengePeriodMs) + OPEN_MARGIN_MS) continue;
+      const txHash = await d.takeOver(estate);
+      d.watch(estate);
+      d.logAction({ estate, action: "take-over", outputHash: takeOverHash(estate, quietSince, txHash), wording: "rule", model: null, at: d.now() });
+      d.log(`took over ${name(estate)} as backup executor after the executor went quiet: ${txHash}`);
+      taken.push({ estate, txHash });
+    } catch (e) {
+      d.log(`take-over on ${name(estate)} failed: ${(e as Error).message}`);
+    }
+  }
+  return taken;
 }

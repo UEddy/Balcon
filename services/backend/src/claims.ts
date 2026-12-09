@@ -12,6 +12,7 @@ import { nomineeCommitment, sameHash, type CommittedAttribute } from "./commitme
 import type { EstateView } from "./contract.js";
 import { declineRecord, sha256hex, type FallbackChoice } from "./fallback.js";
 import type { ActionEntry } from "./heirChat.js";
+import { proofRefusal, safeDetail, type ProofRefusal } from "./proofRefusal.js";
 
 export interface EstateRef {
   index: bigint;
@@ -66,7 +67,7 @@ export type ClaimRefusal =
   | "claim-expired"
   | "claim-used"
   | "no-secret"
-  | "proof-invalid"
+  | ProofRefusal
   | "need-one-account-credential"
   | "attribute-missing"
   | "no-match"
@@ -79,7 +80,8 @@ export type ClaimRefusal =
   | "estate-settled"
   | "check-in-not-missed"
   | "no-fallback"
-  | "item-declined";
+  | "item-declined"
+  | "rate-limited";
 
 export class ClaimRefused extends Error {
   constructor(readonly reason: ClaimRefusal, detail?: string) {
@@ -170,6 +172,8 @@ export class ClaimService {
     private readonly onAttested: (estate: EstateRef) => void = () => {},
     private readonly issueAccess?: (estate: EstateRef, itemId: number, heir: string) => string,
     private readonly declines?: DeclineDeps,
+    /** Each start anchors a proof request the executor pays for; false refuses it. Keyed by estate and valuable. */
+    private readonly limit?: (key: string) => boolean,
   ) {}
 
   /**
@@ -196,6 +200,9 @@ export class ClaimService {
     }
     const secret = this.secrets.get(estate, claimant);
     if (!secret) throw new ClaimRefused("no-secret");
+    if (this.limit && !this.limit(`${estate.index},${estate.subindex}:${itemId}`)) throw new ClaimRefused("rate-limited");
+    const at = this.now();
+    for (const [id, c] of this.pending) if (at > c.expiresAt) this.pending.delete(id);
     const claimId = randomUUID();
     const { request, anchorTx } = await this.chain.anchorRequest({
       nonce: new Uint8Array(randomBytes(32)),
@@ -229,11 +236,12 @@ export class ClaimService {
     claim.used = true;
 
     const check = await this.chain.checkPresentation(claimId, claim.request, presentation);
-    if (!check.ok) throw new ClaimRefused("proof-invalid", check.error);
+    if (!check.ok) throw new ClaimRefused(proofRefusal(check.error), safeDetail(check.error));
 
     // The payout account must come from the proof, so the proof must be about
     // exactly one account credential.
     const creds = check.credentials;
+    if (creds.length === 1 && creds[0]!.kind === "identity") throw new ClaimRefused("identity-credential");
     if (creds.length !== 1 || creds[0]!.kind !== "account" || !creds[0]!.credId) {
       throw new ClaimRefused("need-one-account-credential");
     }

@@ -1,8 +1,48 @@
 # Full testnet run
 
 Concordium testnet. Explorer: https://testnet.ccdscan.io (the testnet address Concordium's official Agent Registry service gives).
-Demo timings: check-in every 3 minutes, waiting period 2 minutes, two one-tap check-ins in a row.
+Demo timings: check-in every 3 minutes, waiting period 2 minutes, two one-tap check-ins in a row. Times are UTC.
+
+## Run 1: setup, check-ins and the agent opening claims
+
+The owner in run 1 is the team's own testnet account (`3rYvVn…`), the same account that owns agent 1978 in the Agent Registry. Run 2 uses a separate owner and heir, each with their own account and identity.
+
+The valuables contract of this run: [`<13283,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13283&dcontractAddressSubIndex=0) on testnet.ccdscan.io. Every row below was read back from the explorer.
 
 | # | Step | Who | Transaction |
 | --- | --- | --- | --- |
 | 1 | Module deployed, reference `ff5c83834963b2a6c80d3192459c4c8fe31532bcd2016596aff07bc0d946252f` | Executor | `f7c8dc0e290f3ea098136ca2b2f3fff0ead2be8a73b90c1e7eb77b6dd825a8da` |
+| 2 | Setup and first year paid with x402: 1,500 CCD to the executor, memo `balcon-passkey:` plus the passkey challenge hash, which also linked the passkey | Owner | `719e324820222500a14621d15072b864d660ec8f3f3230a1bb611d920ad6bef3` |
+| 3 | Valuables contract created, number 13283. Not sponsored: the sponsored request did not go through and the app fell back to the owner's wallet paying the fee, as it is built to | Owner | `c8fe11af1bbbc19db78c43c21992a37fd90e44af0964894231ea488943e73137` |
+| 4 | Valuables saved with one `editItems` (sponsored): Demo CCD, holding 10 CCD | Owner | `ed11e034ee6a7e0e559822db684fb725d0e3c3167862e1e9a832aa329ccaaee2` |
+| 5 | One-tap check-in, signed by the device key | Owner's device | `e30ad17b2f5c81b5686eedda9fba8e58dd4cf30764a76e2b9d875eb206acdc15` |
+| 6 | Check-in deadline 16:20:49 UTC passed; Balcon's agent opened claims on its own at 16:21:11 UTC (`openChallenge`) | Balcon's agent | `3f2fe69b31adbe7c35b6abfa62b5f2719e88269239bb3439650ea17ecf51f757` |
+| 7 | Agent Registry: agent 1978 registered, Verified badge `JyP9XQ1VyQ8dYhJ51Hg2x` | Balcon | `012b782adb16ba386deed2ea6e60ec050f4acc0f627bcb9be662ff50032644d7` |
+| 8 | Agent Registry: setAgentWallet for agent 1978 | Balcon | `d7570a2ac25c90aa7eca24b6c18c2a109f7d9cfa20949b622ab6aab3d7ec6215` |
+| 9 | Heir's claim, release and handover plan | Heir, Balcon | Run 2 below, on a second contract |
+| 10 | Agent Registry: setAgentURI for agent 1978, anchoring the card's hash `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`; the badge check passes | Balcon | `922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4` |
+
+## Run 2: an heir's claim, from proof to handover plan
+
+8 Dec 2026. A second owner and an heir, each with their own testnet account and a Concordium testnet identity from the Test identity provider. Fake data only: the heir's document number is `BLC204242`. The heir's proofs are verifiable presentations V1, built with `@concordium/web-sdk` from the heir's account credential, from a test script kept outside the repository (it reads the throwaway heir's key from a local file), in the same form the Concordium Wallet sends; no wallet app was used in this run. The owner signed their own transactions in this run, so they were not sponsored.
+
+The valuables contract of this run: [`<13329,0>`](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13329&dcontractAddressSubIndex=0) on testnet.ccdscan.io. Every row below was read back from the explorer.
+
+| # | Time (UTC) | Step | Who | Transaction |
+| --- | --- | --- | --- | --- |
+| 1 | 10:54:55 | Setup and first year paid with x402: 1,500 CCD to the executor, memo `balcon-passkey:` plus the passkey challenge hash | Owner | `7be032b89dbc24694f64b842a87753c1cae9a6840d9afd490a634123df411cbd` |
+| 2 | 10:57:03 | Valuables contract created, number 13329 | Owner | `5395e3151e086c740a0fca4f45723d6c0091d982550a7f712654e836e9a5bc89` |
+| 3 | 10:57:33 | Demo CCD saved, holding 10 CCD, for the heir with document number `BLC204242`, with a sealed note | Owner | `722c172adcdb1003ffe9987ccdfe94453b6b2486e40e0472c80e43cd91ac49d0` |
+| 4 | 11:00:45 | Check-in deadline 11:00:03 passed; Balcon's agent opened claims on its own (`openChallenge`) | Balcon's agent | `e469fed7bfa57ba88fb87c19fccbb942dc83f8ee5fb7ecd2b7373f45d219edb2` |
+| 5 | 11:00:57 | Demo CCD: the heir's proof request anchored | Balcon's agent | `fe9f7091c05aae2bbb18d36bef391c496dcac653458abc0995e8848ceafa450a` |
+| 6 | 11:01:05 | Demo CCD: the checked proof recorded (verification audit record) | Balcon's agent | `6af097f2dc80aab87e228f2d336bf294a8230dfe2cc9aa5471c84f71731f80b8` |
+| 7 | 11:01:11 | Demo CCD: claim attested | Balcon's agent | `1dc52d83cb9a1e1a473211e929f59b4c6b4a54143ab6e9f70df7d4bf222ec332` |
+| 8 | 11:01:21 | The owner checked in while claims were open: the claim was cancelled and the contract went back to active (owner wins) | Owner | `7041013318b43ac474657af05125e61281c9b41817eaa83338926b6cbade682b` |
+| 9 | 11:01:37 | Demo gold saved, held elsewhere, for a different document number (`XQ7781230`), with a sealed note | Owner | `f91086897797a8bf1bab595b12e021177110014c29ee5e4bb2260d551fc38daf` |
+| 10 | 11:04:43 | No check-in; deadline 11:04:21 passed and the agent opened claims again | Balcon's agent | `b0229f73b8cb91e676f64713f16d3532aabeeb662392f7e335cb24e79072661e` |
+| 11 | 11:04:57 | Demo gold: the heir's proof request anchored. Their document number did not match, so the claim was refused (`no-match`) and nothing was attested | Balcon's agent | `74808d2dc0312078d843aab815f7e6b974ed9d46e5c5ac28b7fa5510160e92fe` |
+| 12 | 11:05:07 | Demo CCD: the heir's second proof request anchored | Balcon's agent | `b8fd02fec3db658f487184e045c32aac26f10644aa8c8d64586aba5827fe132c` |
+| 13 | 11:05:15 | Demo CCD: the checked proof recorded | Balcon's agent | `2096cadaa74a9e31a524746f4ee175aec4b1debf4cbdd14b99bb6003e9855bff` |
+| 14 | 11:05:21 | Demo CCD: claim attested | Balcon's agent | `cf03a54a66962148ea38660ab6f71b1427e8f51551c7421b8b3558ab9f9add5e` |
+| 15 | 11:07:43 | After the 2-minute wait the agent released Demo CCD: 10 CCD paid to the heir's account `4Hy22umgt8oedZuXvUABzBeJRvkj8X5mtrBJ4czqmqn3TSif78` | Balcon's agent | `1fe381ce610e98b67957af0dbb9da4ddb466678b29923f180a02a7e4dae84b08` |
+| 16 | 11:08 | The heir opened their handover plan; its log entry was anchored with `register_data` | Balcon's agent | `056ae65eea7123abd789324b87603912dc1711f839e5f98600025a4c030b58de` |

@@ -107,10 +107,11 @@ describe("key sources", () => {
 
   it("backend source never reads a wallet export or key file", () => {
     const banned = [/decryptMobileWalletExport/, /parseWallet/, /walletExport/i, /\.export\b/, /readFile/, /createReadStream/];
-    // The only file reads allowed: the contract schema by a literal path, and
+    // The only file reads allowed: the contract schemas (current and first module) by literal paths, and
     // the module file the deploy tool checks against its expected reference.
     const allowed = [
       'readFileSync(new URL("../contract/balcon_estate.schema.b64", import.meta.url), "utf8")',
+      'readFileSync(new URL("../contract/balcon_estate.v1.schema.b64", import.meta.url), "utf8")',
       "readFileSync(args.module)",
     ];
     for (const f of files(join(import.meta.dirname, "..", "src"))) {

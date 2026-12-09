@@ -62,10 +62,19 @@ describe("a lapsed owner", () => {
     const update = (entrypoint: SponsoredEntrypoint, amount = "0") =>
       planSponsorship(SponsorRequest.parse({ kind: "update", sender: O58, estate: { index: "7001", subindex: "0" }, entrypoint, parameterHex: "", amountMicroCcd: amount }), deps);
 
-    for (const ep of ["checkIn", "withdraw", "setHeartbeatKey"] as const) expect(await update(ep)).toMatchObject({ ok: true, entrypoint: ep });
+    for (const ep of ["checkIn", "withdraw", "setHeartbeatKey", "setExecutors"] as const) expect(await update(ep)).toMatchObject({ ok: true, entrypoint: ep });
+    // Naming a backup executor is sponsored only on the current module, which has it; estates of earlier modules still get everything else.
+    const OLD = "ef".repeat(32);
+    const old = { ...deps, chain: { ...deps.chain, instanceModule: async () => OLD }, previousModuleRefs: [OLD] };
+    const onOld = (entrypoint: SponsoredEntrypoint) =>
+      planSponsorship(SponsorRequest.parse({ kind: "update", sender: O58, estate: { index: "7001", subindex: "0" }, entrypoint, parameterHex: "" }), old);
+    expect(await onOld("setExecutors")).toEqual({ ok: false, reason: "not-balcon-estate" });
+    expect(await onOld("checkIn")).toMatchObject({ ok: true, entrypoint: "checkIn" });
+    const unknown = { ...deps, chain: { ...deps.chain, instanceModule: async () => OLD } };
+    expect(await planSponsorship(SponsorRequest.parse({ kind: "update", sender: O58, estate: { index: "7001", subindex: "0" }, entrypoint: "checkIn", parameterHex: "" }), unknown)).toEqual({ ok: false, reason: "not-balcon-estate" });
     for (const ep of PAID_YEAR_ENTRYPOINTS) expect(await update(ep)).toEqual({ ok: false, reason: "year-lapsed" });
     // Every sponsored entrypoint is one or the other; nothing else is gated.
-    expect(Object.keys(SPONSORED_ENTRYPOINTS).sort()).toEqual([...PAID_YEAR_ENTRYPOINTS, "checkIn", "withdraw", "setHeartbeatKey"].sort());
+    expect(Object.keys(SPONSORED_ENTRYPOINTS).sort()).toEqual([...PAID_YEAR_ENTRYPOINTS, "checkIn", "withdraw", "setHeartbeatKey", "setExecutors"].sort());
     const init = SponsorRequest.parse({ kind: "init", sender: O58, parameterHex: Buffer.from(AccountAddress.toBuffer(EXECUTOR)).toString("hex") });
     expect(await planSponsorship(init, deps)).toEqual({ ok: false, reason: "year-lapsed" });
 

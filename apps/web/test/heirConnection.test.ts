@@ -6,7 +6,7 @@ describe("heir connection", () => {
   it("uses the agreed wording", () => {
     expect(COPY.letThemKnow.message).toBe("I've named you in Balcon. If anything ever happens to me, open this link and prove it's you.");
     expect(COPY.letThemKnow.help).toBe("Optional. Some people prefer their heirs not to know yet.");
-    expect(COPY.heirLookup.intro).toBe("No number? Prove it's you with the Concordium ID app and Balcon will look for anything left to you.");
+    expect(COPY.heirLookup.intro).toBe("No number? Prove it's you with the Concordium Wallet app and Balcon will look for anything left to you.");
     expect(COPY.heirLookup.nothing).toBe("There's nothing for you to collect right now.");
   });
 

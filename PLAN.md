@@ -87,11 +87,11 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 
 | Task | When | Output |
 | --- | --- | --- |
-| Liveness watch | Before the check-in deadline | Warnings in the owner dashboard as the deadline nears, and one heartbeat before the streak cap. No email and no backup-contact outreach on testnet (path to mainnet) |
+| Liveness watch | Before the check-in deadline | Warnings in the owner dashboard as the deadline nears, and one heartbeat before the streak cap; Telegram reminders for owners who link it (the first one timed by the agent's remind-or-wait decision, from the owner's on-chain activity and past check-ins, each decision logged), and a Telegram message to linked heirs when claims open. No email and no backup-contact outreach on testnet (path to mainnet) |
 | Handover plan | After on-chain release | Steps and a letter draft for each released item. The model (openai/gpt-oss-120b on Groq, Zero Data Retention on) gets only the item's kind and whether a note exists, and writes with placeholders; the droplet fills in the decrypted note, amount, payout account and release transaction locally. The first opening of each plan is logged with register_data |
 | Paperwork drafts | After release | Letters to the bank or custodian and a note to whoever holds a key, ready for the heir to send |
 | Heir guide | Until every item is collected | Answers the heir's questions and tracks each item from released to collected, each status change anchored with register_data |
-| Opens claims | When a check-in deadline passes | Sends openChallenge itself once the deadline and a 10 second margin have passed, with the heir's button as a fallback; once per missed deadline, logged |
+| Opens claims | When a check-in deadline passes | Decides at each look whether to send openChallenge now or allow a short grace to an owner still active on-chain (at most a quarter of the interval, three days at most), then opens; the heir's button stays as a fallback; once per missed deadline; every decision logged |
 | Pays its own way | Throughout | Earns fees over x402 and pays its own costs, including sponsoring: the attestClaim, release and anchor fees, and sponsor top-ups from its fee earnings when the sponsor runs below a set balance, within the daily cap and logged; never estate funds |
 
 **Hard limits on the agent**
@@ -102,7 +102,7 @@ The executor is an AI agent with one boundary it cannot cross: it never decides 
 - Heir chat input is treated as untrusted: the agent's tools are read-only over released items plus drafting, so a prompt injection cannot move funds or reveal other items.
 - Every agent action (reminder sent, plan issued, item status) is logged and hashed on-chain, so its conduct is auditable against its Agent Card.
 
-**Record keeping.** Every proof request and proof check, every claim, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain; declines join them when they are built. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what it did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
+**Record keeping.** Every proof request and proof check, every claim, decline, release and handover opening, and each day's head of the agent's hash-chained action log (heir chat answers, paperwork drafts, sponsor top-ups, claims the agent opened) are anchored on-chain. This supports the kind of record keeping [EU AI Act Article 12](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12) (record-keeping) asks of high-risk AI systems: events recorded automatically over the system's lifetime, so what it did can be traced afterwards. The Agent Registry adds a route from the agent to its owner, a Concordium account, and every Concordium account traces back to an identity verified by an approved identity provider. This is not a claim that Balcon is a high-risk AI system or that it complies with the Act.
 
 **Model.** Decided: `openai/gpt-oss-120b` on Groq, free tier with no card, Zero Data Retention on, so Groq keeps no prompts or answers.
 
@@ -403,7 +403,7 @@ Only the owner ever funds a wallet, and only for value they choose to put on-cha
 
 **Path to mainnet: liveness outreach**
 
-- **Today (testnet):** liveness warnings show in the owner dashboard only.
+- **Today (testnet):** liveness warnings show in the owner dashboard, and on Telegram for owners and heirs who link it.
 - **Before mainnet:** verified Balcon accounts on WhatsApp, iMessage business messaging, email, SMS and social media, plus owner reminders at timed intervals with a spam cap, all built on the owner and heir connection made at setup; and outreach to a named backup contact before claims open.
 
 ## Milestones (UTC)

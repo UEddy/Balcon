@@ -84,10 +84,19 @@ export interface AppDeps {
   };
   /** Paid status answers for other agents with a Verified by Concordium badge. Optional so tests can leave it out. */
   a2a?: (estate: { index: bigint; subindex: bigint }, badge: string | undefined, payment: string | undefined) => Promise<A2aOutcome>;
+  /** The agent's public action log and its on-chain anchors. Optional so tests can leave it out. */
+  /** Signs a salt-escrow key proof (escrow.ts) for this backend; rate-limited. Optional so tests can leave it out. */
+  escrowKeyProof?(nonceHex: string): Promise<{ ok: true; proof: unknown } | { ok: false; reason: "rate-limited" }>;
+  agentLog?: {
+    entries(fromSeq: number, limit: number): { seq: number; record: string; recordHash: string; chainHash: string; detail: string | null }[];
+    anchors(): { day: string; seq: number; chainHash: string; txHash: string }[];
+  };
   /** Present only when BALCON_IDTEST_ENABLED=true. */
   idtest?: IdTestService;
   log?: (line: string) => void;
 }
+
+export const AGENT_LOG_PAGE = 500;
 
 function heirStatus(reason: string): number {
   return reason === "bad-token" || reason === "token-expired" ? 401 : reason === "item-not-found" ? 404 : 403;
@@ -216,6 +225,26 @@ export function createApp(deps: AppDeps) {
     if (!deps.fallbacks) throw new HttpError(404, "not-found");
     const estate = parse(z.object({ index: u64, subindex: u64 }).strict(), req.params);
     res.set("Cache-Control", "no-store").json({ fallbacks: deps.fallbacks.list(estate) });
+  });
+
+  // The agent's action log, for anyone to rebuild the hash chain and compare its head with the daily on-chain anchor
+  // (scripts/verify-agent-log.mjs). Each row is the exact record that was hashed: labels and hashes, no person or account.
+  app.get("/api/agent/log", (req, res) => {
+    if (!deps.agentLog) throw new HttpError(404, "not-found");
+    const q = parse(z.object({ from: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1), limit: z.coerce.number().int().min(1).max(AGENT_LOG_PAGE).default(AGENT_LOG_PAGE) }).strict(), req.query);
+    const entries = deps.agentLog.entries(q.from, q.limit);
+    res.set("Cache-Control", "no-store").json({ genesis: "00".repeat(32), entries, next: entries.length === q.limit ? entries.at(-1)!.seq + 1 : null });
+  });
+  app.get("/api/escrow/key-proof", async (req, res) => {
+    if (!deps.escrowKeyProof) throw new HttpError(404, "not-found");
+    const q = parse(z.object({ nonce: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), req.query);
+    const r = await deps.escrowKeyProof(q.nonce);
+    if (!r.ok) throw new HttpError(429, r.reason);
+    res.set("Cache-Control", "no-store").json(r.proof);
+  });
+  app.get("/api/agent/log/anchors", (_req, res) => {
+    if (!deps.agentLog) throw new HttpError(404, "not-found");
+    res.set("Cache-Control", "no-store").json({ anchors: deps.agentLog.anchors() });
   });
 
   app.post("/api/lookup/start", async (req, res) => {
@@ -390,7 +419,9 @@ export function createApp(deps: AppDeps) {
     if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
     if (err instanceof AuthRefused) return void res.status(err.reason === "rate-limited" ? 429 : 401).json({ error: err.reason });
     if (err instanceof SpendCapReached) return void res.status(429).json({ error: "daily-cap" });
-    if (err instanceof ClaimRefused) return void res.status(422).json({ error: err.reason });
+    // The message is the reason and, for a refused proof, the verifier's detail with any value redacted (proofRefusal.ts).
+    if (err instanceof ClaimRefused || err instanceof LookupRefused) log(`refused ${req.method} ${req.path}: ${err.message}`);
+    if (err instanceof ClaimRefused) return void res.status(err.reason === "rate-limited" ? 429 : 422).json({ error: err.reason });
     if (err instanceof LookupRefused) return void res.status(err.reason === "rate-limited" || err.reason === "daily-limit" ? 429 : 422).json({ error: err.reason });
     if (err && typeof err === "object" && "type" in err && (err as { type: string }).type === "entity.parse.failed") {
       return void res.status(400).json({ error: "bad-request" });

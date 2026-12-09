@@ -1,6 +1,10 @@
 /**
  * Encoding for the balcon_estate contract, driven by the contract's own schema
  * (contract/balcon_estate.schema.b64, checked against a fresh build in CI).
+ * Estates created from the first module (ff5c8383...) answer `view` without
+ * the backup executor; their views are read with that module's schema
+ * (contract/balcon_estate.v1.schema.b64). Every parameter Balcon sends is the
+ * same in both modules.
  */
 import { readFileSync } from "node:fs";
 import {
@@ -14,11 +18,12 @@ import {
 
 export const CONTRACT_NAME = ContractName.fromString("balcon_estate");
 
-const schemaBytes = readFileSync(new URL("../contract/balcon_estate.schema.b64", import.meta.url), "utf8").trim();
-const SCHEMA: ArrayBuffer = (() => {
-  const b = Buffer.from(schemaBytes, "base64");
+function schemaOf(b64: string): ArrayBuffer {
+  const b = Buffer.from(b64.trim(), "base64");
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-})();
+}
+const SCHEMA = schemaOf(readFileSync(new URL("../contract/balcon_estate.schema.b64", import.meta.url), "utf8"));
+const SCHEMA_V1 = schemaOf(readFileSync(new URL("../contract/balcon_estate.v1.schema.b64", import.meta.url), "utf8"));
 
 const toHex = (u: Uint8Array) => Buffer.from(u).toString("hex");
 const fromHex = (h: string) => new Uint8Array(Buffer.from(h, "hex"));
@@ -71,6 +76,10 @@ export interface EstateView {
   heartbeatNonce: bigint;
   heartbeatStreak: number;
   maxHeartbeatStreak: number;
+  /** Who may take over if the executor stops acting while claims are open: null if none is named, absent on estates of the first module, which cannot name one. */
+  backupExecutor?: AccountAddress.Type | null;
+  /** The executor's last sign of life while claims are open. Absent on estates of the first module. */
+  executorSeen?: Date;
 }
 
 const tag = (e: Record<string, unknown>): string => {
@@ -95,7 +104,12 @@ export function parseDurationMs(s: string): bigint {
 export function decodeView(returnValue: Uint8Array): EstateView {
   const buf = returnValue.buffer.slice(returnValue.byteOffset, returnValue.byteOffset + returnValue.byteLength) as ArrayBuffer;
   // The schema decoder returns plain JSON; shapes are checked by tests/contract.test.ts.
-  const v = deserializeReceiveReturnValue(buf, SCHEMA, CONTRACT_NAME, EntrypointName.fromString("view"));
+  let v;
+  try {
+    v = deserializeReceiveReturnValue(buf, SCHEMA, CONTRACT_NAME, EntrypointName.fromString("view"));
+  } catch {
+    v = deserializeReceiveReturnValue(buf, SCHEMA_V1, CONTRACT_NAME, EntrypointName.fromString("view"));
+  }
   const statusTag = tag(v.status);
   const status: EstateStatus =
     statusTag === "Challenge"
@@ -130,5 +144,7 @@ export function decodeView(returnValue: Uint8Array): EstateView {
     heartbeatNonce: BigInt(v.heartbeat_nonce),
     heartbeatStreak: Number(v.heartbeat_streak),
     maxHeartbeatStreak: Number(v.max_heartbeat_streak),
+    ...(v.backup_executor === undefined ? {} : { backupExecutor: tag(v.backup_executor) === "Some" ? AccountAddress.fromBase58(v.backup_executor.Some[0]) : null }),
+    ...(v.executor_seen === undefined ? {} : { executorSeen: new Date(v.executor_seen) }),
   };
 }

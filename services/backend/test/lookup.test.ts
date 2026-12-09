@@ -130,6 +130,10 @@ describe("heir lookup", () => {
   it("refuses a failed proof, and enforces the rate and daily limits", async () => {
     const bad = service(chain({ check: { ok: false, error: "nope" } }), storeWith());
     await expect(run(bad)).rejects.toMatchObject({ reason: "proof-invalid" });
+    const idApp = service(chain({ check: { ok: false, error: 'Request statement does not include "identity" source' } }), storeWith());
+    await expect(run(idApp)).rejects.toMatchObject({ reason: "identity-credential" });
+    const expired = service(chain({ check: { ok: false, error: "One or more credentials included in the presentation is not active." } }), storeWith());
+    await expect(run(expired)).rejects.toMatchObject({ reason: "credential-expired" });
     await expect(service(chain(), storeWith(), { limit: () => false }).start("c", "idDocNo")).rejects.toMatchObject({ reason: "rate-limited" });
     const capped = service(chain(), storeWith(), { dailyLimit: 1 });
     await capped.start("c", "idDocNo");

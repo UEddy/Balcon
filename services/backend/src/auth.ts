@@ -114,6 +114,7 @@ export class AuthService {
       authenticatorSelection: { residentKey: "required", userVerification: "required" },
       excludeCredentials: this.deps.store.passkeysOf(key).map((c) => ({ id: c.id, ...(c.transports ? { transports: c.transports } : {}) })),
     });
+    this.prune();
     this.registrations.set(options.challenge, { account: key, challenge: options.challenge, expiresAt: this.now() + CHALLENGE_TTL_MS });
     return { options, walletMessage: bindingMessage(key, options.challenge, this.deps.origin) };
   }
@@ -164,9 +165,17 @@ export class AuthService {
     return { account: pending.account, token: this.openSession(pending.account) };
   }
 
+  /** Drops challenges nobody answered in time, so the maps cannot grow without bound. */
+  private prune() {
+    const at = this.now();
+    for (const [c, p] of this.registrations) if (at > p.expiresAt) this.registrations.delete(c);
+    for (const [c, exp] of this.logins) if (at > exp) this.logins.delete(c);
+  }
+
   async loginOptions() {
     if (!this.deps.limit("login")) throw new AuthRefused("rate-limited");
     const options = await this.deps.webauthn.generateAuthenticationOptions({ rpID: this.deps.rpID, userVerification: "required" });
+    this.prune();
     this.logins.set(options.challenge, this.now() + CHALLENGE_TTL_MS);
     return options;
   }

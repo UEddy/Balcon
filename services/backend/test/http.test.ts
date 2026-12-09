@@ -5,6 +5,7 @@ import { ClaimRefused, type ClaimService } from "../src/claims.js";
 import { createApp, type AppDeps } from "../src/http.js";
 import { SpendCapReached } from "../src/spendCap.js";
 import { AuthRefused } from "../src/auth.js";
+import { LookupRefused } from "../src/lookup.js";
 import type { YearOutcome } from "../src/x402.js";
 
 const OWNER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
@@ -160,6 +161,28 @@ describe("http api", () => {
     const { post } = await start();
     expect(await post("/api/sponsor", "{not json", true)).toEqual({ status: 400, body: { error: "bad-request" } });
     expect(await post("/api/nope", {})).toEqual({ status: 404, body: { error: "not-found" } });
+  });
+
+  it("logs every refused claim, decline and lookup with its reason only, never the presentation", async () => {
+    const secret = "AB123456";
+    const refuse = async () => {
+      throw new ClaimRefused("identity-credential", 'Request statement does not include "identity" source');
+    };
+    const { post, logs } = await start({
+      claims: { completeClaim: refuse, completeDecline: refuse } as unknown as ClaimService,
+      lookup: { start: async () => ({ lookupId: "l", request: {}, anchorTx: "a" }), complete: async () => { throw new LookupRefused("statement-mismatch", "Mismatch found when comparing atomic statements"); } },
+    });
+    const presentation = { idDocNo: secret };
+    const claimId = "00000000-0000-4000-8000-000000000002";
+    expect(await post("/api/claims/complete", { claimId, presentation })).toEqual({ status: 422, body: { error: "identity-credential" } });
+    expect(await post("/api/declines/complete", { claimId, presentation })).toEqual({ status: 422, body: { error: "identity-credential" } });
+    expect(await post("/api/lookup/complete", { lookupId: claimId, presentation })).toEqual({ status: 422, body: { error: "statement-mismatch" } });
+    expect(logs).toEqual([
+      'refused POST /api/claims/complete: identity-credential: Request statement does not include "identity" source',
+      'refused POST /api/declines/complete: identity-credential: Request statement does not include "identity" source',
+      "refused POST /api/lookup/complete: statement-mismatch: Mismatch found when comparing atomic statements",
+    ]);
+    expect(logs.join()).not.toContain(secret);
   });
 
   it("hides internal errors from the client and logs them", async () => {

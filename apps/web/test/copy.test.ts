@@ -55,6 +55,17 @@ describe("user-facing copy", () => {
     expect(errorText(new Error("wallet closed"))).toBe("wallet closed");
   });
 
+  it("explains a refused heir proof and never shows a bare code", () => {
+    expect(errorText(new Error("identity-credential"))).toBe(
+      "The Concordium ID app proves your identity but not an account to receive into. Use Prove with Concordium Wallet, with an account opened from the same identity.",
+    );
+    for (const code of ["proof-invalid", "credential-expired", "statement-mismatch", "anchor-not-found", "need-one-account-credential", "some-new-code", "some-new-code: detail"]) {
+      const t = errorText(new Error(code));
+      expect(t).not.toContain(code);
+      expect(t).not.toMatch(/^[a-z0-9]+(-[a-z0-9]+)+/);
+    }
+  });
+
   it("shows the first-time hint only in the empty list", () => {
     const src = readFileSync(new URL("../src/owner/MapEditor.tsx", import.meta.url), "utf8");
     expect(src).toMatch(/items\.length === 0 \?[\s\S]*COPY\.firstValuableHint[\s\S]*\) : \(/);
@@ -74,5 +85,28 @@ describe("user-facing copy", () => {
     const theme = readFileSync(new URL("../src/ui/theme.ts", import.meta.url), "utf8");
     expect(html).toContain('localStorage.getItem("balcon-theme")');
     expect(theme).toContain('const KEY = "balcon-theme";');
+  });
+});
+
+describe("heir proof paths", () => {
+  it("offers the Concordium Wallet beside the ID app, for claim, decline and lookup alike", () => {
+    const src = readFileSync(new URL("../src/heir/HeirPage.tsx", import.meta.url), "utf8");
+    expect(src).toContain('wallet.connect("idapp")');
+    expect(src).toContain('wallet.connect("cwallet")');
+    expect(src).toContain("COPY.proveWithWallet");
+    expect(src).toMatch(/state\.kind === "idapp" \|\| state\.kind === "cwallet"/);
+  });
+});
+
+describe("judges page evidence", () => {
+  it("has one list of run steps per Concordium component, each naming a recorded step", async () => {
+    const { COMPONENT_RUN, RUN } = await import("../src/judges/run");
+    expect(COMPONENT_RUN).toHaveLength(COPY.judges.components.length);
+    const names = COPY.judges.components.map(([name]) => name);
+    const recorded = new Set(RUN.map((r) => r.ref));
+    expect(COMPONENT_RUN[names.indexOf("Sponsored transactions")]).toEqual(["R4", "R5"]);
+    expect(COMPONENT_RUN[names.indexOf("register_data")]).toEqual(["R9a", "R9b"]);
+    expect(COMPONENT_RUN[names.indexOf("x402 payments in CCD with a memo")]).toEqual(["R2"]);
+    for (const refs of COMPONENT_RUN) for (const r of refs) if (r !== "R9a") expect(recorded.has(r)).toBe(true);
   });
 });

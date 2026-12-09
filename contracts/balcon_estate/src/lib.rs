@@ -25,6 +25,15 @@
 //! at most `max_heartbeat_streak` times in a row before a wallet `checkIn` is
 //! required. A stolen heartbeat key can therefore delay heirs by at most
 //! `max_heartbeat_streak * checkin_interval` and can never move funds.
+//!
+//! Executor recovery: while Active the owner may replace the executor and
+//! name a backup executor (`setExecutors`), for example a notary. While claims
+//! are open the executor shows it is alive with `executorPing` (and with every
+//! attestation or revocation). If it has shown nothing for `TAKEOVER_PERIODS`
+//! challenge periods (its key lost, or the service gone), the backup may take
+//! its place (`takeOver`), so valuables are never locked for want of an
+//! executor, and a slow heir alone never lets the backup in. The owner's check-in still voids every unreleased attestation,
+//! whoever made it.
 
 #![no_std]
 
@@ -43,6 +52,10 @@ pub const MAX_BATCH_OPS: u32 = 64;
 /// Allowed range for `max_heartbeat_streak`.
 pub const MIN_HEARTBEAT_STREAK: u32 = 1;
 pub const MAX_HEARTBEAT_STREAK: u32 = 12;
+
+/// Challenge periods without a sign of life from the executor before the
+/// backup executor may take over.
+pub const TAKEOVER_PERIODS: u64 = 4;
 
 /// Domain prefix of the signed heartbeat message.
 pub const HEARTBEAT_DOMAIN: &[u8] = b"balcon:heartbeat:v1";
@@ -121,6 +134,19 @@ pub struct State<S = StateApi> {
     pub heartbeat_streak: u32,
     /// Heartbeats allowed in a row before a wallet check-in is required.
     pub max_heartbeat_streak: u32,
+    /// Who may take over from the executor if it stops acting while claims
+    /// are open. Set by the owner with `setExecutors`.
+    pub backup_executor: Option<AccountAddress>,
+    /// The executor's last sign of life while claims are open: `executorPing`,
+    /// an attestation or a revocation.
+    pub executor_seen: Timestamp,
+}
+
+/// Parameter for `setExecutors`.
+#[derive(Serialize, SchemaType, Clone, Debug)]
+pub struct ExecutorsParams {
+    pub executor:        AccountAddress,
+    pub backup_executor: Option<AccountAddress>,
 }
 
 /// Parameter for `init`.
@@ -211,6 +237,8 @@ pub struct ViewState {
     pub heartbeat_nonce:  u64,
     pub heartbeat_streak: u32,
     pub max_heartbeat_streak: u32,
+    pub backup_executor: Option<AccountAddress>,
+    pub executor_seen: Timestamp,
 }
 
 /// Every state change logs one of these, so the explorer shows the whole
@@ -266,6 +294,17 @@ pub enum Event {
         nonce:  u64,
         streak: u32,
     },
+    ExecutorsSet {
+        executor:        AccountAddress,
+        backup_executor: Option<AccountAddress>,
+    },
+    ExecutorTakenOver {
+        executor: AccountAddress,
+        at:       Timestamp,
+    },
+    ExecutorPinged {
+        at: Timestamp,
+    },
 }
 
 /// Errors the contract can return.
@@ -303,6 +342,9 @@ pub enum Error {
     EmptyBatch,
     BatchTooLarge,
     AmountMismatch,
+    NotBackupExecutor,
+    TakeOverTooEarly,
+    InvalidExecutor,
 }
 
 impl From<LogError> for Error {
@@ -380,6 +422,8 @@ fn init(
         heartbeat_nonce: 0,
         heartbeat_streak: 0,
         max_heartbeat_streak: params.max_heartbeat_streak,
+        backup_executor: None,
+        executor_seen: ctx.metadata().slot_time(),
     })
 }
 
@@ -798,6 +842,7 @@ fn attest_claim(
         at:           now,
     });
     drop(item);
+    state.executor_seen = now;
     logger.log(&Event::ClaimAttested {
         id: params.id,
         heir: params.heir,
@@ -832,6 +877,7 @@ fn revoke_attestation(
     ensure!(item.attestation.is_some(), Error::NotAttested);
     item.attestation = None;
     drop(item);
+    state.executor_seen = now;
     logger.log(&Event::AttestationRevoked {
         id,
         at: now,
@@ -912,5 +958,99 @@ fn view(_ctx: &ReceiveContext, host: &Host<State>) -> Result<ViewState, Error> {
         heartbeat_nonce: state.heartbeat_nonce,
         heartbeat_streak: state.heartbeat_streak,
         max_heartbeat_streak: state.max_heartbeat_streak,
+        backup_executor: state.backup_executor,
+        executor_seen: state.executor_seen,
     })
+}
+
+/// Replaces the executor and sets or clears the backup executor. Owner only,
+/// while Active. Neither may be the owner, and the backup is not the executor.
+#[receive(
+    contract = "balcon_estate",
+    name = "setExecutors",
+    parameter = "ExecutorsParams",
+    error = "Error",
+    mutable,
+    enable_logger
+)]
+fn set_executors(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    let params: ExecutorsParams = ctx.parameter_cursor().get()?;
+    let state = host.state_mut();
+    ensure_owner(ctx, state)?;
+    ensure_active(state)?;
+    ensure!(params.executor != state.owner, Error::ExecutorIsOwner);
+    if let Some(backup) = params.backup_executor {
+        ensure!(backup != state.owner && backup != params.executor, Error::InvalidExecutor);
+    }
+    state.executor = params.executor;
+    state.backup_executor = params.backup_executor;
+    logger.log(&Event::ExecutorsSet {
+        executor:        params.executor,
+        backup_executor: params.backup_executor,
+    })?;
+    Ok(())
+}
+
+/// The executor shows it is alive while claims are open, so its backup cannot
+/// take over while it is merely waiting for heirs. Executor only, in Challenge.
+#[receive(contract = "balcon_estate", name = "executorPing", error = "Error", mutable, enable_logger)]
+fn executor_ping(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    let now = ctx.metadata().slot_time();
+    let state = host.state_mut();
+    ensure_executor(ctx, state)?;
+    ensure_challenge(state)?;
+    state.executor_seen = now;
+    logger.log(&Event::ExecutorPinged {
+        at: now,
+    })?;
+    Ok(())
+}
+
+/// The backup executor takes the executor's place. Only while claims are open
+/// and once `TAKEOVER_PERIODS` challenge periods have passed since the later
+/// of the challenge opening and the executor's last sign of life (a ping, an
+/// attestation or a revocation). Attestations already made stay, and still
+/// release only after their own waiting period.
+#[receive(contract = "balcon_estate", name = "takeOver", error = "Error", mutable, enable_logger)]
+fn take_over(
+    ctx: &ReceiveContext,
+    host: &mut Host<State>,
+    logger: &mut Logger,
+) -> Result<(), Error> {
+    let now = ctx.metadata().slot_time();
+    let state = host.state_mut();
+    let backup = state.backup_executor.ok_or(Error::NotBackupExecutor)?;
+    ensure!(ctx.sender().matches_account(&backup), Error::NotBackupExecutor);
+    let since = match state.status {
+        Status::Challenge {
+            since,
+        } => since,
+        _ => return Err(Error::WrongStatus),
+    };
+    let last_action = if state.executor_seen > since {
+        state.executor_seen
+    } else {
+        since
+    };
+    let wait = Duration::from_millis(
+        state.challenge_period.millis().checked_mul(TAKEOVER_PERIODS).ok_or(Error::Overflow)?,
+    );
+    let allowed_at = last_action.checked_add(wait).ok_or(Error::Overflow)?;
+    ensure!(now >= allowed_at, Error::TakeOverTooEarly);
+    state.executor = backup;
+    state.backup_executor = None;
+    state.executor_seen = now;
+    logger.log(&Event::ExecutorTakenOver {
+        executor: backup,
+        at:       now,
+    })?;
+    Ok(())
 }

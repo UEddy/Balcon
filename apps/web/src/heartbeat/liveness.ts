@@ -1,6 +1,6 @@
 /**
- * Agent task (d): the liveness watch, shown in the owner dashboard only (no
- * email or outreach on testnet). Pure: from the chain's view and the time, it
+ * Agent task (d): the liveness watch as the owner dashboard shows it (the
+ * backend also sends Telegram reminders to owners who link it). Pure: from the chain's view and the time, it
  * says how urgent the next check-in is and what the owner should do.
  */
 

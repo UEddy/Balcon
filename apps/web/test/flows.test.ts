@@ -211,6 +211,41 @@ describe("owner flows", () => {
     expect(wallet.log).toEqual(["sponsored", "sponsored"]);
   });
 
+  it("takes CCD back with one sponsored withdraw: the item id as u32 and the amount as u64, little-endian, no CCD sent", async () => {
+    const { withdraw } = await import("../src/estate/flows");
+    const { withdrawParameterHex } = await import("../src/estate/contract");
+    expect(withdrawParameterHex(1, 10_000_000n)).toBe("01000000" + "8096980000000000");
+    expect(() => withdrawParameterHex(0, 0n)).toThrow();
+    const { api, calls } = fakeApi((_m, path) => (path === "/api/sponsor" ? res(200, { transaction: signable() }) : res(200, { status: "finalized", success: true, contract: null })));
+    const wallet = fakeWallet();
+    await withdraw(api, wallet, ESTATE, 1, 10_000_000n, W);
+    const body = calls.filter((c) => c.path === "/api/sponsor").at(-1)!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ kind: "update", entrypoint: "withdraw", parameterHex: "01000000" + "8096980000000000", estate: ESTATE });
+    expect(body.amountMicroCcd ?? "0").toBe("0");
+    expect(wallet.log).toEqual(["sponsored"]);
+  });
+
+  it("names or removes a backup executor with one sponsored setExecutors, keeping Balcon as the executor", async () => {
+    const { setBackupExecutor } = await import("../src/estate/flows");
+    const { setExecutorsParameterHex } = await import("../src/estate/contract");
+    const BACKUP = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(6).buffer));
+    // ExecutorsParams: the executor's 32 bytes, then Option<AccountAddress>.
+    expect(setExecutorsParameterHex(EXECUTOR, BACKUP)).toBe("01".repeat(32) + "01" + "06".repeat(32));
+    expect(setExecutorsParameterHex(EXECUTOR, null)).toBe("01".repeat(32) + "00");
+    expect(() => setExecutorsParameterHex(EXECUTOR, "not-an-account")).toThrow();
+    const { api, calls } = fakeApi((_m, path) => (path === "/api/sponsor" ? res(200, { transaction: signable() }) : res(200, { status: "finalized", success: true, contract: null })));
+    const wallet = fakeWallet();
+    await setBackupExecutor(api, wallet, ESTATE, EXECUTOR, BACKUP, W);
+    const body = calls.filter((c) => c.path === "/api/sponsor").at(-1)!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ kind: "update", entrypoint: "setExecutors", parameterHex: "01".repeat(32) + "01" + "06".repeat(32), estate: ESTATE });
+    expect(wallet.log).toEqual(["sponsored"]);
+    const { backupProblem } = await import("../src/owner/IfBalconStops");
+    expect(backupProblem(BACKUP, OWNER, EXECUTOR)).toBeUndefined();
+    expect(backupProblem(OWNER, OWNER, EXECUTOR)).toMatch(/someone other than you/);
+    expect(backupProblem(EXECUTOR, OWNER, EXECUTOR)).toMatch(/someone other than you/);
+    expect(backupProblem("3abc", OWNER, EXECUTOR)).toMatch(/not a Concordium account/);
+  });
+
   it("one-tap check-in signs nonce and expiry, posts to /api/heartbeat and waits, with no wallet", async () => {
     const { sendHeartbeat, HEARTBEAT_EXPIRY_MS } = await import("../src/estate/flows");
     const { api, calls } = fakeApi((_m, path) => (path === "/api/heartbeat" ? res(200, { tx: "ee".repeat(32) }) : res(200, { status: "finalized", success: true, contract: null })));

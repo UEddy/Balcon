@@ -43,6 +43,11 @@ interface FallbackDbRow {
 const fallbackRow = (r: FallbackDbRow): FallbackRow => ({ itemCommitment: new Uint8Array(r.item_commitment), record: r.record, recordHash: r.record_hash, anchorTx: r.anchor_tx ?? undefined, at: r.at });
 import type { ActionEntry } from "./heirChat.js";
 
+/** One action-log row as hashed: the same key order and formats for writing and for serving. */
+export function logRecord(r: { action: string; contract: string | null; item: number | null; output: string; wording: string; model: string | null; at: number }): string {
+  return JSON.stringify({ action: r.action, contract: r.contract, item: r.item, output: r.output, wording: r.wording, model: r.model, at: new Date(r.at).toISOString() });
+}
+
 export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore, AccessStore {
   private readonly db: DatabaseSync;
 
@@ -128,6 +133,22 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         tx_hash TEXT NOT NULL,
         PRIMARY KEY (estate_index, estate_subindex, item_id, kind)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS agent_log_detail (
+        seq INTEGER PRIMARY KEY,
+        detail TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS liveness_memory (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        memory TEXT NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS open_memory (
+        estate_index TEXT NOT NULL,
+        estate_subindex TEXT NOT NULL,
+        memory TEXT NOT NULL,
+        PRIMARY KEY (estate_index, estate_subindex)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS agent_log_anchor (
         day TEXT PRIMARY KEY,
         seq INTEGER NOT NULL,
@@ -200,7 +221,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
 
   /**
    * The action log also holds sponsor top-ups, claims the agent opened,
-   * declines and answers to other agents. A
+   * declines, answers to other agents and the liveness watch's decisions. A
    * log made before that only allowed heir chat and paperwork rows, each about
    * one valuable; it is rebuilt once, keeping every row and its hashes.
    */
@@ -211,7 +232,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
         estate_index TEXT,
         estate_subindex TEXT,
         item_id INTEGER,
-        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status')),
+        action TEXT NOT NULL CHECK (action IN ('heir-chat', 'paperwork', 'sponsor-top-up', 'open-claims', 'decline', 'a2a-status', 'liveness-decision', 'take-over', 'open-decision')),
         output_hash TEXT NOT NULL,
         wording TEXT NOT NULL,
         model TEXT,
@@ -223,7 +244,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db.exec(`CREATE TABLE agent_log ${table};`);
       return;
     }
-    if (existing.includes("'a2a-status'")) return;
+    if (existing.includes("'open-decision'")) return;
     this.db.exec(`
       BEGIN;
       CREATE TABLE agent_log_next ${table};
@@ -258,6 +279,23 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       commitment: new Uint8Array(r.commitment),
       salt: new Uint8Array(r.salt),
     }));
+  }
+
+  /** Every salt held for one estate, for the backup's salt escrow. */
+  secretsOf(estate: EstateRef): { commitment: Uint8Array; salt: Uint8Array; attribute: CommittedAttribute }[] {
+    const rows = this.db
+      .prepare("SELECT commitment, salt, attribute FROM nominee_secret WHERE estate_index = ? AND estate_subindex = ?")
+      .all(String(estate.index), String(estate.subindex)) as { commitment: Uint8Array; salt: Uint8Array; attribute: string }[];
+    return rows
+      .filter((r) => (COMMITTED_ATTRIBUTES as readonly string[]).includes(r.attribute))
+      .map((r) => ({ commitment: new Uint8Array(r.commitment), salt: new Uint8Array(r.salt), attribute: r.attribute as CommittedAttribute }));
+  }
+
+  /** Stores an escrowed salt; one already held for that commitment is kept. */
+  putEscrowedSecret(estate: EstateRef, commitment: Uint8Array, secret: NomineeSecret): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO nominee_secret VALUES (?, ?, ?, ?, ?)")
+      .run(String(estate.index), String(estate.subindex), commitment, secret.salt, secret.attribute);
   }
 
   addPasskey(c: WebAuthnCredential & { account: string }): void {
@@ -467,15 +505,7 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
    * hash), so anchoring the head on-chain commits to every row before it.
    */
   logAction(e: ActionEntry): string {
-    const record = JSON.stringify({
-      action: e.action,
-      contract: e.estate ? `${e.estate.index},${e.estate.subindex}` : null,
-      item: e.itemId ?? null,
-      output: e.outputHash,
-      wording: e.wording,
-      model: e.model,
-      at: new Date(e.at).toISOString(),
-    });
+    const record = logRecord({ action: e.action, contract: e.estate ? `${e.estate.index},${e.estate.subindex}` : null, item: e.itemId ?? null, output: e.outputHash, wording: e.wording, model: e.model, at: e.at });
     const recordHash = createHash("sha256").update(record).digest("hex");
     // node:sqlite is synchronous and the server single-threaded, so read and insert cannot interleave.
     {
@@ -484,6 +514,10 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
       this.db
         .prepare("INSERT INTO agent_log (at, estate_index, estate_subindex, item_id, action, output_hash, wording, model, record_hash, chain_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(e.at, e.estate ? String(e.estate.index) : null, e.estate ? String(e.estate.subindex) : null, e.itemId ?? null, e.action, e.outputHash, e.wording, e.model, recordHash, chain);
+      if (e.detail !== undefined) {
+        const seq = (this.db.prepare("SELECT seq FROM agent_log ORDER BY seq DESC LIMIT 1").get() as { seq: number }).seq;
+        this.db.prepare("INSERT INTO agent_log_detail VALUES (?, ?)").run(seq, e.detail);
+      }
       return chain;
     }
   }
@@ -504,6 +538,54 @@ export class Store implements SecretStore, YearLedger, SpendLedger, PasskeyStore
 
   setLogAnchor(a: { day: string; seq: number; chainHash: string; txHash: string; at: number }): void {
     this.db.prepare("INSERT OR REPLACE INTO agent_log_anchor VALUES (?, ?, ?, ?, ?)").run(a.day, a.seq, a.chainHash, a.txHash, a.at);
+  }
+
+  /**
+   * The public log: each row's exact record (whose SHA-256 is its record hash),
+   * its chain hash and, for decisions that have one, the published detail.
+   * Labels and hashes only, as written; nothing here names a person or account.
+   */
+  agentLogEntries(fromSeq: number, limit: number): { seq: number; record: string; recordHash: string; chainHash: string; detail: string | null }[] {
+    const rows = this.db
+      .prepare(
+        "SELECT l.*, d.detail FROM agent_log l LEFT JOIN agent_log_detail d ON d.seq = l.seq WHERE l.seq >= ? ORDER BY l.seq LIMIT ?",
+      )
+      .all(fromSeq, limit) as { seq: number; at: number; estate_index: string | null; estate_subindex: string | null; item_id: number | null; action: string; output_hash: string; wording: string; model: string | null; record_hash: string; chain_hash: string; detail: string | null }[];
+    return rows.map((r) => ({
+      seq: r.seq,
+      record: logRecord({ action: r.action, contract: r.estate_index === null ? null : `${r.estate_index},${r.estate_subindex}`, item: r.item_id, output: r.output_hash, wording: r.wording, model: r.model, at: r.at }),
+      recordHash: r.record_hash,
+      chainHash: r.chain_hash,
+      detail: r.detail,
+    }));
+  }
+
+  /** Every on-chain anchor of the log head, oldest first. */
+  logAnchors(): { day: string; seq: number; chainHash: string; txHash: string }[] {
+    return (this.db.prepare("SELECT day, seq, chain_hash, tx_hash FROM agent_log_anchor ORDER BY seq").all() as { day: string; seq: number; chain_hash: string; tx_hash: string }[]).map((r) => ({
+      day: r.day,
+      seq: r.seq,
+      chainHash: r.chain_hash,
+      txHash: r.tx_hash,
+    }));
+  }
+
+  /** The liveness watch's memory of one estate's current period, kept across restarts. */
+  livenessMemory(estate: EstateRef): string | undefined {
+    return (this.db.prepare("SELECT memory FROM liveness_memory WHERE estate_index = ? AND estate_subindex = ?").get(String(estate.index), String(estate.subindex)) as { memory: string } | undefined)?.memory;
+  }
+
+  setLivenessMemory(estate: EstateRef, memory: string): void {
+    this.db.prepare("INSERT OR REPLACE INTO liveness_memory VALUES (?, ?, ?)").run(String(estate.index), String(estate.subindex), memory);
+  }
+
+  /** What the open-claims decision remembers about one estate's current deadline, kept across restarts. */
+  openMemory(estate: EstateRef): string | undefined {
+    return (this.db.prepare("SELECT memory FROM open_memory WHERE estate_index = ? AND estate_subindex = ?").get(String(estate.index), String(estate.subindex)) as { memory: string } | undefined)?.memory;
+  }
+
+  setOpenMemory(estate: EstateRef, memory: string): void {
+    this.db.prepare("INSERT OR REPLACE INTO open_memory VALUES (?, ?, ?)").run(String(estate.index), String(estate.subindex), memory);
   }
 
   agentLog(): { seq: number; action: string; outputHash: string; recordHash: string; chainHash: string }[] {

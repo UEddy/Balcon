@@ -28,7 +28,7 @@ export const COPY = {
   renew: (fee: string) => `Renew for one year (${fee})`,
   renewHelp: "Renewing adds a year from your end date, so nothing is lost by renewing early.",
   lapsed:
-    "Your year has ended, so adding or changing valuables is paused until you renew. Check-ins, withdrawals and your heirs' claims keep working.",
+    "Your year has ended, so adding or changing valuables is paused until you renew. Check-ins, taking CCD back and your heirs' claims keep working.",
   paidMobile: "Paid. Now add a passkey so you can log in without your wallet.",
   passkeyTitle: "Passkey",
   loggedIn: "Logged in with a passkey.",
@@ -91,6 +91,13 @@ export const COPY = {
   working: "Working: confirm in your wallet if it asks, then wait for finalization.",
   walletReconnect: "Your wallet needs to reconnect to Balcon. Approve it in the wallet.",
   // Valuables list and editor
+  withdraw: {
+    button: "Take the CCD back",
+    confirm: (amount: string) => `Move ${amount} from this valuable back to your wallet? Its heir then receives no CCD from it.`,
+    yes: "Yes, take it back",
+    no: "Keep it",
+    done: (amount: string, tx: string) => `${amount} moved back to your wallet (transaction ${tx}).`,
+  },
   draftTitle: "Ready to save",
   firstValuableHint: "Anything that matters: gold, accounts, crypto, papers.",
   addValuable: "Add a valuable",
@@ -129,7 +136,7 @@ export const COPY = {
     },
   },
   noteLabel: "Note for your heir (optional)",
-  noteHelp: "Where it is, who holds it, what to bring. Sealed in your browser; only your heir's handover plan uses it, after it is released. You can replace it later but not read it back. Never write seed phrases, keys or passwords.",
+  noteHelp: "Where it is, who holds it, what to bring. Sealed in your browser; only your heir's handover plan uses it, after it is released. You can't read it back. Never write seed phrases, keys or passwords.",
   noteWillSeal: "Your note will be sealed in this browser before it is sent.",
   noteSealed: "note sealed",
   noNote: "no note",
@@ -154,7 +161,7 @@ export const COPY = {
   // Heir screen
   heirTitle: "Valuables left to you",
   heirIntro:
-    "You need no CCD and sign no transaction. You approve one proof in the Concordium ID app, revealing your document number only to Balcon, which checks it against the owner's sealed record.",
+    "You need no CCD and sign no transaction. You approve one proof in the Concordium Wallet app, revealing your document number only to Balcon, which checks it against the owner's sealed record.",
   heirNumber: "Your claim number",
   heirNumberHelp: "The person who named you, or their family, can give you this number.",
   heirNumberInvalid: "Enter the claim number: digits only.",
@@ -181,6 +188,10 @@ export const COPY = {
   cancel: "Cancel",
   idAppScan: "Open the Concordium ID app and scan the code with the scanner inside the app, not your phone's camera.",
   idAppConnected: "Concordium ID app connected.",
+  proveWithWallet: "Prove with Concordium Wallet",
+  walletHint: "Use the Concordium Wallet app on your phone, set to testnet, with an account opened from your identity. What you receive is paid into that account.",
+  idAppNote: "The Concordium ID app proves who you are but names no account to receive into, so Balcon cannot pay out through it.",
+  walletConnected: "Concordium Wallet connected.",
   cwallet: {
     title: "Concordium Wallet (test)",
     intro: "Checks whether the Concordium Wallet on your phone accepts the same identity proof request as the ID app. Needs a wallet created from a seed phrase, set to testnet.",
@@ -199,12 +210,12 @@ export const COPY = {
     button: "Decline",
     confirmTitle: "Decline this valuable?",
     confirm:
-      "You prove it's you with the Concordium ID app, the same as claiming. Declining is final: the valuable then goes where the owner chose, after the same waiting period. Balcon records your decline on testnet.",
+      "You prove it's you with the Concordium Wallet app, the same as claiming. Declining is final: the valuable then goes where the owner chose, after the same waiting period. Balcon records your decline on testnet.",
     yes: "Prove it's me and decline",
     no: "Keep it",
     steps: {
       anchoring: "Anchoring your proof request on testnet.",
-      "waiting-for-app": "Open the Concordium ID app and approve the request.",
+      "waiting-for-app": "Open your Concordium app and approve the request.",
       checking: "Checking your proof and recording your decline on-chain.",
     },
     declined: "declined",
@@ -218,7 +229,7 @@ export const COPY = {
     check: "proof check",
     declineTx: "decline",
     attest: "handover to the fallback",
-    connectFirst: "Connect the Concordium ID app in step 2 first.",
+    connectFirst: "Connect in step 2 first.",
   },
   claimDone: "Claim confirmed",
   payoutAccount: "Payout account (the one behind your proof):",
@@ -266,13 +277,13 @@ export const COPY = {
   },
   heirSteps: {
     anchoring: "Anchoring your proof request on testnet.",
-    "waiting-for-app": "Open the Concordium ID app and approve the request.",
+    "waiting-for-app": "Open your Concordium app and approve the request.",
     checking: "Checking your proof and confirming your claim on-chain.",
     looking: "Checking your proof and looking for anything left to you.",
   },
   heirLookup: {
     or: "or",
-    intro: "No number? Prove it's you with the Concordium ID app and Balcon will look for anything left to you.",
+    intro: "No number? Prove it's you with the Concordium Wallet app and Balcon will look for anything left to you.",
     button: "Check with my ID",
     nothing: "There's nothing for you to collect right now.",
     found: "Balcon found something left to you.",
@@ -317,7 +328,7 @@ export const COPY = {
     },
     timing: {
       title: "How often you'll check in",
-      lede: "If you miss a check-in, the waiting period starts. Your heirs can claim only after it ends.",
+      lede: "If you miss a check-in, your heirs can claim. Each valuable is handed over only after the waiting period, and one check-in before then cancels every claim.",
       checkin: "Check in",
       waiting: "Waiting period",
       checkinPresets: { month: "Every month", quarter: "Every 3 months", half: "Every 6 months", demo: "Demo: 3 minutes" } as Record<string, string>,
@@ -374,6 +385,20 @@ export const COPY = {
     numberHelp: "Your heirs use this number to find what you left them.",
     pricing: "Pricing",
   },
+  backup: {
+    title: "If Balcon stops",
+    intro:
+      "Name someone you trust, such as your notary, by their Concordium account. If claims are open and Balcon shows no sign of life for four waiting periods, they can take Balcon's place in confirming claims, so your heirs are never left waiting. Your check-in still cancels every claim, whoever confirmed it.",
+    current: (account: string) => `Your backup: ${account}`,
+    none: "No backup named.",
+    placeholder: "Their Concordium account",
+    save: "Name backup",
+    remove: "Remove backup",
+    done: (tx: string) => `Saved (transaction ${tx}).`,
+    notAccount: "That is not a Concordium account address.",
+    notYou: "Your backup must be someone other than you and Balcon.",
+    onlyWhileActive: "You can change this while you are checking in, not while claims are open.",
+  },
   heirNav: {
     label: "Steps",
     find: "Find",
@@ -410,7 +435,7 @@ export const COPY = {
     connectTag: "Connect a wallet",
     connecting: "Waiting for your wallet.",
     heirTag: "Here to receive?",
-    heirHint: "Prove it's you with the Concordium ID app.",
+    heirHint: "Prove it's you with the Concordium Wallet app.",
     noAccount: "none selected",
     wholeNumber: "Enter a whole number of 1 or more.",
     paid: (protectedUntil: string, tx: string) => `${protectedUntil} (payment ${tx})`,
@@ -522,8 +547,8 @@ export const COPY = {
       title: "You check in. If the check-ins stop, Balcon starts the handover.",
       steps: [
         { k: "Choose", title: "Name who receives it", body: "Add each valuable, the person it is for, and a note sealed in your browser: where it is, who holds the key. CCD can wait in a contract that pays only your heir." },
-        { k: "Check in", title: "Tap to check in", body: "One tap, signed by a key that never leaves your device. Miss your check-ins and claims open after a waiting period you choose." },
-        { k: "Prove", title: "Your heir proves it is them", body: "With the Concordium ID app, against the ID document number you recorded. If the numbers differ, Balcon hands nothing over." },
+        { k: "Check in", title: "Tap to check in", body: "One tap, signed by a key that never leaves your device. Miss a check-in and claims open; each valuable is handed over only after a waiting period you choose." },
+        { k: "Prove", title: "Your heir proves it is them", body: "With their Concordium identity, against the ID document number you recorded. If the numbers differ, Balcon hands nothing over." },
       ],
     },
     after: {
@@ -564,12 +589,12 @@ export const COPY = {
       items: [
         { q: "What if I forget to check in?", a: "Balcon warns you before the deadline. If you still miss it, claims open, then a waiting period starts. One check-in during that period cancels every open claim." },
         { q: "Can Balcon take my money?", a: "No. The contract pays only the heir whose identity proof matched your record, and only after the waiting period. Balcon's fees are paid separately and never come from your valuables." },
-        { q: "What does my heir need?", a: "The free Concordium ID app. They need no CCD and sign nothing." },
+        { q: "What does my heir need?", a: "The Concordium Wallet app with an account on their identity. They need no CCD and sign nothing." },
         { q: "What if my heir doesn't know they were named?", a: "You can let them know with a link. If you don't, they can still check with their Concordium ID once your check-ins have stopped." },
         { q: "Who can read my notes?", a: "Your notes are sealed in your browser and opened for your heir only after the handover. Today Balcon's server holds the key that does this; moving it into separate custody comes before mainnet." },
         { q: "What can I leave?", a: "CCD can wait in the contract and pass straight to your heir. For anything else (gold, property, shares, accounts) you leave a sealed note saying where it is and who to contact. Never write seed phrases or passwords; Balcon blocks them." },
         { q: "What does it cost?", a: "1,000 CCD once to set up, then 500 CCD a year. Never a percentage of what you leave." },
-        { q: "Can I change my mind?", a: "Yes. While you're checking in you can add valuables, change who receives each one and what your note says, or withdraw your CCD. Once claims open, check in to cancel them first." },
+        { q: "Can I change my mind?", a: "While you're checking in you can add valuables or take the CCD in them back. Changing an heir or a note is built into the contract and comes to the app next." },
         { q: "Is this live?", a: "Balcon runs on Concordium testnet with test CCD and test identities." },
       ],
     },
@@ -619,15 +644,16 @@ export const COPY = {
     componentsTitle: "Concordium components and where they are used",
     runDetail: "In the recorded run",
     components: [
-      ["Smart contract (Rust, concordium-std)", "Holds the list of valuables and any CCD; check-ins, claims, the waiting period and release. Verifiable build."],
-      ["Concordium ID, verifiable presentations V1", "The heir proves the ID document number the owner recorded, from the Concordium ID app over WalletConnect."],
+      ["Smart contract (Rust, concordium-std)", "Holds the list of valuables and any CCD; check-ins, claims, the waiting period and release. A backup executor the owner names can take over if Balcon stops, so nothing is locked. Verifiable build."],
+      ["Concordium ID, verifiable presentations V1", "The heir proves the ID document number the owner recorded from the Concordium Wallet, over WalletConnect. The ID app's identity-only answer names no account to pay, so it is refused with a clear message."],
       ["Verification audit records", "Each proof request and each checked proof is anchored on-chain before a claim is accepted."],
       ["Sponsored transactions", "Balcon pays the fees for setup, saving valuables and one-tap check-ins, within strict limits."],
       ["Ed25519 signature checks in the contract", "One-tap check-ins are signed by a device key and verified by the contract."],
+      ["Account nonces over gRPC", "The liveness watch reads the owner's next account nonce to see whether they have signed anything on-chain since checking in. With that and how late they checked in before, the agent decides each period when to send its one judged reminder and, once a deadline is missed, whether to open claims now or allow a short, capped grace. Every decision is logged."],
       ["register_data", "Each handover plan's first opening is logged on-chain as a hash, and once a day the latest hash of Balcon's action log is anchored too."],
       ["x402 payments in CCD with a memo", "Balcon earns fees over x402 and pays its own costs, including sponsoring. The owner's setup and yearly fee go to the executor's account."],
-      ["Browser Wallet and wallet-connectors", "The owner signs setup and the valuables; the heir connects the ID app."],
-      ["Agent Registry (CIS-8004) and Agent Card", "The executor's Agent Card is served at /.well-known/agent-card.json, ready for registration."],
+      ["Browser Wallet and wallet-connectors", "The owner signs setup and the valuables; the heir connects the Concordium Wallet app."],
+      ["Agent Registry (CIS-8004) and Agent Card", "The executor is agent 1978 in the testnet registry, with its Verified by Concordium badge. Its Agent Card is served at /.well-known/agent-card.json."],
     ],
     timingsTitle: "Demo timings",
     timings: "Check-in every 3 minutes, waiting period 2 minutes, two one-tap check-ins before the wallet is needed. A full run takes about 15 minutes.",
@@ -637,7 +663,7 @@ export const COPY = {
       R1: "Module deployed",
       R2: "First payment: setup plus first year",
       R3: "Valuables set up",
-      R4: "Two valuables saved in one transaction",
+      R4: "Valuables saved in one transaction",
       R5: "One-tap check-in",
       R7a: "Claims opened",
       R7b: "Demo CCD: proof request anchored",
@@ -650,6 +676,8 @@ export const COPY = {
       R8b: "Demo gold released",
       R9a: "Handover plan logged, Demo gold",
       R9b: "Handover plan logged, Demo CCD",
+      R10: "Wrong heir: proof request anchored, the document number did not match, nothing attested",
+      R11: "Owner checked in while claims were open: the claim was cancelled",
     },
     limitsTitle: "Honest limits",
     limits: [
@@ -710,7 +738,23 @@ const ERRORS: Record<string, string> = {
   "document-not-for-this-valuable": "That draft does not fit this valuable.",
   "daily-cap": "Balcon has reached today's limit for paying fees. Please try again tomorrow.",
   "no-match": "Your proof does not match the owner's record for this valuable.",
+  "attribute-missing": "Your proof did not reveal your ID document number. Start again and approve the request as it is.",
+  "heir-is-owner-or-executor": "That account cannot receive this valuable. Prove with an account of your own.",
+  "no-secret": "Balcon has no record for this valuable's heir. The owner needs to confirm the heir's number again.",
+  "not-found": "Not found. Check the number and try again.",
+  "bad-request": "Something in that request was not right. Please try again.",
   "credential-expired": "Your Concordium ID credential has expired or expires this month.",
+  "identity-credential": "The Concordium ID app proves your identity but not an account to receive into. Use Prove with Concordium Wallet, with an account opened from the same identity.",
+  "need-one-account-credential": "Approve the proof with one account: the one you want to receive into.",
+  "statement-mismatch": "Your proof did not answer Balcon's request. Start again and approve the new request.",
+  "anchor-not-found": "Balcon's request is not on testnet yet. Wait a few seconds and try again.",
+  "proof-invalid": "Your proof could not be checked. Please try again.",
+  "unknown-claim": "That request has expired. Start again.",
+  "claim-used": "That request was already answered. Start again.",
+  "claim-expired": "That request has expired. Start again.",
+  "lookup-expired": "That request has expired. Start again.",
+  "unknown-lookup": "That request has expired. Start again.",
+  "daily-limit": "Balcon has reached today's limit for checks. Please try again tomorrow.",
   "item-attested": "This valuable has already been claimed.",
   "telegram-off": "Telegram messages are not turned on for Balcon yet.",
   "item-declined": "This valuable has already been declined and now goes where the owner chose.",
@@ -749,5 +793,7 @@ export function errorText(e: unknown): string {
   const known = ERRORS[code ?? ""];
   if (known) return known;
   if (code === "payment-refused" && detail && ERRORS[detail]) return ERRORS[detail]!;
-  return /estate/i.test(raw) ? "Something went wrong. Please try again." : raw;
+  // A bare code nobody mapped (like "some-code" or "some-code: detail") is never shown as it is.
+  if (/estate/i.test(raw) || /^[a-z0-9]+(-[a-z0-9]+)+(:|$)/.test(raw)) return "Something went wrong. Please try again.";
+  return raw;
 }

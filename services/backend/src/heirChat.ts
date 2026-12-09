@@ -29,13 +29,19 @@ export interface ActionEntry {
   /** The estate and valuable the action is about; none for a sponsor top-up. */
   estate?: { index: bigint; subindex: bigint };
   itemId?: number;
-  action: "heir-chat" | "paperwork" | "sponsor-top-up" | "open-claims" | "decline" | "a2a-status";
+  action: "heir-chat" | "paperwork" | "sponsor-top-up" | "open-claims" | "decline" | "a2a-status" | "liveness-decision" | "take-over" | "open-decision";
   /** SHA-256 hex of the answer or draft as shown, or of the action's record (amount, transaction). */
   outputHash: string;
   /** "rule" for actions the agent takes by fixed rules, with no wording at all. */
   wording: "model" | "template" | "rule";
   model: string | null;
   at: number;
+  /**
+   * For a decision whose record may be published (the liveness watch's), the
+   * exact record whose SHA-256 is outputHash: numbers, a label and a reason,
+   * never a name, account or note. Served with the log so anyone can check it.
+   */
+  detail?: string;
 }
 
 export interface ChatAnswer {

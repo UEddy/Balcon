@@ -69,11 +69,13 @@ describe("agent log migration", () => {
     expect(s.agentLog()).toEqual([{ seq: 1, action: "heir-chat", outputHash: "ab", recordHash: "r1", chainHash: "c1" }]);
     s.logAction({ action: "sponsor-top-up", outputHash: "cd".repeat(32), wording: "rule", model: null, at: 6 });
     s.logAction({ estate: { index: 1n, subindex: 0n }, action: "open-claims", outputHash: "ef".repeat(32), wording: "rule", model: null, at: 7 });
-    expect(s.agentLog().map((r) => r.action)).toEqual(["heir-chat", "sponsor-top-up", "open-claims"]);
+    s.logAction({ estate: { index: 1n, subindex: 0n }, action: "liveness-decision", outputHash: "aa".repeat(32), wording: "model", model: "m", at: 8 });
+    s.logAction({ estate: { index: 1n, subindex: 0n }, action: "take-over", outputHash: "bb".repeat(32), wording: "rule", model: null, at: 9 });
+    expect(s.agentLog().map((r) => r.action)).toEqual(["heir-chat", "sponsor-top-up", "open-claims", "liveness-decision", "take-over"]);
     s.close();
     // Opening it again changes nothing.
     const again = new Store(path);
-    expect(again.agentLog()).toHaveLength(3);
+    expect(again.agentLog()).toHaveLength(5);
     again.close();
   });
 });

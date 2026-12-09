@@ -9,9 +9,20 @@ describe("reads", () => {
   it("reports pending, failed, and the new contract of a finalized init", async () => {
     expect(await txJson({ getBlockItemStatus: async () => ({ status: TransactionStatusEnum.Committed }) as BlockItemStatus }, H)).toEqual({ status: "pending" });
     expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.Failed, rejectReason: { tag: "RejectedInit" } }), H)).toEqual({ status: "finalized", success: false, rejectReason: "RejectedInit" });
-    expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.InitContract, contractInitialized: { address: ContractAddress.create(7001n, 0n) } }), H)).toEqual({ status: "finalized", success: true, contract: { index: "7001", subindex: "0" } });
-    expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.Update }), H)).toEqual({ status: "finalized", success: true, contract: null });
+    expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.InitContract, contractInitialized: { address: ContractAddress.create(7001n, 0n) } }), H)).toEqual({ status: "finalized", success: true, contract: { index: "7001", subindex: "0" }, sender: null, sponsor: null });
+    expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.Update }), H)).toEqual({ status: "finalized", success: true, contract: null, sender: null, sponsor: null });
     expect(await txJson(fin(null), H)).toEqual({ status: "finalized", success: false, rejectReason: "unknown-outcome" });
+  });
+
+  it("shows who signed, who sponsored the fee, and what register_data registered", async () => {
+    const owner = AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer);
+    const sponsor = AccountAddress.fromBuffer(new Uint8Array(32).fill(2).buffer);
+    expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.Update, sender: owner, sponsor: { sponsor, cost: { microCcdAmount: 5n } } }), H)).toEqual({
+      status: "finalized", success: true, contract: null, sender: AccountAddress.toBase58(owner), sponsor: AccountAddress.toBase58(sponsor),
+    });
+    expect(await txJson(fin({ type: TransactionSummaryType.AccountTransaction, transactionType: TransactionKindString.RegisterData, sender: sponsor, dataRegistered: { data: "cd".repeat(32) } }), H)).toEqual({
+      status: "finalized", success: true, contract: null, sender: AccountAddress.toBase58(sponsor), sponsor: null, registeredData: "cd".repeat(32),
+    });
   });
 
   it("serialises an estate view to plain JSON", () => {

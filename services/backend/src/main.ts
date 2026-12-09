@@ -3,7 +3,7 @@
  * listening on 127.0.0.1 only.
  * All settings, including both signing keys, come from environment variables.
  */
-import { AccountAddress, ModuleReference, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
+import { AccountAddress, ModuleReference, signMessage, verifyMessageSignature, type AccountTransactionSignature } from "@concordium/web-sdk";
 import * as webauthn from "@simplewebauthn/server";
 import { AuthService } from "./auth.js";
 import { ClaimService } from "./claims.js";
@@ -15,18 +15,21 @@ import { CONCORDIUM_TESTNET_CAIP2, handleYearFee, yearStatus } from "./x402.js";
 import { yearActive } from "./yearFee.js";
 import { estateJson, txJson } from "./reads.js";
 import { NodeChain, SponsorNode, connectNode, signingAccount, txOutcome } from "./node.js";
-import { RateLimiter, checkHeartbeat, planSponsorship } from "./sponsor.js";
+import { RateLimiter, checkHeartbeat, isBalconModule, planSponsorship } from "./sponsor.js";
 import { SETTLE_EVERY_MS, SpendCap, settleReservations } from "./spendCap.js";
 import { LOG_ANCHOR_CHECK_MS, anchorLogHead } from "./logAnchor.js";
 import { Store } from "./store.js";
 import { loadNotesKey, openReleasedNote, pruneNotes } from "./notes.js";
 import { GroqModel } from "./groq.js";
+import { LivenessWatch } from "./livenessAgent.js";
+import { OpenDecider } from "./openDecision.js";
 import { handoverPlan, issueAccess } from "./handover.js";
 import { paperworkDraft } from "./paperwork.js";
 import { heirChat } from "./heirChat.js";
 import { TESTNET_REGISTRY_MODULE } from "./agentWallet.js";
 import { TOP_UP_CHECK_MS, topUpSponsor } from "./topUp.js";
-import { AUTO_OPEN_EVERY_MS, openOverdue } from "./autoOpen.js";
+import { keyProofMessage } from "./escrow.js";
+import { AUTO_OPEN_EVERY_MS, openOverdue, pingWhileOpen, takeOverWhenQuiet } from "./autoOpen.js";
 import { BadgeVerifier, answerStatus, registryClient } from "./a2a.js";
 import { NOTIFY_EVERY_MS, notifyPass, pollOnce, telegramClient, telegramLink } from "./telegram.js";
 import { FALLBACK_ANCHOR_EVERY_MS, anchorFallbacks, fallbackJson, setFallback, storeDeclines } from "./fallback.js";
@@ -52,6 +55,8 @@ async function main(): Promise<void> {
   const spendCap = new SpendCap(store, config.BALCON_SPONSOR_DAILY_CAP_MICROCCD);
   const chain = new NodeChain(grpc, executor, (fee, what, tx) => spendCap.reserve(fee, what, tx));
   const sponsor = new SponsorNode(grpc, sponsorAccount, config.BALCON_MODULE_REF, spendCap);
+  // Estates of the current module and of earlier Balcon modules are served; new estates use the current one.
+  const modules = { moduleRef: config.BALCON_MODULE_REF.toLowerCase(), previousModuleRefs: config.BALCON_PREVIOUS_MODULE_REFS };
   // The owner's "If they decline" choices are anchored on-chain; each fee is reserved against the daily cap.
   let anchoringFallbacks = false;
   const anchorFallbacksNow = async () => {
@@ -63,6 +68,8 @@ async function main(): Promise<void> {
       anchoringFallbacks = false;
     }
   };
+  // Claim and decline starts each anchor a proof request at the executor's cost.
+  const claimLimiter = new RateLimiter(10, 300, 3_600_000);
   const claims = new ClaimService(
     chain,
     store,
@@ -75,6 +82,7 @@ async function main(): Promise<void> {
       anchor: (hash) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "decline anchor")),
       logAction: (e) => store.logAction(e),
     },
+    (key) => claimLimiter.take(key),
   );
   // Heir lookups anchor a request the executor pays for: 120 an hour and 300 a day across everyone.
   const lookupLimiter = new RateLimiter(120, 120, 3_600_000);
@@ -88,6 +96,8 @@ async function main(): Promise<void> {
     log: (line) => console.log(line),
   });
   const sponsorLimiter = new RateLimiter(30, 1000, 3_600_000);
+  // A backup's salt-escrow key proof is asked for rarely, by an operator.
+  const escrowProofLimiter = new RateLimiter(30, 30, 3_600_000);
   const heartbeatLimiter = new RateLimiter(6, 500, 3_600_000);
   const openLimiter = new RateLimiter(1, 60, 60_000);
   let registrySchema: Promise<string | undefined> | undefined;
@@ -105,7 +115,7 @@ async function main(): Promise<void> {
   // check-ins, withdraw, heir claims, attest or release.
   const ownerYearActive = (account: AccountAddress.Type) => yearActive(store, AccountAddress.toBase58(account), Date.now());
   const estateOwner = async (estate: { index: bigint; subindex: bigint }) => {
-    if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+    if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return undefined;
     return (await sponsor.readEstate(estate)).owner;
   };
 
@@ -154,7 +164,7 @@ async function main(): Promise<void> {
       openReleasedNote({ network: CONCORDIUM_TESTNET_CAIP2, key: notesKey, readEstate: (x) => chain.readEstate(x), getNote: (x, h) => store.getNote(x, h) }, e, itemId, heir),
     releaseTx: async (e: { index: bigint; subindex: bigint }, itemId: number) => store.itemEvent(e, itemId, "release"),
     ...(model ? { model } : {}),
-    anchor: (hash: Uint8Array) => chain.anchorData(hash),
+    anchor: (hash: Uint8Array) => chain.anchorData(hash, (fee) => spendCap.reserve(fee, "handover log")),
     logged: (e: { index: bigint; subindex: bigint }, itemId: number) => store.itemEvent(e, itemId, "handover-log"),
     setLogged: (e: { index: bigint; subindex: bigint }, itemId: number, tx: string) => store.setItemEvent(e, itemId, "handover-log", tx),
     log: (line: string) => console.log(line),
@@ -176,7 +186,7 @@ async function main(): Promise<void> {
                 terms: { appOrigin: config.BALCON_APP_ORIGIN, executor: executor.address, feeMicroCcd: config.BALCON_A2A_FEE_MICROCCD },
                 verifier: badges,
                 chain: grpc,
-                isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+                isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
                 readEstate: (e) => chain.readEstate(e),
                 declined: (e, id) => store.decline(e, id) !== undefined,
                 usePayment: (tx, b, amount, at) => store.useA2aPayment(tx, b, amount, at),
@@ -206,6 +216,16 @@ async function main(): Promise<void> {
           role,
           commitmentHex,
         ),
+    },
+    escrowKeyProof: async (nonce) => {
+      if (!escrowProofLimiter.take("escrow-key-proof")) return { ok: false, reason: "rate-limited" };
+      const message = keyProofMessage(CONCORDIUM_TESTNET_CAIP2, notesPublicKeyHex, nonce);
+      const signature = await signMessage(executor.address, message, executor.signer);
+      return { ok: true, proof: { executor: AccountAddress.toBase58(executor.address), notesPublicKeyHex, signature } };
+    },
+    agentLog: {
+      entries: (from, limit) => store.agentLogEntries(from, limit),
+      anchors: () => store.logAnchors(),
     },
     fallbacks: {
       set: (account, estate, body) =>
@@ -243,7 +263,7 @@ async function main(): Promise<void> {
     openClaims: async (estate) => {
       // One attempt per estate a minute, 60 a minute overall: each call can cost the executor a fee.
       if (!openLimiter.take(`${estate.index},${estate.subindex}`)) return { refused: "rate-limited" as const };
-      if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return { refused: "not-a-balcon-estate" as const };
+      if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return { refused: "not-a-balcon-estate" as const };
       return claims.openClaims(estate);
     },
     reads: {
@@ -257,7 +277,7 @@ async function main(): Promise<void> {
         telegramBot: bot ? (config.BALCON_TELEGRAM_BOT_USERNAME ?? null) : null,
       }),
       estate: async (estate) => {
-        if ((await sponsor.instanceModule(estate)) !== config.BALCON_MODULE_REF) return undefined;
+        if (!isBalconModule(await sponsor.instanceModule(estate), modules)) return undefined;
         return estateJson(estate, await sponsor.readEstate(estate), (itemId) => store.decline(estate, itemId) !== undefined);
       },
       tx: (hash) => txJson(grpc, hash),
@@ -271,12 +291,12 @@ async function main(): Promise<void> {
     },
     ...(idtest ? { idtest } : {}),
     sponsor: {
-      plan: (req) => planSponsorship(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
+      plan: (req) => planSponsorship(req, { chain: sponsor, ...modules, executor: executor.address, limiter: sponsorLimiter, yearActive: ownerYearActive }),
       sign: (plan, sender: AccountAddress.Type) => sponsor.sponsorPlan(plan, sender),
       submitted: (spendId, txHash) => spendCap.submitted(spendId, txHash),
     },
     heartbeat: {
-      check: (req, account) => checkHeartbeat(req, { chain: sponsor, moduleRef: config.BALCON_MODULE_REF, limiter: heartbeatLimiter, now: Date.now }, account),
+      check: (req, account) => checkHeartbeat(req, { chain: sponsor, ...modules, limiter: heartbeatLimiter, now: Date.now }, account),
       submit: (req) => sponsor.submitHeartbeat(req.estate, req.nonce, req.expiryMs, new Uint8Array(Buffer.from(req.signatureHex, "hex"))),
     },
   });
@@ -336,6 +356,17 @@ async function main(): Promise<void> {
   }, SETTLE_EVERY_MS);
   const logAnchorLoop = setInterval(() => void anchorLogHead(logAnchorDeps), LOG_ANCHOR_CHECK_MS);
 
+  // Once a deadline has passed the agent decides, within a bounded grace, when to open claims itself (openDecision.ts).
+  const openDecider = new OpenDecider({
+    ownerNonce: async (owner) => (await grpc.getNextAccountNonce(owner)).nonce.value,
+    ownerOnTelegram: (e) => store.telegramChats({ role: "owner", estate: e }).length > 0,
+    ...(model ? { model } : {}),
+    logAction: (e) => store.logAction(e),
+    log: (line) => console.log(line),
+    now: Date.now,
+    loadMemory: (e) => store.openMemory(e),
+    saveMemory: (e, m) => store.setOpenMemory(e, m),
+  });
   // The agent opens claims itself once a check-in deadline has passed; the heir's button stays as a fallback.
   let opening = false;
   const autoOpenLoop = setInterval(async () => {
@@ -343,13 +374,35 @@ async function main(): Promise<void> {
     opening = true;
     try {
       await openOverdue({
+        decider: openDecider,
         estates: () => store.knownEstates(),
-        isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+        isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
         readEstate: (e) => chain.readEstate(e),
         limit: (e) => openLimiter.take(`${e.index},${e.subindex}`),
         opened: (e, deadline) => store.openedClaims(e, deadline),
         open: (e) => chain.openChallenge(e),
         record: (e, deadline, tx) => store.setOpenedClaims(e, deadline, tx),
+        watch: (e) => store.watch(e),
+        logAction: (e) => store.logAction(e),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+      await pingWhileOpen({
+        estates: () => store.knownEstates(),
+        isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
+        readEstate: (e) => chain.readEstate(e),
+        executor: AccountAddress.toBase58(executor.address),
+        ping: (e) => chain.executorPing(e),
+        log: (line) => console.log(line),
+        now: Date.now,
+      });
+      // Run by an owner's backup executor with the estate's escrowed salts, this backend takes over once Balcon has gone quiet.
+      await takeOverWhenQuiet({
+        estates: () => store.knownEstates(),
+        isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
+        readEstate: (e) => chain.readEstate(e),
+        executor: AccountAddress.toBase58(executor.address),
+        takeOver: (e) => chain.takeOver(e),
         watch: (e) => store.watch(e),
         logAction: (e) => store.logAction(e),
         log: (line) => console.log(line),
@@ -386,6 +439,15 @@ async function main(): Promise<void> {
   // Telegram: long polling for /start and /stop, and a pass that sends what is due.
   let running = true;
   let notifying = false;
+  const liveness = new LivenessWatch({
+    ownerNonce: async (owner) => (await grpc.getNextAccountNonce(owner)).nonce.value,
+    ...(model ? { model } : {}),
+    logAction: (e) => store.logAction(e),
+    log: (line) => console.log(line),
+    now: Date.now,
+    loadMemory: (e) => store.livenessMemory(e),
+    saveMemory: (e, m) => store.setLivenessMemory(e, m),
+  });
   const notifyLoop = bot
     ? setInterval(async () => {
         if (notifying) return;
@@ -395,7 +457,7 @@ async function main(): Promise<void> {
             client: bot,
             origin: config.BALCON_APP_ORIGIN,
             estates: () => store.telegramEstates(),
-            isBalconEstate: async (e) => (await sponsor.instanceModule(e)) === config.BALCON_MODULE_REF,
+            isBalconEstate: async (e) => isBalconModule(await sponsor.instanceModule(e), modules),
             readEstate: (e) => chain.readEstate(e),
             claimant: (e, item) => claims.claimantOf(e, item),
             chats: (slot) => store.telegramChats(slot),
@@ -403,6 +465,7 @@ async function main(): Promise<void> {
             unmark: (key) => store.unmarkTelegramSent(key),
             log: (line) => console.log(line),
             now: Date.now,
+            liveness: (e, view) => liveness.look(e, view),
           });
         } finally {
           notifying = false;

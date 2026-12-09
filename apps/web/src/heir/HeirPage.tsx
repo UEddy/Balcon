@@ -63,7 +63,8 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [lookupWanted, setLookupWanted] = useState(false);
   const [lookup, setLookup] = useState<{ found: true; matches: LookupMatch[] } | { found: false }>();
   const estate: EstateRef | undefined = /^\d+$/.test(index) ? { index, subindex: "0" } : undefined;
-  const connected = state.status === "connected" && state.kind === "idapp";
+  // Either answers the same V1 proof request: the ID app, or the Concordium Wallet, whose answer carries an account credential.
+  const connected = state.status === "connected" && (state.kind === "idapp" || state.kind === "cwallet");
 
   const runLookup = async () => {
     setError("");
@@ -247,8 +248,8 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               onClick={() => {
                 if (connected) void runLookup();
                 else {
+                  // The heir chooses the ID app or the Concordium Wallet in step 2; the lookup runs once connected.
                   setLookupWanted(true);
-                  void wallet.connect("idapp");
                 }
               }}
             >
@@ -356,17 +357,36 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
             <>
               {connected ? (
                 <p>
-                  {COPY.idAppConnected}{" "}
+                  {state.kind === "cwallet" ? COPY.walletConnected : COPY.idAppConnected}{" "}
                   <button className="secondary" onClick={() => void wallet.disconnect()}>
                     {COPY.disconnect}
                   </button>
                 </p>
               ) : (
-                <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
-                  {COPY.connectIdApp}
-                </button>
+                <p>
+                  <button disabled={state.status === "connecting"} onClick={() => void wallet.connect("cwallet")}>
+                    {COPY.proveWithWallet}
+                  </button>{" "}
+                  <button className="secondary" disabled={state.status === "connecting"} onClick={() => void wallet.connect("idapp")}>
+                    {COPY.connectIdApp}
+                  </button>
+                </p>
               )}
-              {!connected && (state.status === "connecting" && state.pairingLink ? <IdAppPairing wallet={wallet} link={state.pairingLink} /> : <p>{COPY.idAppScan}</p>)}
+              {!connected &&
+                (state.status === "connecting" && state.pairingLink ? (
+                  state.kind === "cwallet" ? (
+                    <IdAppPairing wallet={wallet} link={state.pairingLink} texts={{ alt: COPY.cwallet.qrAlt, scan: COPY.cwallet.scan, open: COPY.cwallet.open }} />
+                  ) : (
+                    <IdAppPairing wallet={wallet} link={state.pairingLink} />
+                  )
+                ) : (
+                  <>
+                    <p>{COPY.walletHint}</p>
+                    <p>
+                      <small>{COPY.idAppNote}</small>
+                    </p>
+                  </>
+                ))}
               {state.status === "error" && <p role="alert">{state.message}</p>}
             </>
           )}

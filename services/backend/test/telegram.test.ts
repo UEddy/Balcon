@@ -219,6 +219,24 @@ describe("telegram notifications", () => {
     expect(t.calls.at(-1)!.params.text).toBe(BOT_TEXT.warnHalf("2027-02-05 12:00 UTC"));
   });
 
+  it("lets the liveness watch decide the judged reminder, sent once, and keeps the fixed ones", async () => {
+    const t = setup(view());
+    t.store.linkTelegramChat({ role: "owner", estate: E }, "7");
+    let action: "remind" | "wait" = "wait";
+    const looked: number[] = [];
+    const deps = { ...t.deps, liveness: async () => (looked.push(1), { action }) };
+    t.setNow(NOW + 15 * DAY); // past half: the fixed half reminder is not sent while the watch decides
+    expect(await notifyPass(deps)).toBe(0);
+    action = "remind";
+    expect(await notifyPass(deps)).toBe(1);
+    expect(t.calls.at(-1)!.params.text).toBe(BOT_TEXT.warnAgent("2027-01-05 12:00 UTC"));
+    expect(await notifyPass(deps)).toBe(0);
+    t.setNow(NOW + 26 * DAY);
+    expect(await notifyPass(deps)).toBe(1);
+    expect(t.calls.at(-1)!.params.text).toBe(BOT_TEXT.warnFifth("2027-01-05 12:00 UTC"));
+    expect(looked.length).toBeGreaterThan(0);
+  });
+
   it("works out the stages", () => {
     const v = view();
     expect(ownerStage(v, NOW)).toBeUndefined();

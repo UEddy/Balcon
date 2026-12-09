@@ -4,7 +4,7 @@ import type { WalletStore } from "../wallet/store";
 import { useWallet } from "../wallet/useWallet";
 import { fetchApi, ok } from "../estate/api";
 import { formatCcd } from "../estate/ccd";
-import { SponsoredCreateFailed, createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey, saveMap, sessionAccount, yearStatus, type AppConfig, type EstateRef, type FlowWallet, type YearStatus } from "../estate/flows";
+import { SponsoredCreateFailed, createWithDeviceKey, loginPasskey, payYear, realWaiter, registerPasskey, saveMap, sessionAccount, withdraw, yearStatus, type AppConfig, type EstateRef, type FlowWallet, type YearStatus } from "../estate/flows";
 import { ed25519Supported } from "../heartbeat/deviceKey";
 import { MapEditor, commitPending, commitTo, keepPending, toNewItems, type DraftItem } from "./MapEditor";
 import { COPY, errorText } from "../copy";
@@ -18,6 +18,7 @@ import { InstallHint } from "../ui/InstallHint";
 import { CHECKIN_PRESETS, DEFAULT_ONE_TAP, DurationError, ONE_TAP_MAX, ONE_TAP_MIN, WAITING_PRESETS, choiceMs, presetsFor, validOneTap, type DurationChoice } from "./durations";
 import { followLink, navigate, routePath, useRoute, type Step, type View } from "./routes";
 import { DurationPicker, StepActions, Stepper, choiceText } from "./Setup";
+import { IfBalconStops } from "./IfBalconStops";
 
 export interface EstateJson {
   owner: string;
@@ -30,6 +31,8 @@ export interface EstateJson {
   heartbeatNonce: string;
   heartbeatStreak: number;
   maxHeartbeatStreak: number;
+  /** Present only on estates whose contract can name a backup; null when none is named. Read by IfBalconStops. */
+  backup?: string | null;
 }
 
 /** The setup's choices, kept while the owner moves between its steps. */
@@ -64,6 +67,8 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
   const [adding, setAdding] = useState(false);
   const [plan, setPlan] = useState<Plan>({ checkin: { kind: "preset", id: "month" }, waiting: { kind: "preset", id: "week" }, oneTap: String(DEFAULT_ONE_TAP) });
   const [busy, setBusy] = useState("");
+  // The saved valuable whose CCD the owner is asked to confirm taking back.
+  const [withdrawFor, setWithdrawFor] = useState<number>();
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -497,6 +502,33 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
                       <span>{COPY.valuableOf(n + 1, view.items.length)}</span>
                       <span>{i.kind === "Ccd" ? formatCcd(BigInt(i.amountMicroCcd)) : COPY.heldElsewhere}</span>
                       <span className="muted">{i.released ? N.released : N.saved}</span>
+                      {view.status.kind === "Active" && i.kind === "Ccd" && !i.released && BigInt(i.amountMicroCcd) > 0n &&
+                        (withdrawFor === i.id ? (
+                          <span role="group" aria-label={COPY.withdraw.button} className="withdraw-confirm">
+                            <span>{COPY.withdraw.confirm(formatCcd(BigInt(i.amountMicroCcd)))}</span>{" "}
+                            <button
+                              disabled={!!busy}
+                              onClick={() =>
+                                void run("withdraw", async () => {
+                                  const amount = BigInt(i.amountMicroCcd);
+                                  const tx = await withdraw(fetchApi, flowWallet, estate, i.id, amount, realWaiter);
+                                  setWithdrawFor(undefined);
+                                  await refresh(estate);
+                                  return COPY.withdraw.done(formatCcd(amount), tx);
+                                })
+                              }
+                            >
+                              {COPY.withdraw.yes}
+                            </button>{" "}
+                            <button className="secondary" disabled={!!busy} onClick={() => setWithdrawFor(undefined)}>
+                              {COPY.withdraw.no}
+                            </button>
+                          </span>
+                        ) : (
+                          <button className="secondary small" disabled={!!busy} onClick={() => setWithdrawFor(i.id)}>
+                            {COPY.withdraw.button}
+                          </button>
+                        ))}
                     </li>
                   ))}
                 </ol>
@@ -645,6 +677,9 @@ export function OwnerPage({ wallet }: { wallet: WalletStore }) {
               <p>{COPY.settings.number(estate.index)}</p>
               <p className="muted">{COPY.settings.numberHelp}</p>
             </section>
+          )}
+          {estate && view && isOwner && "backup" in view && config && (
+            <IfBalconStops estate={estate} view={view} config={config} wallet={flowWallet} busy={!!busy} run={run} refresh={() => refresh(estate)} />
           )}
           <section className="setting">
             <h2>{COPY.openTitle}</h2>

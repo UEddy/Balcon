@@ -1,6 +1,6 @@
 # Registering Balcon in Concordium's Agent Registry (testnet)
 
-Prepared, not submitted. Every step below sends a transaction from your own wallet, so each needs your go-ahead on the day.
+On testnet, Balcon's executor is agent 1978 in the registry `<12802,0>`: `register` (`012b782adb16ba386deed2ea6e60ec050f4acc0f627bcb9be662ff50032644d7`) and `setAgentWallet` (`d7570a2ac25c90aa7eca24b6c18c2a109f7d9cfa20949b622ab6aab3d7ec6215`) and `setAgentURI` (`922ccf04e761fc1e64fa35133f99473b483701085f1623a8a3eef4970c9bbde4`, 8 Dec 2026 15:38:01 UTC) are done. The card carries the Verified badge `JyP9XQ1VyQ8dYhJ51Hg2x`, and Concordium's badge check for agent 1978 passes: `badge_valid: true`, no issues, status Active, and the served card's SHA-256 matches the on-chain `metadata_hash` `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`. Any later change to the card needs a new `setAgentURI` from your own wallet.
 
 ## Sources
 
@@ -16,7 +16,7 @@ There is no official registration web page. The service builds the payload; you 
 ## What is already done (in this repository)
 
 - The card: `apps/web/public/.well-known/agent-card.json`, served at https://trybalcon.vercel.app/.well-known/agent-card.json.
-- Its SHA-256 as served: `apps/web/agent-card.sha256` (now `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`). CI fails if the built file's hash differs.
+- Its SHA-256 as served: `apps/web/agent-card.sha256` (now `3275fcde02c2164903d3bb6033cd00dc4652f6d766c562be13c4c421eec83290`, the card with the badge, as anchored on-chain). CI fails if the built file's hash differs.
 - The executor's wallet proof tool: `services/backend/src/agentWallet.ts`, run on the droplet (step 7).
 
 ## Steps
