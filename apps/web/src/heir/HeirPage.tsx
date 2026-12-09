@@ -8,6 +8,7 @@ import {
   askHeirGuide,
   claimItem,
   declineItem,
+  readyCheck,
   lookupWithId,
   handoverPlan,
   paperworkDraft,
@@ -36,6 +37,7 @@ interface EstateJson {
 
 const STEP_TEXT = COPY.heirSteps;
 const DC = COPY.decline;
+const RD = COPY.ready;
 const LK = COPY.heirLookup;
 
 /** Plain heir screen: the heir pays nothing and signs nothing; they approve one proof in the ID app. */
@@ -59,6 +61,7 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
   const [opening, setOpening] = useState(false);
   const [openTx, setOpenTx] = useState<string>();
   const [error, setError] = useState("");
+  const [ready, setReady] = useState<{ itemId: number; account: string }>();
   // "No number? Check with your ID": wanted once the heir asks, run once the ID app is connected.
   const [lookupWanted, setLookupWanted] = useState(false);
   const [lookup, setLookup] = useState<{ found: true; matches: LookupMatch[] } | { found: false }>();
@@ -123,6 +126,20 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
       setDeclined(await declineItem(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep));
       setConfirmDecline(undefined);
       await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setStep(undefined);
+    }
+  };
+
+  const checkReady = async (itemId: number) => {
+    if (!estate) return;
+    setError("");
+    setReady(undefined);
+    try {
+      const r = await readyCheck(fetchApi, { connectionId: () => wallet.connectionId(), requestPresentationV1: (r) => wallet.requestPresentationV1(r) }, estate, itemId, setStep);
+      setReady({ itemId, account: r.account });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -310,6 +327,20 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
                     <button disabled={planLoading} onClick={() => void openPlan(handoverToken(localStorage, estate, i.id)!)}>
                       {COPY.openPlan}
                     </button>
+                  )}
+                  {view.status.kind === "Active" && link.itemId === i.id && !i.attestation && !i.released && !i.declined && (
+                    <div className="ready-check">
+                      {ready?.itemId === i.id ? (
+                        <p>{RD.ok(ready.account)}</p>
+                      ) : (
+                        <>
+                          <button disabled={!connected || !!step} onClick={() => void checkReady(i.id)}>
+                            {RD.button}
+                          </button>
+                          <p className="muted">{RD.help}</p>
+                        </>
+                      )}
+                    </div>
                   )}
                   {view.status.kind === "Challenge" && !i.attestation && !i.released && (
                     <button disabled={!connected || !!step} onClick={() => void claim(i.id)}>

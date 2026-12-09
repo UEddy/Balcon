@@ -90,7 +90,15 @@ export class ClaimRefused extends Error {
   }
 }
 
-export type ClaimPurpose = "claim" | "decline";
+export type ClaimPurpose = "claim" | "decline" | "ready";
+
+/** An heir's practice proof while the owner still checks in: nothing is attested or paid. */
+export interface ReadyResult {
+  ready: true;
+  /** The account behind the proof, where this valuable would be paid. */
+  account: string;
+  requestAnchorTx: string;
+}
 
 /**
  * Declines, and the fallbacks they lead to. Without these deps a decline is
@@ -190,7 +198,7 @@ export class ClaimService {
   /** Step 1: anchor a proof request asking the heir (or fallback heir) to reveal the committed attribute. To decline, purpose is "decline". */
   async startClaim(estate: EstateRef, itemId: number, connectionId: string, purpose: ClaimPurpose = "claim"): Promise<{ claimId: string; request: unknown; anchorTx: string }> {
     const view = await this.chain.readEstate(estate);
-    const item = this.checkClaimable(view, itemId);
+    const item = purpose === "ready" ? this.checkReadyable(view, itemId) : this.checkClaimable(view, itemId);
     const claimant = this.claimantOf(estate, item);
     if (!claimant) throw new ClaimRefused("item-declined");
     if (purpose === "decline") {
@@ -225,7 +233,18 @@ export class ClaimService {
     return this.complete(claimId, presentation, "decline") as Promise<DeclineResult>;
   }
 
-  private async complete(claimId: string, presentation: unknown, purpose: ClaimPurpose): Promise<ClaimResult | DeclineResult> {
+  /**
+   * A ready check: the same proof and the same match against the owner's record
+   * as a claim, while the owner still checks in. The heir learns their ID works
+   * and which account would be paid; nothing is attested, anchored beyond the
+   * request, or paid. Anyone holding the link learns only whether they are the
+   * person named for it, which the owner's message already told them.
+   */
+  async completeReady(claimId: string, presentation: unknown): Promise<ReadyResult> {
+    return this.complete(claimId, presentation, "ready") as Promise<ReadyResult>;
+  }
+
+  private async complete(claimId: string, presentation: unknown, purpose: ClaimPurpose): Promise<ClaimResult | DeclineResult | ReadyResult> {
     const claim = this.pending.get(claimId);
     // A claim's proof cannot complete a decline, nor the other way round.
     if (!claim || claim.purpose !== purpose) throw new ClaimRefused("unknown-claim");
@@ -251,7 +270,7 @@ export class ClaimService {
 
     // Fresh read: the owner may have checked in, or the valuable been declined, since the claim started.
     const view = await this.chain.readEstate(claim.estate);
-    const item = this.checkClaimable(view, claim.itemId);
+    const item = claim.purpose === "ready" ? this.checkReadyable(view, claim.itemId) : this.checkClaimable(view, claim.itemId);
     const claimant = this.claimantOf(claim.estate, item);
     if (!claimant || !sameHash(claimant, claim.claimant)) throw new ClaimRefused("item-declined");
     if (claim.purpose === "decline" && this.declines?.declined(claim.estate, claim.itemId)) throw new ClaimRefused("item-declined");
@@ -270,6 +289,7 @@ export class ClaimService {
       throw new ClaimRefused("heir-is-owner-or-executor");
     }
 
+    if (claim.purpose === "ready") return { ready: true, account: AccountAddress.toBase58(heir), requestAnchorTx: claim.anchorTx };
     if (claim.purpose === "decline") return this.decline(claim, view, item, check.auditRecord);
 
     const { anchorTx: auditAnchorTx, anchorHash } = await this.chain.anchorAuditRecord(check.auditRecord);
@@ -345,6 +365,16 @@ export class ClaimService {
       done.push({ itemId: item.id, tx: await this.chain.release(estate, item.id) });
     }
     return done;
+  }
+
+  /** A ready check needs the valuable still waiting for its heir, before or during claims. */
+  private checkReadyable(view: EstateView, itemId: number) {
+    if (view.status.kind === "Settled") throw new ClaimRefused("estate-settled");
+    const item = view.items.find((i) => i.id === itemId);
+    if (!item) throw new ClaimRefused("item-not-found");
+    if (item.released) throw new ClaimRefused("item-released");
+    if (item.attestation) throw new ClaimRefused("item-attested");
+    return item;
   }
 
   private checkClaimable(view: EstateView, itemId: number) {

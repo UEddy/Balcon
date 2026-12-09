@@ -3516,3 +3516,10 @@ ol.draft-items button {
 .live-block li {
   overflow-wrap: anywhere;
 }
+
+.ready-check {
+  margin: 0.5rem 0 0.75rem;
+}
+.ready-check p {
+  margin: 0.4rem 0 0;
+}

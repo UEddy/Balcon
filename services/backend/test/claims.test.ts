@@ -264,6 +264,47 @@ describe("heir claim", () => {
   });
 });
 
+describe("ready check", () => {
+  const active = view({ status: { kind: "Active" } });
+
+  it("tells a matching heir they are ready while the owner still checks in, and attests, anchors and pays nothing", async () => {
+    const { chain, calls } = fakeChain({ views: [active] });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW);
+    const started = await svc.startClaim(ESTATE, 0, "t", "ready");
+    expect(calls.requests[0]).toMatchObject({ contextString: expect.stringContaining("Balcon ready") });
+    expect(await svc.completeReady(started.claimId, {})).toEqual({ ready: true, account: AccountAddress.toBase58(HEIR), requestAnchorTx: "11".repeat(32) });
+    expect(calls.attest).toEqual([]);
+    expect(calls.audit).toBe(0);
+  });
+
+  it("works during claims too, and refuses a different ID with no-match", async () => {
+    const { chain } = fakeChain({ check: { ok: true, credentials: [account({ idDocNo: "ZZ999999" })], auditRecord: {} } });
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW);
+    expect(await refusal(svc.completeReady((await svc.startClaim(ESTATE, 0, "t", "ready")).claimId, {}))).toBe("no-match");
+  });
+
+  it("a ready check's proof cannot complete a claim, nor a claim's a ready check", async () => {
+    const { chain, calls } = fakeChain();
+    const svc = new ClaimService(chain, secrets(), "r", () => NOW);
+    const ready = await svc.startClaim(ESTATE, 0, "t", "ready");
+    expect(await refusal(svc.completeClaim(ready.claimId, {}))).toBe("unknown-claim");
+    const real = await svc.startClaim(ESTATE, 0, "t");
+    expect(await refusal(svc.completeReady(real.claimId, {}))).toBe("unknown-claim");
+    expect(calls.attest).toEqual([]);
+  });
+
+  it("refuses once the valuable is attested or released, or everything is handed over", async () => {
+    for (const [v, reason] of [
+      [view({ status: { kind: "Settled" } }), "estate-settled"],
+      [view({ items: [item({ released: true })] }), "item-released"],
+      [view({ status: { kind: "Active" }, items: [item({ attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(NOW) } })] }), "item-attested"],
+    ] as const) {
+      const { chain } = fakeChain({ views: [v] });
+      expect(await refusal(new ClaimService(chain, secrets(), "r", () => NOW).startClaim(ESTATE, 0, "t", "ready"))).toBe(reason);
+    }
+  });
+});
+
 describe("release", () => {
   const attested = (id: number, at: number, released = false) =>
     item({ id, released, attestation: { heir: HEIR, proofAnchor: new Uint8Array(32), at: new Date(at) } });

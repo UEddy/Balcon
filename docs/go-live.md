@@ -82,6 +82,7 @@ An heir needs a Concordium ID only on the day they claim, not when the owner nam
 The Concordium ID app proves an identity but names no account to pay, so it cannot be the payout path on its own (`docs/concordium-wallet.md`). This is the real cost of Balcon to an heir, and the plan to lower it:
 
 - **They are told early.** The owner can let an heir know they are named, before anything happens (the "Let them know" step), so the first contact is not on a hard day.
+- **They can check now.** The owner's link opens a ready check: the heir installs the wallet, gets their ID and proves it once while the owner is alive, and Balcon tells them their ID matches and which account would be paid. Nothing is attested or paid. The hard part is done on an ordinary day, and an heir whose ID does not match finds out while the owner can still fix the record.
 - **Someone helps.** In the pilot the partner notary or association walks heirs through the steps in person.
 - **No deadline to claim.** The contract has no time limit for an heir: an unclaimed valuable stays in the contract, never with Balcon, until its heir proves who they are.
 - **There is a way out.** If an heir never gets an ID, or declines, the owner's backup heir or charity for that valuable receives it instead, and the decline is recorded on-chain.
