@@ -398,9 +398,10 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
           </section>
         )}
 
-        <details className="first-time">
+        <details className="first-time" open={!connected}>
           <summary>{COPY.firstTime.title}</summary>
           <p>{COPY.firstTime.lead}</p>
+          <p className="muted">{COPY.firstTime.need}</p>
           <ol>
             {COPY.firstTime.steps.map((st) => (
               <li key={st.text}>
@@ -413,6 +414,13 @@ export function HeirPage({ wallet }: { wallet: WalletStore }) {
               </li>
             ))}
           </ol>
+          <h3>{COPY.firstTime.afterTitle}</h3>
+          <ol>
+            {COPY.firstTime.after.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ol>
+          <p className="muted">{COPY.firstTime.safety}</p>
         </details>
 
         <section id="prove" className={view || lookupWanted ? "step unlocked" : "step locked"} aria-labelledby="step-prove" aria-disabled={!view && !lookupWanted}>

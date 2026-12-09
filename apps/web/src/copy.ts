@@ -209,12 +209,20 @@ export const COPY = {
   firstTime: {
     title: "First time? What you need, once",
     lead: "You prove who you are with the Concordium Wallet app on your phone. Setting it up is a one-time job, best done now rather than on a hard day.",
+    need: "You need your phone and the ID document whose number the person who named you knows. Most steps take a few minutes; the identity check can take longer.",
     steps: [
       { text: "Install the Concordium Wallet app on your phone and open it.", link: "https://docs.concordium.com/en/mainnet/docs/guides/setup-concordium-wallet.html", linkText: "How to set it up" },
       { text: "Create an identity: choose an identity provider in the app, which checks your ID document. Use the document whose number the person who named you knows. The provider's check is the slow part; on testnet it answers in minutes.", link: "https://docs.concordium.com/en/mainnet/docs/guides/create-identity.html", linkText: "How to create an identity" },
       { text: "Create an account from that identity. Anything left to you is paid into it.", link: "https://docs.concordium.com/en/mainnet/docs/guides/create-account.html", linkText: "How to create an account" },
       { text: "Come back to this page, connect the app below, and press Check my ID works now. If it matches, you are ready, and nothing more is needed until the day it is." },
     ],
+    afterTitle: "What happens after",
+    after: [
+      "Nothing, while the person who named you keeps checking in. Balcon tells nobody that you were named.",
+      "If their check-ins stop, claims open. Come back here, look up the number in your link, and press Claim. Your phone asks you to approve sharing your document number and account with Balcon, which checks the number against the record.",
+      "After a waiting period, what was left to you is handed over: CCD is paid to your account, and for anything held elsewhere you get their note and a plan with letters ready to send.",
+    ],
+    safety: "Nobody from Balcon will ever ask for your seed phrase, passwords or a payment. If someone does, it is not us.",
   },
   ready: {
     button: "Check my ID works now",
@@ -464,6 +472,14 @@ export const COPY = {
     passkeyAdded: "Passkey added; your wallet signed to link it to this account.",
     saved: (tx: string) => `Your valuables are saved, in one transaction (${tx}).`,
   },
+  withYourWill: {
+    title: "Balcon and your will",
+    intro: "Balcon is not a will. Your will decides who legally inherits; Balcon makes sure the person you named learns what you left and where. Name the same people in both, and add this sentence to your will, or give it to whoever keeps it, so nobody is surprised.",
+    sentence: (index: number) =>
+      `I keep a record of some of my valuables, where they are and who should receive each one, in Balcon (Concordium testnet contract ${index}). This will decides who inherits. Where it and my Balcon record differ, this will prevails, and my Balcon record should be read only as a guide to where my valuables are.`,
+    copy: "Copy the sentence",
+    copied: "Copied.",
+  },
   heirRecord: {
     label: "On-chain record:",
     request: "proof request",
@@ -614,6 +630,7 @@ export const COPY = {
         { q: "What can I leave?", a: "CCD can wait in the contract and pass straight to your heir. For anything else (gold, property, shares, accounts) you leave a sealed note saying where it is and who to contact. Never write seed phrases or passwords; Balcon blocks them." },
         { q: "What does it cost?", a: "1,000 CCD once to set up, then 500 CCD a year. Never a percentage of what you leave." },
         { q: "Can I change my mind?", a: "While you're checking in you can add valuables or take the CCD in them back. Changing an heir or a note is built into the contract and comes to the app next." },
+        { q: "Does Balcon replace my will?", a: "No. A will decides who legally inherits; Balcon makes sure the person you named learns what you left and where, and receives the CCD you put in it. Name the same people in both, and mention Balcon in your will: your dashboard has a sentence you can copy." },
         { q: "Is this live?", a: "Balcon runs on Concordium testnet with test CCD and test identities." },
       ],
     },
