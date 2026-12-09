@@ -83,7 +83,9 @@ The agent never decides who is paid: the contract and a deterministic proof chec
 
 The full plan, with phases, dates and what each needs, is in [docs/go-live.md](docs/go-live.md). In short:
 
-1. **Harden (Jan to Feb 2027):** an external security review of the contract and the executor; the notes key split with an independent custodian, salts under a separate key, the executor key in hardware; two servers and off-site encrypted backups.
+Each phase starts when the one before it is done; the dates are targets.
+
+1. **Harden (Jan to Feb 2027):** an external security review of the contract and the executor; key custody so no single server can open a note or attest alone: the executor key in a hardware-backed key store, each note sealed to both Balcon and an independent custodian, salts under a separate key with a sealed copy at the backup executor (the table in `docs/go-live.md` says what is already built); two servers and off-site encrypted backups.
 2. **Mainnet beta (Mar 2027):** the reviewed module on mainnet, the executor in the mainnet Agent Registry (`<10082,0>`), real identities proved from the Concordium Wallet (or the ID app, once it can name a payout account), fees in a protocol-level stablecoin.
 3. **Pilot (Apr to Jun 2027):** 50 diaspora families through one notary practice or community association, with reminders and heir messages over the channels they already use.
 4. **Professional executors (H2 2027):** notaries and lawyers run their own registered executor on the same contract under a licence.

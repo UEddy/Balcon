@@ -8,22 +8,28 @@ Diaspora households with valuables in more than one country: savings in a home-c
 
 ## Phases
 
-| Phase | When | Work | Done when |
-| --- | --- | --- | --- |
-| 0. Testnet | Now (Dec 2026) | Contract, executor, sponsor, x402 fees, Concordium ID claims, Agent Registry entry with the Verified badge. Recorded run in `docs/testnet-run.md`. | Every step of a claim recorded on testnet with explorer links. |
-| 1. Harden | Jan to Feb 2027 | An external security review of the contract and the executor. Key custody (below). Two servers in two regions instead of one droplet, with the nightly encrypted backup in a separate provider. | The review's findings fixed and published; a restore rehearsed from backup. |
-| 2. Mainnet beta | Mar 2027 | Deploy the reviewed module to mainnet with a verifiable build. Register the executor in the mainnet Agent Registry (`<10082,0>`) with its Agent Card and badge. Real identities proved from the Concordium Wallet (or the Concordium ID app, once it can name a payout account). Fees charged in a protocol-level stablecoin to the executor account. | One family's full run on mainnet, from setup to a released valuable, with a real (consenting) heir. |
-| 3. Pilot | Apr to Jun 2027 | 50 families through one notary practice or community association. Reminders to owners and the first message to heirs over the channels they already use (email, SMS, WhatsApp, Telegram), with a cap on how often. | 50 owners checking in; every heir reachable; no missed check-in left without a reminder. |
-| 4. Professional executors | H2 2027 | Notaries and lawyers run their own executor on the same contract and pay Balcon a licence fee. Each executor has its own Agent Registry entry, so families can see who acts for them. | A second executor, registered and verified, serving its own clients. |
+Dates are targets. Each phase starts when the one before it is done, not on a date, so a slip moves everything after it.
+
+| Phase | Starts when | Target | Work | Done when |
+| --- | --- | --- | --- | --- |
+| 0. Testnet | | Now (Dec 2026) | Contract, executor, sponsor, x402 fees, Concordium ID claims, Agent Registry entry with the Verified badge, executor recovery. Recorded runs in `docs/testnet-run.md`. | Every step of a claim, and a backup's takeover, recorded on testnet with explorer links. |
+| 1. Harden | Phase 0 done and a reviewer engaged | Jan to Feb 2027 | An external security review of the contract and the executor. Key custody (below). Two servers in two regions instead of one droplet, with the nightly encrypted backup in a separate provider. | The review's findings fixed and published; a restore rehearsed from backup; no single server can open a note or attest alone. |
+| 2. Mainnet beta | Phase 1 done; the reviewed module's verifiable build matches | Mar 2027 | Deploy the reviewed module to mainnet with a verifiable build. Register the executor in the mainnet Agent Registry (`<10082,0>`) with its Agent Card and badge. Real identities proved from the Concordium Wallet (or the Concordium ID app, once it can name a payout account). Fees charged in a protocol-level stablecoin to the executor account. | One family's full run on mainnet, from setup to a released valuable, with a real (consenting) heir. |
+| 3. Pilot | Phase 2 done and one notary practice or community association signed up | Apr to Jun 2027 | 50 families through that partner. Reminders to owners and the first message to heirs over the channels they already use (email, SMS, WhatsApp, Telegram), with a cap on how often. | 50 owners checking in; every heir reachable; no missed check-in left without a reminder. |
+| 4. Professional executors | The pilot's partner running its own backend as backup for its families | H2 2027 | Notaries and lawyers run their own executor on the same contract and pay Balcon a licence fee. Each executor has its own Agent Registry entry, so families can see who acts for them. | A second executor, registered and verified, serving its own clients. |
 
 ## Key custody (phase 1)
 
-Today one droplet holds the executor key, the key that opens sealed notes, and the salts behind heir commitments. That is the main reason Balcon is testnet only.
+Today one droplet holds the executor key, the key that opens sealed notes, and the salts behind heir commitments. That is the main reason Balcon is testnet only. The contract already limits what a stolen executor key can do: it cannot move valuables to itself, every attestation waits out the waiting period, and the owner's check-in cancels every claim. Phase 1 makes sure no single machine or person can do even that much alone.
 
-- **Notes key:** split between Balcon and an independent custodian (the notary in the pilot), so neither can open a note alone; a note opens only against its on-chain release event.
-- **Salts:** encrypted under a key held apart from the notes key, so a leak of one store reveals nothing on its own, with an escrowed copy at the backup executor, so a backup that takes over (see Risks) can still check heirs' proofs.
-- **Executor key:** in a hardware-backed key store; the server asks it to sign, never holds it.
-- **Backups:** off the servers, encrypted, with the backup key in a third place.
+| Secret | Today | Phase 1 | Who must agree to use it | Built on testnet |
+| --- | --- | --- | --- | --- |
+| Executor signing key (attests, releases, opens claims) | In the backend's env file on the droplet | In a hardware-backed key store that signs Ed25519; the backend asks it to sign each transaction and never sees the key | The key store, and only for the contract's own entrypoints | Every executor call already goes through one signer and a daily fee cap (`node.ts`) |
+| Notes key (opens the sealed note an heir receives) | One P-256 key on the droplet | Each note sealed twice, inside to Balcon's key and outside to the custodian's key, with the same sealing format; the custodian removes its layer only for a note whose valuable the contract shows released | Balcon and the custodian | Single-layer sealing (`notes.ts`, `apps/web/src/notes/seal.ts`) |
+| Heir salts (needed to check an heir's proof) | On the droplet, in the database | Encrypted under a key held apart from the notes key, with a sealed copy at the owner's backup executor | Balcon, or the backup once it has taken over | Escrow sealed to the backup's own key after it proves it is the backup named on-chain (`escrow.ts`, `saltEscrow.js`); run 6 shows a backup agent taking over by itself |
+| Backups | Nightly, encrypted | Off the servers, at a separate provider, with the backup key in a third place | Two people to restore | Nightly encrypted backup |
+
+The custodian in the pilot is the partner notary, who is also every owner's default backup executor; in phase 4 each professional executor holds its own keys the same way.
 
 ## Money
 
@@ -45,7 +51,24 @@ Today one droplet holds the executor key, the key that opens sealed notes, and t
 
 ## Heirs without a Concordium ID
 
-An heir needs a Concordium ID only on the day they claim. They install the Concordium Wallet, verify with an approved identity provider, open an account from that identity, and approve one proof; what they receive is paid into that account. (The Concordium ID app proves an identity but names no account to pay, so it cannot be the payout path on its own; see `docs/concordium-wallet.md`.) Balcon's message to the heir and the claim page walk them through it; the notary in the pilot can help in person.
+An heir needs a Concordium ID only on the day they claim, not when the owner names them. On that day they:
+
+1. Install the Concordium Wallet.
+2. Verify with an approved identity provider, which checks their identity document.
+3. Open an account from that identity.
+4. Approve one proof request from Balcon's claim page; what they receive is paid into that account.
+
+The Concordium ID app proves an identity but names no account to pay, so it cannot be the payout path on its own (`docs/concordium-wallet.md`). This is the real cost of Balcon to an heir, and the plan to lower it:
+
+- **They are told early.** The owner can let an heir know they are named, before anything happens (the "Let them know" step), so the first contact is not on a hard day.
+- **Someone helps.** In the pilot the partner notary or association walks heirs through the steps in person.
+- **No deadline to claim.** The contract has no time limit for an heir: an unclaimed valuable stays in the contract, never with Balcon, until its heir proves who they are.
+- **There is a way out.** If an heir never gets an ID, or declines, the owner's backup heir or charity for that valuable receives it instead, and the decline is recorded on-chain.
+- **One app later.** When the Concordium ID app can name a payout account, heirs will need only that app.
+
+## Valuables outside the contract
+
+Most of what a family loses is not on-chain: a bank account in another country, gold kept by a relative, a property deed, a crypto wallet on another chain. Balcon does not hold these and does not pretend to. For each one it hands the right heir, and only that heir, what they need to collect it: the owner's sealed note (where it is, which bank or person, what to bring), the plan the agent drafts from it, and the letters the agent drafts for the bank or registry. The heir still goes through that bank's or country's own process. What Balcon adds is that the information reaches the person the owner named, only after the owner stops checking in, with every step on record. The contract holds CCD, and stablecoins once contracts can hold them.
 
 ## Smarter check-ins (after the pilot)
 
